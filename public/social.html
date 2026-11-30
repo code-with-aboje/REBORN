@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sci-Fi HUD</title>
+<style>
+:root{--c:#19c8ff;--c2:#7fe6ff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent}
+body{display:flex;align-items:center;justify-content:center;font-family:"Segoe UI",system-ui,sans-serif}
+.screen{position:relative;width:min(100vw,calc(100vh*1.8));aspect-ratio:1.8;overflow:hidden;contain:layout paint}
+svg{width:100%;height:100%;display:block}
+.line{fill:none;stroke:var(--c);stroke-width:1.6}
+.thin{fill:none;stroke:var(--c);stroke-width:.8;opacity:.8}
+.txt{fill:var(--c2);font-size:5px;letter-spacing:.5px}
+.blink{animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+
+.screen{font-size:max(8px,calc(min(100vw,180vh)*.0145));color:var(--c2);user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;touch-action:manipulation}
+.ui{position:absolute;margin:0;padding:0}
+#list{left:2.3%;top:29%;width:16.2%;height:61%;list-style:none;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+#mid{left:23.5%;top:14%;width:53%;height:72%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#list li{border:1px solid rgba(25,200,255,.45);border-radius:3px;margin-bottom:.6em;background:rgba(25,200,255,.08);overflow:hidden}
+#list li.open{background:rgba(25,200,255,.2);border-color:var(--c)}
+.nm{display:flex;align-items:center;gap:.6em;width:100%;padding:.8em;background:none;border:0;text-align:left;cursor:pointer}
+.nm::before{content:"";flex:none;width:.7em;height:.7em;border-radius:50%;background:#5a6b75}
+#list li.on .nm::before{background:#3dff9a;box-shadow:0 0 5px #3dff9a}
+.nn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{flex:none;margin-left:auto;font-size:.75em;letter-spacing:.05em;opacity:.55}
+#list li.on .st{color:#3dff9a;opacity:1}
+.opts{display:flex;flex-wrap:wrap;gap:.4em;max-height:0;padding:0 .5em;transition:max-height .25s ease,padding .25s ease}
+li.open .opts{max-height:7em;padding:0 .5em .6em}
+.opts button{flex:1;padding:.6em 0;font-size:.9em;background:rgba(2,24,38,.7);border:1px solid var(--c);border-radius:2px;cursor:pointer}
+.opts .rm{flex:1 1 100%;border-color:#ff5a6a;color:#ff9aa5}
+.opts .rm:active{background:#ff5a6a;color:#2a0006}
+.hint{opacity:.6;font-size:1.1em;margin:0}
+.callbox{position:relative;width:11em;height:11em;flex:none;border:1.5px solid var(--c);background:rgba(25,200,255,.1);box-shadow:0 0 18px rgba(25,200,255,.5),inset 0 0 18px rgba(25,200,255,.25);display:flex;align-items:center;justify-content:center}
+.callbox::before,.callbox::after,.loc::before,.loc::after{content:"";position:absolute;inset:-1em;border:1px solid var(--c);will-change:transform,opacity;animation:pulse 1.8s ease-out infinite}
+.callbox::after,.loc::after{animation-delay:.9s}
+.callbox svg{width:62%;height:62%;fill:none;stroke:var(--c2);stroke-width:3;filter:drop-shadow(0 0 4px var(--c))}
+.facebox{position:relative;width:100%;flex:1;min-height:0;border:1.5px solid var(--c);background:rgba(25,200,255,.1);box-shadow:0 0 18px rgba(25,200,255,.5);display:flex;align-items:center;justify-content:center}
+.facebox svg{height:55%;width:auto;fill:none;stroke:var(--c2);stroke-width:3;filter:drop-shadow(0 0 4px var(--c))}
+.facebox+.calling{margin:.6em 0 .5em}
+.facebox~.end{margin-bottom:.3em}
+.facebox.live{background:transparent;box-shadow:none}
+.facebox.live svg{visibility:hidden}
+.screen.live .pfill{fill:transparent!important}
+.screen.live .calling{text-shadow:0 0 6px #000,0 0 3px #000}
+.loc{position:relative;width:9em;height:9em;flex:none;display:flex;align-items:center;justify-content:center}
+.loc::before,.loc::after{inset:0;border-radius:50%}
+.loc svg{width:35%;height:auto;fill:var(--c);filter:drop-shadow(0 0 5px var(--c))}
+@keyframes pulse{from{transform:scale(.9);opacity:.8}to{transform:scale(1.25);opacity:0}}
+.calling{margin:1.8em 0 1em;font-size:1.5em}.calling i{font-style:normal;animation:blink 1.2s infinite}.calling i:nth-child(2){animation-delay:.2s}.calling i:nth-child(3){animation-delay:.4s}
+.end{padding:.7em 2em;background:rgba(2,24,38,.7);border:1px solid #ff5a6a;color:#ff9aa5;cursor:pointer;border-radius:2px}
+.end.cy{border-color:var(--c);color:var(--c2)}
+.chat{width:100%;height:100%;display:flex;flex-direction:column;text-align:left;min-height:0}
+.chead{display:flex;justify-content:space-between;align-items:center;padding:.2em 0 .6em;border-bottom:1px solid var(--c);font-size:1.2em}
+.chead button{background:none;border:0;cursor:pointer;padding:0 .4em}
+.msgs{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.5em;padding:.7em 0;scrollbar-width:thin}
+.m2{max-width:75%;padding:.4em .8em;border:1px solid rgba(25,200,255,.5);background:rgba(25,200,255,.1);border-radius:3px;overflow-wrap:anywhere}
+.m2.me{align-self:flex-end;background:rgba(25,200,255,.3)}
+.typed{min-height:2.3em;max-height:4.6em;overflow-y:auto;padding:.5em .8em;border:1px solid var(--c);background:rgba(2,24,38,.8);color:#fff;border-radius:2px;overflow-wrap:anywhere}
+.typed:empty::before{content:"Type a message";opacity:.45}
+.typed::after{content:"";display:inline-block;width:1px;height:1em;margin-left:1px;background:var(--c2);vertical-align:text-bottom;animation:blink 1s steps(2) infinite}
+.kb{display:flex;flex-direction:column;gap:.35em;padding-top:.5em;flex:none}
+.row{display:flex;gap:.35em;justify-content:center}
+.k{flex:1 1 0;min-width:0;max-width:3.6em;height:2.3em;padding:0;background:rgba(25,200,255,.12);border:1px solid rgba(25,200,255,.6);border-radius:3px;cursor:pointer}
+.k:active,.opts button:active,.end:active{background:var(--c);color:#02202f}
+.k.w{flex:1.6;max-width:none}.k.sp{flex:5;max-width:none}.k.go{flex:2;max-width:none;background:var(--c);color:#02202f;font-weight:600}
+.k.on{background:rgba(25,200,255,.5)}
+
+.feedwrap{width:92%;height:100%;display:flex;flex-direction:column;text-align:left;min-height:0}
+.feedhead{display:flex;justify-content:space-between;align-items:center;padding-bottom:.5em;border-bottom:1px solid var(--c);font-size:1.2em;flex:none}
+.feedclr{background:none;border:1px solid var(--c);border-radius:2px;padding:.2em .7em;font-size:.7em;cursor:pointer}
+.feed{list-style:none;margin:0;padding:.6em 0 0;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.feed li{padding:.6em .8em;margin-bottom:.5em;border:1px solid rgba(25,200,255,.5);border-left:3px solid var(--c);border-radius:3px;background:rgba(25,200,255,.1);cursor:pointer}
+.fn{display:flex;justify-content:space-between;gap:1em}.fn i{font-style:normal;opacity:.6;font-size:.8em}
+.ft{opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.banner{position:absolute;left:23.5%;top:14%;width:53%;z-index:4;padding:.6em .9em;display:flex;flex-direction:column;background:rgba(2,24,38,.95);border:1px solid var(--c);border-radius:6px;box-shadow:0 0 14px rgba(25,200,255,.5);cursor:pointer;animation:slidein .3s ease-out}
+.banner span{opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes slidein{from{transform:translateY(-120%);opacity:0}to{transform:none;opacity:1}}
+.hd{top:15.5%;left:2.3%;width:16.2%;text-align:center;font-size:1.15em;letter-spacing:.2em;color:var(--c2);text-shadow:0 0 6px var(--c);padding-bottom:.5em;border-bottom:1px solid var(--c)}
+.hd.r{left:82.8%;width:15%}
+#reqs{left:82.8%;top:29%;width:15%;height:61%;list-style:none;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+#reqs li{border:1px solid rgba(25,200,255,.45);border-radius:3px;margin-bottom:.6em;padding:.6em;background:rgba(25,200,255,.08)}
+#reqs li.rq-empty{border:0;background:none;text-align:center;opacity:.6;padding-top:1em}
+.rq-name{display:flex;align-items:center;gap:.6em;margin-bottom:.5em;white-space:nowrap}
+.rq-name::before{content:"";flex:none;width:.7em;height:.7em;border-radius:50%;background:var(--c);box-shadow:0 0 5px var(--c)}
+.rq-btns{display:flex;gap:.4em}
+.rq-btns button{flex:1;min-width:0;padding:.55em 0;font-size:.85em;background:rgba(2,24,38,.7);border:1px solid var(--c);border-radius:2px;cursor:pointer}
+.rq-btns .no{border-color:#ff5a6a;color:#ff9aa5}
+.rq-btns button:active{background:var(--c);color:#02202f}
+.rq-btns .no:active{background:#ff5a6a;color:#2a0006}
+#reqCount{font-size:.8em;letter-spacing:0;opacity:.8}
+.hdf{display:grid;grid-template-columns:2em 1fr 2em;align-items:center;padding-bottom:.4em}
+.addbtn{width:2em;height:2em;padding:0;line-height:1;font-size:1em;background:rgba(2,24,38,.7);border:1px solid var(--c);border-radius:2px;color:var(--c2);cursor:pointer;letter-spacing:0}
+.addbtn:active{background:var(--c);color:#02202f}
+.addin{width:14em;max-width:90%;padding:.6em .8em;background:rgba(2,24,38,.8);border:1px solid var(--c);color:#fff;text-align:center;border-radius:2px;font:inherit;letter-spacing:.15em;-webkit-user-select:text;user-select:text}
+.btnrow{display:flex;gap:.8em;justify-content:center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<button id="closeX" aria-label="close" style="position:absolute;top:25px;right:22px;z-index:5;width:28px;height:28px;background:transparent;border:1px solid #19c8ff;color:#7fe6ff;font-size:18px;cursor:pointer;">&times;</button>
+<div class="screen">
+<svg viewBox="0 0 600 333" xmlns="http://www.w3.org/2000/svg" aria-label="Sci-fi heads-up display">
+<!-- outer frame -->
+<path class="line" d="M12 36 L12 14 L40 14 L48 22 L150 22 L162 12 L440 12 L452 22 L552 22 L560 14 L588 14 L588 36"/>
+<path class="line" d="M12 297 L12 319 L40 319 L48 311 L150 311 L162 321 L440 321 L452 311 L552 311 L560 319 L588 319 L588 297"/>
+<!-- main chamfered frame -->
+<path class="line pfill" d="M128 44 L168 30 L432 30 L472 44 L472 118 L486 132 L486 200 L472 214 L472 289 L432 303 L168 303 L128 289 L128 214 L114 200 L114 132 L128 118 Z" opacity=".9" style="fill:rgba(2,24,38,.6)"/>
+<path class="thin" d="M120 50 L120 112 M480 50 L480 112 M120 221 L120 283 M480 221 L480 283"/>
+
+<!-- bottom strip -->
+<path class="thin" d="M200 312 H400"/>
+<text class="txt" x="300" y="326" text-anchor="middle">SYS 87%  ·  SCAN ACTIVE</text>
+</svg>
+<div class="ui hd hdf"><span></span><span>FRIENDS</span><button id="addBtn" class="addbtn" aria-label="Add friend">+</button></div>
+<div class="ui hd r">REQUESTS <span id="reqCount"></span></div>
+<ul id="list" class="ui" aria-label="Friends"></ul>
+<div id="mid" class="ui"></div>
+<ul id="reqs" class="ui" aria-label="Friend requests"></ul>
+<script>
+document.getElementById("closeX").onclick = function () {
+  parent.postMessage("social-close", "*");
+};
+</script>
+<script>
+  const hist = {};   // uid -> [{t, me}] every message, so a chat shows its history when opened
+  const loaded = {};   // uid -> true once the server sent the saved history
+let feed = [];   // notifications, newest first: {uid,name,text,t}
+let chatUid = null;
+// the Supabase client is created in main.js. This page can load before main.js has run, so look it up when needed
+function getSb(){ return parent.sb || null; }
+const USER='<svg viewBox="0 0 64 64"><circle cx="32" cy="22" r="11"/><path d="M10 56c2-13 12-19 22-19s20 6 22 19"/></svg>';
+const list=document.getElementById("list"),mid=document.getElementById("mid");
+let chat=null;
+// ---------- online / offline tags ----------
+const onlineSet=new Set();   // uids the server says are online right now
+let presenceKnown=false;     // true after the first answer, so we don't flash "OFFLINE" before we know
+function setStatus(li){
+  const on=onlineSet.has(li.dataset.uid);
+  li.classList.toggle("on",on);
+  li.querySelector(".st").textContent=!presenceKnown?"":on?"ONLINE":"OFFLINE";
+}
+function applyPresence(){list.querySelectorAll("li").forEach(setStatus)}
+// ask the server (through game.js) which of my friends are online
+function askPresence(){
+  const uids=[...list.querySelectorAll("li")].map(li=>li.dataset.uid);
+  if(uids.length)parent.postMessage({type:"presence-query",uids:uids},"*");
+}
+function addFriend(n,uid){
+  uid=String(uid);
+  const li=document.createElement("li");
+  li.dataset.uid=uid;
+  li.innerHTML='<button class="nm"><span class="nn"></span><span class="st"></span></button><div class="opts"><button data-a="call">Call</button><button data-a="ping">Ping</button><button data-a="locate">Locate</button><button data-a="remove" class="rm">Remove</button></div>';
+  li.querySelector(".nn").textContent=n;
+  li.querySelector(".nm").onclick=()=>{const was=li.classList.contains("open");list.querySelectorAll("li").forEach(x=>x.classList.remove("open"));if(!was)li.classList.add("open")};
+  li.querySelectorAll(".opts button").forEach(b=>b.onclick=()=>show(b.dataset.a,n,uid));
+  list.appendChild(li);
+  setStatus(li);
+}
+function show(a,n,uid){
+  if(a==="remove"){
+    confirmRemove(n,uid);
+  }else if(a==="call"){
+    pendingName=n;
+    callScreen("Calling…","Cancel",hangup,n);
+    parent.postMessage({type:"call-invite",to:uid},"*");
+  }else if(a==="locate"){
+    callScreen("Locating…","Cancel",idle,n);
+  }else{
+    openChat(n,uid);
+  }
+}
+function ago(t){const m=Math.floor((Date.now()-t)/60000);return m<1?"now":m<60?m+"m":Math.floor(m/60)+"h"}
+let curCall=null;   // name of the person we are on a call with
+let curCallId=null; // their game id, used to draw their live face
+function setCall(name,id){
+  if(id!=null)curCallId=id;
+  if(curCall!==name){curCall=name;parent.postMessage({type:"call-start",name:name},"*")}   // main.js uses this for the mini box
+  callLive(name);
+}
+function clearCall(){
+  curCallId=null;
+  if(curCall){curCall=null;parent.postMessage({type:"call-end"},"*")}
+}
+function idle(){
+  chat=null; chatUid=null;
+  if(curCall){callLive(curCall);return}
+  if(!feed.length){mid.innerHTML='<p class="hint" data-idle>Select a friend to call, ping or locate</p>';return}
+  mid.innerHTML='<div data-idle class="feedwrap"><div class="feedhead"><span>Notifications</span><button class="feedclr">Clear</button></div><ul class="feed"></ul></div>';
+  mid.querySelector(".feedclr").onclick=()=>{feed=[];idle()};
+  const ul=mid.querySelector(".feed");
+  feed.forEach(n=>{
+    const li=document.createElement("li");
+    li.innerHTML='<div class="fn"><b></b><i></i></div><div class="ft"></div>';
+    li.querySelector("b").textContent=n.name;
+    li.querySelector("i").textContent=ago(n.t);
+    li.querySelector(".ft").textContent=n.text;
+    li.onclick=()=>openChat(n.name,n.uid);
+    ul.appendChild(li);
+  });
+}
+// phone-style banner that slides in at the top of the middle when a message arrives
+function banner(n){
+  const old=document.querySelector(".banner"); if(old) old.remove();
+  const b=document.createElement("div");
+  b.className="banner";
+  b.innerHTML='<b></b><span></span>';
+  b.querySelector("b").textContent=n.name;
+  b.querySelector("span").textContent=n.text;
+  b.onclick=()=>{b.remove();openChat(n.name,n.uid)};
+  document.querySelector(".screen").appendChild(b);
+  setTimeout(()=>b.remove(),4000);
+}
+function openChat(n,uid){
+  chatUid=uid; feed=feed.filter(n=>n.uid!==uid);
+  mid.innerHTML='<div class="chat"><div class="chead"><span></span><button aria-label="Close chat">✕</button></div><div class="msgs"></div><div class="typed" role="textbox" aria-label="Message"></div><div class="kb"></div></div>';
+  mid.querySelector(".chead span").textContent=n;mid.querySelector(".chead button").onclick=idle;
+  const box=mid.querySelector(".msgs"),typed=mid.querySelector(".typed"),kb=mid.querySelector(".kb");
+  let text="",shift=false,num=false;
+  const add=(t,me)=>{const d=document.createElement("div");d.className="m2"+(me?" me":"");d.textContent=t;box.appendChild(d);box.scrollTop=box.scrollHeight};
+  const draw=()=>{typed.textContent=text;typed.scrollTop=typed.scrollHeight};
+  const type=ch=>{if(text.length<120){text+=shift?ch.toUpperCase():ch;shift=false;draw();build()}};
+  const back=()=>{text=text.slice(0,-1);draw()};
+  const send=()=>{const t=text.trim();if(!t)return;(hist[chatUid]=hist[chatUid]||[]).push({t:t,me:1});add(t,1);parent.postMessage({type:"chat-send",to:chatUid,text:t},"*");text="";draw()};
+  function build(){
+    kb.innerHTML="";
+    const rows=num?["1234567890","-/:;()!?'\"","@#&*.,"]:["qwertyuiop","asdfghjkl","zxcvbnm"];
+    const key=(label,cls,fn)=>{const k=document.createElement("button");k.className="k "+(cls||"");k.textContent=label;k.onmousedown=e=>e.preventDefault();k.onclick=fn;return k};
+    rows.forEach((r,i)=>{
+      const row=document.createElement("div");row.className="row";
+      if(i===2&&!num)row.appendChild(key("⇧","w"+(shift?" on":""),()=>{shift=!shift;build()}));
+      [...r].forEach(ch=>row.appendChild(key(shift&&!num?ch.toUpperCase():ch,"",()=>type(ch))));
+      if(i===2)row.appendChild(key("⌫","w",back));
+      kb.appendChild(row);
+    });
+    const last=document.createElement("div");last.className="row";
+    last.appendChild(key(num?"ABC":"123","w",()=>{num=!num;shift=false;build()}));
+    last.appendChild(key(",","",()=>type(",")));
+    last.appendChild(key("space","sp",()=>type(" ")));
+    last.appendChild(key(".","",()=>type(".")));
+    last.appendChild(key("Send","go",send));
+    kb.appendChild(last);
+  }
+  build();
+  (hist[uid]||[]).forEach(h=>add(h.t,h.me));
+  chat={back,send,type,add};
+  if (!loaded[uid]) parent.postMessage({ type: "chat-history", with: uid }, "*");
+
+}
+document.addEventListener("keydown",e=>{
+  if(!chat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==="Backspace"){chat.back();e.preventDefault()}
+  else if(e.key==="Enter"){chat.send();e.preventDefault()}
+  else if(e.key.length===1){chat.type(e.key.toLowerCase());e.preventDefault()}
+});
+// ---------- friend requests ----------
+const requests=[];
+const reqList=document.getElementById("reqs"),reqCount=document.getElementById("reqCount");
+function drawRequests(){
+  reqList.innerHTML="";
+  reqCount.textContent=requests.length?"("+requests.length+")":"";
+  if(!requests.length){reqList.innerHTML='<li class="rq-empty">No requests</li>';return}
+  requests.forEach(r=>{
+    const li=document.createElement("li");
+    li.innerHTML='<div class="rq-name"></div><div class="rq-btns"><button data-a="accept">Accept</button><button class="no" data-a="decline">Decline</button></div>';
+    li.querySelector(".rq-name").textContent=r.name;
+    li.querySelector('[data-a="accept"]').onclick=()=>answerRequest(r,true);
+    li.querySelector('[data-a="decline"]').onclick=()=>answerRequest(r,false);
+    reqList.appendChild(li);
+  });
+}
+function answerRequest(r,ok){
+  requests.splice(requests.indexOf(r),1);
+  if(ok)addFriend(r.name,r.uid);
+  drawRequests();
+  if(getSb())getSb().rpc("answer_friend_request",{p_uid:r.uid,p_accept:ok}).then(refresh);
+}
+// the game can push a new request: postMessage({type:"friend-request",name,uid})
+window.addEventListener("message",e=>{
+  const m=e.data;
+  if(m&&m.type==="friend-request"){requests.push({name:m.name,uid:m.uid});drawRequests()}
+});
+
+window.addEventListener("message", function (e) {
+  const m = e.data;
+  if (m && m.type === "chat_history") {
+    const uid = String(m.with);
+    loaded[uid] = true;
+    hist[uid] = m.messages.map(x => ({ t: x.text, me: x.mine ? 1 : 0 }));
+    if (chat && chatUid === uid) {
+      mid.querySelector(".msgs").innerHTML = "";
+      hist[uid].forEach(h => chat.add(h.t, h.me));
+    }
+  }
+});
+drawRequests();
+window.addEventListener("message", function (e) {
+  const m = e.data;
+  if (m && m.type === "chat") {
+    const from = String(m.from);
+    (hist[from]=hist[from]||[]).push({t:m.text,me:0});
+    if (chat && chatUid === from) chat.add(m.text);
+    else {
+      const n = { uid: from, name: m.name, text: m.text, t: Date.now() };
+      feed.unshift(n); feed = feed.slice(0, 50);
+      banner(n);
+      if (mid.querySelector("[data-idle]")) idle();
+    }
+  }
+});
+window.addEventListener("message", function (e) {
+  const m = e.data;
+  if (m && m.type === "open-chat") openChat(m.name, String(m.uid));   // tapped the banner outside the panel
+});
+window.addEventListener("message", function (e) {
+  if (e.data === "call-ended-remote") hangup();   // mini box End button: tell the server too
+});
+
+
+let pendingName = "";
+
+function callScreen(text, btnLabel, onBtn, name) {
+  mid.innerHTML = '<div class="callbox">' + USER + '</div><p class="calling"></p><button class="end"></button>';
+  mid.querySelector(".calling").textContent = (name ? name + " · " : "") + text;
+  mid.querySelector(".end").textContent = btnLabel;
+  mid.querySelector(".end").onclick = onBtn;
+}
+
+function hangup() {
+  parent.postMessage({ type: "call-hangup" }, "*");
+  clearCall();
+  idle();
+}
+
+window.addEventListener("message", e => {
+  const m = e.data;
+  if (!m || !m.type) return;
+  if (m.type === "ringing") callScreen("Ringing…", "Cancel", hangup, pendingName);
+  else if (m.type === "incoming-call") {
+    mid.innerHTML = '<div class="callbox">' + USER + '</div><p class="calling"></p><div class="btnrow"><button class="end cy accept">Accept</button><button class="end decline">Decline</button></div>';
+    mid.querySelector(".calling").textContent = m.name + " is calling";
+    mid.querySelector(".accept").onclick = () => {
+      parent.postMessage({ type: "call-accept" }, "*");
+      setCall(m.name, m.fromId);
+    };
+    mid.querySelector(".decline").onclick = () => {
+      parent.postMessage({ type: "call-decline" }, "*");
+      idle();
+    };
+  }
+  else if (m.type === "call-accepted") setCall(m.name, m.withId);
+  else if (m.type === "call-declined") { clearCall(); callScreen("Declined", "OK", idle, m.name); }
+  else if (m.type === "call-timeout") { clearCall(); callScreen("No answer", "OK", idle, pendingName); }
+  else if (m.type === "call-failed") {
+    console.log("call-failed", m);
+    clearCall();
+    const label = m.reason === "busy" ? "Busy"
+                : m.reason === "offline" ? "Offline"
+                : "Can't connect (" + (m.reason || "unknown") + ")";
+    callScreen(label, "OK", idle, pendingName);
+  }
+  else if (m.type === "call-ended") { clearCall(); idle(); }   // the other side hung up
+});
+idle();
+
+// ---------- live face during a call ----------
+// callLive() draws a box in the middle; faceTick() asks game.js to draw the other player's face inside it
+function callLive(name){
+  mid.innerHTML='<div class="facebox">'+USER+'</div><p class="calling"></p><button class="end"></button>';
+  mid.querySelector(".calling").textContent=name+" · On call";
+  mid.querySelector(".end").textContent="End call";
+  mid.querySelector(".end").onclick=hangup;
+}
+let faceEl=null;   // the box that is showing the live face right now
+function faceOff(){
+  if(faceEl){faceEl.classList.remove("live");faceEl=null}
+  document.querySelector(".screen").classList.remove("live");
+}
+function faceTick(){
+  const fr=parent.document.getElementById("socialFrame");
+  const open=!!(fr&&fr.classList.contains("show"));
+  const box=mid.querySelector(".facebox");
+  if(faceEl){
+    if(!open){faceOff()}   // panel closed: the mini box takes the face over
+    else if(!curCall||faceEl!==box||!faceEl.isConnected){   // call over, or the middle shows something else
+      faceOff();
+      if(parent.callFace)parent.callFace();   // stop the face
+    }
+  }
+  if(!faceEl&&open&&curCall&&curCallId!=null&&box&&parent.callFace&&parent.callFace(box,curCallId)){
+    faceEl=box;box.classList.add("live");
+    document.querySelector(".screen").classList.add("live");
+  }
+}
+new MutationObserver(faceTick).observe(mid,{childList:true});
+setInterval(faceTick,250);
+
+// the server's answer to askPresence(): the uids that are online
+window.addEventListener("message", function (e) {
+  const m = e.data;
+  if (m && m.type === "presence" && Array.isArray(m.online)) {
+    onlineSet.clear();
+    m.online.forEach(u => onlineSet.add(String(u)));
+    presenceKnown = true;
+    applyPresence();
+  }
+});
+
+// ---------- remove a friend ----------
+function confirmRemove(n, uid) {
+  chat = null; chatUid = null;
+  mid.innerHTML = '<p class="calling" style="margin:0 0 .6em"></p>' +
+    '<p class="hint" id="rmMsg" style="min-height:1.4em;margin:.4em 0 .8em"></p>' +
+    '<div class="btnrow"><button class="end" id="rmYes">Remove</button><button class="end cy" id="rmNo">Cancel</button></div>';
+  mid.querySelector(".calling").textContent = "Remove " + n + "?";
+  mid.querySelector("#rmMsg").textContent = "They will be taken off your friends list.";
+  mid.querySelector("#rmNo").onclick = idle;
+  mid.querySelector("#rmYes").onclick = async function () {
+    const msg = mid.querySelector("#rmMsg");
+    const btn = this;
+    const sb = getSb();
+    if (!sb) { msg.textContent = "Not connected"; return; }
+    btn.disabled = true;   // no double taps while we wait
+    const { data, error } = await sb.rpc("remove_friend", { p_uid: uid });
+    if (error) { console.log("remove_friend", error); msg.textContent = "Something went wrong"; btn.disabled = false; return; }
+    if (data === "removed" || data === "not_friends") { await refresh(); idle(); }   // refresh redraws the list without them
+    else { msg.textContent = "Something went wrong"; btn.disabled = false; }
+  };
+}
+
+// ---------- load friends + requests from Supabase ----------
+let lastFriends = "";
+let badAuth = 0;   // how many checks in a row got a 401
+async function refresh() {
+  const sb = getSb();
+  if (!sb) return false;
+  const { data: ses } = await sb.auth.getSession();
+  if (!ses.session) return false;   // not logged in yet: don't call the database, just try again later
+  const f = await sb.rpc("list_friends");
+  if (f.error && f.error.code === "PGRST301" || f.status === 401) {
+    // supabase-js already refreshes the token by itself, so we do NOT call refreshSession() here.
+    // (calling it on every check flooded Supabase and caused "429 Too Many Requests")
+    // just wait for the next check, and only log out when the login is really gone
+    badAuth++;
+    if (badAuth >= 4) {                                   // about a minute of 401s in a row
+      const { data: s2, error: e2 } = await sb.auth.getSession();
+      const justNetwork = e2 && (!e2.status || e2.status === 429 || e2.status >= 500);
+      if (!s2.session && !justNetwork) {                  // the saved login is really dead (e.g. user deleted)
+        await sb.auth.signOut();
+        parent.location.reload();
+      }
+    }
+    return true;
+  }
+  badAuth = 0;
+  if (!f.error) {
+    const key = JSON.stringify(f.data.map(x => x.uid));
+    if (key !== lastFriends) {
+      lastFriends = key;
+      list.innerHTML = "";
+      f.data.forEach(x => addFriend(x.username, x.uid));
+      askPresence();   // new list: ask right away who is online
+    }
+  }
+  const r = await sb.rpc("list_requests");
+  if (!r.error) {
+    requests.length = 0;
+    r.data.forEach(x => requests.push({ name: x.username, uid: x.uid }));
+    drawRequests();
+  }
+  return true;
+}
+
+// ---------- add a friend by UID ----------
+const ADD_MSG = {
+  sent: "Request sent",
+  accepted: "You are now friends",
+  not_found: "No player with that UID",
+  self: "That is your own UID",
+  already_friends: "Already friends",
+  already_sent: "Request already sent",
+  not_logged_in: "Please log in again"
+};
+function openAdd() {
+  chat = null;
+  mid.innerHTML = '<p class="calling" style="margin:0 0 .6em">Add friend</p>' +
+    '<p class="hint">Your UID: <b id="myUid"></b></p>' +
+    '<p style="margin:1em 0 .6em"><input id="addUid" class="addin" inputmode="numeric" maxlength="10" placeholder="Friend UID"></p>' +
+    '<p class="hint" id="addMsg" style="min-height:1.4em;margin:.4em 0 .8em"></p>' +
+    '<div class="btnrow"><button class="end cy" id="addSend">Send request</button><button class="end" id="addClose">Close</button></div>';
+  mid.querySelector("#myUid").textContent = (parent.player && parent.player.uid) || "";
+  mid.querySelector("#addClose").onclick = idle;
+  mid.querySelector("#addSend").onclick = async function () {
+    const msg = mid.querySelector("#addMsg");
+    const uid = mid.querySelector("#addUid").value.trim();
+    if (!/^[0-9]{10}$/.test(uid)) { msg.textContent = "UID must be 10 digits"; return; }
+    const sb = getSb();
+    if (!sb) { msg.textContent = "Not connected"; return; }
+    const { data, error } = await sb.rpc("send_friend_request", { p_uid: uid });
+    msg.textContent = error ? "Something went wrong" : (ADD_MSG[data] || data);
+    if (!error && data === "accepted") refresh();
+  };
+}
+
+
+document.getElementById("addBtn").onclick = openAdd;
+
+// keep trying until the login is ready, then check for new requests every 15 seconds
+(async function start(){ if(!(await refresh())) return setTimeout(start, 1000); setInterval(refresh, 15000); setInterval(askPresence, 5000); })();
+
+</script>
+</div>
+</body>
+</html>

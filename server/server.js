@@ -1,0 +1,637 @@
+import { WebSocketServer } from "ws";
+import fs from "fs";
+import { createClient } from "@supabase/supabase-js";
+
+// the SECRET service_role key lives only here, in .env on your computer. Never put it in public/
+if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  console.log("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Start with: node --env-file=.env server.js");
+  process.exit(1);
+}
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
+  { auth: { persistSession: false } });
+
+// ---------------------------------------------------------------
+//  CHARACTER STATS (passive, always on)
+//  stat 5 = normal (x1.0). Each point moves things by a few percent.
+// ---------------------------------------------------------------
+const CHARACTERS = {
+  kaito:  { strength: 5, speed: 9, defense: 4 },
+  dario:  { strength: 4, speed: 5, defense: 9 },
+  soren:  { strength: 7, speed: 6, defense: 5 },
+  maeto:  { strength: 6, speed: 7, defense: 5 },
+  remy:   { strength: 5, speed: 8, defense: 4 },
+  anika:  { strength: 5, speed: 6, defense: 6 },
+  zuri:   { strength: 4, speed: 5, defense: 9 },
+  selene: { strength: 6, speed: 5, defense: 6 },
+  kiaa:   { strength: 5, speed: 6, defense: 6 },
+  yuki:   { strength: 5, speed: 6, defense: 7 },
+};
+const DEFAULT_STATS = { strength: 5, speed: 5, defense: 5 };
+
+const dealtMult = s => 0.8 + 0.04 * s.stats.strength;   // 0.84 .. 1.20
+const takenMult = s => 1.2 - 0.04 * s.stats.defense;    // 1.16 .. 0.80
+const speedMult = s => 0.9 + 0.02 * s.stats.speed;      // 0.92 .. 1.10
+
+function applyStats(s) {
+  s.stats = CHARACTERS[s.character] || DEFAULT_STATS;
+  s.maxHp = 100;   // later: 100 + (level - 1) * 5
+}
+
+// ---------------------------------------------------------------
+//  CHARACTER SKILLS (the register: data only, effects come later)
+//  duration: seconds the skill stays active (0 = instant, one-shot)
+//  ends:     "timer" = ends when duration is over
+//            "range" = ends when no enemy is inside `range` (Selene)
+//  cooldown: seconds, starts when the skill ENDS
+//  range:    meters, only for skills that use it
+//  params:   numbers the effect code will read later
+// ---------------------------------------------------------------
+const SKILLS = {
+  kaito:  { name: "Velocity",         desc: "40% increased running speed",                                  duration: 5,  ends: "timer", cooldown: 35, params: { speedBoost: 4.4 } },
+  dario:  { name: "Barrier Architect", desc: "Deploy unlimited indestructible Gloo Walls",                   duration: 10, ends: "timer", cooldown: 40, params: {} },
+  soren:  { name: "Hunter's Mark",    desc: "Reveals all enemies within 100m on the minimap",               duration: 5,  ends: "timer", cooldown: 40, range: 100, params: {} },
+  maeto:  { name: "Skybreak",         desc: "Powerful additional upward mid-air boost",                     duration: 0,  ends: "timer", cooldown: 10, params: { boosts: 1 } },
+  remy:   { name: "Phantom",          desc: "Temporary optical camouflage",                                 duration: 6,  ends: "timer", cooldown: 40, params: {} },
+  anika:  { name: "System Breach",    desc: "Disrupts enemy HUD and minimap within 80m",                    duration: 5,  ends: "timer", cooldown: 40, range: 80, params: {} },
+  zuri:   { name: "Phase Corridor",   desc: "Creates a moving, indestructible protective box",              duration: 8,  ends: "timer", cooldown: 40, params: {} },
+  selene: { name: "Soul Drain",       desc: "Drains 3 HP/s from every enemy within 25m",                    duration: 0,  ends: "range", cooldown: 35, range: 25, params: { dps: 3 } },
+  kiaa:   { name: "Clone Shift",      desc: "Creates 5 bodies; unlimited swaps, only the real body takes damage", duration: 8, ends: "timer", cooldown: 45, params: { clones: 5 } },
+  yuki:   { name: "Time Lock",        desc: "Slows enemy movement by 50% and turning/aiming by 40% within 30m", duration: 6, ends: "timer", cooldown: 45, range: 30, params: { moveSlow: 0.5, aimSlow: 0.4 } },
+};
+
+// One slot per character. Fill these in one at a time.
+//   start(s, now)      runs when the skill turns on
+//   tick(s, now, dt)   runs every 100ms while it is on
+//   end(s, now)        runs when it turns off (timer, range, or death)
+// Leave a slot out and that character's skill simply does nothing yet.
+const SKILL_EFFECTS = {
+  // kaito:  { start(s) {}, end(s) {} },
+  // selene: { tick(s, now, dt) { ... drain enemies ... } },
+};
+
+// what the client is allowed to know about a skill
+function skillPublic(id) {
+  const k = SKILLS[id];
+  return k ? { id, name: k.name, desc: k.desc, duration: k.duration, cooldown: k.cooldown, range: k.range || 0 } : null;
+}
+
+// ---------------------------------------------------------------
+//  Skill state machine: ready -> active -> cooldown -> ready
+// ---------------------------------------------------------------
+function sendSkill(s) {
+  const k = s.skill, now = Date.now();
+  send(s, {
+    type: "skill",
+    state: k.state,
+    activeMs: k.state === "active" && k.endsAt ? Math.max(0, k.endsAt - now) : 0,
+    cooldownMs: k.state === "cooldown" ? Math.max(0, k.readyAt - now) : 0,
+    fx: k.state === "active" ? (SKILLS[s.character]?.params || {}) : {}   // numbers the client may need (e.g. speedBoost)
+  });
+}
+
+function enemiesInRange(s, range) {
+  const out = [];
+  if (!s.pos) return out;
+  for (const c of wss.clients) {
+    if (c === s || c.readyState !== 1 || !c.pos || c.hp <= 0 || c.world !== s.world) continue;
+    if (Math.hypot(c.pos.x - s.pos.x, c.pos.y - s.pos.y, c.pos.z - s.pos.z) <= range) out.push(c);
+  }
+  return out;
+}
+
+function startSkill(s) {
+  const def = SKILLS[s.character];
+  if (!def || !s.skill || s.skill.state !== "ready" || s.hp <= 0) return;
+  const now = Date.now();
+  if (def.ends === "range" && enemiesInRange(s, def.range).length === 0) return;   // nothing to drain
+  s.skill.state = "active";
+  s.skill.startedAt = now;
+  s.skill.lastTick = now;
+  s.skill.endsAt = def.ends === "timer" && def.duration > 0 ? now + def.duration * 1000 : null;
+  SKILL_EFFECTS[s.character]?.start?.(s, now);
+  sendSkill(s);
+  if (def.ends === "timer" && def.duration === 0) endSkill(s);   // instant skills go straight to cooldown
+}
+
+function endSkill(s) {
+  const def = SKILLS[s.character];
+  if (!def || !s.skill || s.skill.state !== "active") return;
+  const now = Date.now();
+  SKILL_EFFECTS[s.character]?.end?.(s, now);
+  s.skill.state = "cooldown";
+  s.skill.endsAt = null;
+  s.skill.readyAt = now + def.cooldown * 1000;   // cooldown starts when the skill ends
+  sendSkill(s);
+}
+
+// runs every 100ms: ends skills, finishes cooldowns, calls tick effects
+setInterval(() => {
+  const now = Date.now();
+  for (const s of wss.clients) {
+    if (s.readyState !== 1 || !s.skill) continue;
+    const def = SKILLS[s.character];
+    if (!def) continue;
+    const k = s.skill;
+    if (k.state === "active") {
+      const dt = (now - k.lastTick) / 1000;
+      k.lastTick = now;
+      SKILL_EFFECTS[s.character]?.tick?.(s, now, dt);
+      if (def.ends === "timer" && k.endsAt && now >= k.endsAt) endSkill(s);
+      else if (def.ends === "range" && enemiesInRange(s, def.range).length === 0) endSkill(s);
+    } else if (k.state === "cooldown" && now >= k.readyAt) {
+      k.state = "ready";
+      sendSkill(s);
+    }
+  }
+}, 100);
+
+function profileMsg(s) {
+  return { type: "profile", character: s.character, level: s.level, xp: s.xp,
+           stats: s.stats, speedMult: speedMult(s), maxHp: s.maxHp,
+           skill: skillPublic(s.character) };
+}
+
+async function onChooseCharacter(socket, id) {
+  id = String(id || "").toLowerCase();
+  if (!socket.authId || !CHARACTERS[id] || socket.character) return;   // set once; remove the last check to allow changing
+  const { error } = await supabase.from("profiles").update({ character: id }).eq("id", socket.authId);
+  if (error) return console.log("character save failed:", error.message);
+  socket.character = id;
+  applyStats(socket);
+  socket.hp = socket.maxHp;
+  socket.skill = { state: "ready", endsAt: null, readyAt: 0, startedAt: 0, lastTick: 0 };
+  send(socket, profileMsg(socket));
+  sendSkill(socket);
+}
+
+// checks the player's login token and loads their saved profile
+async function onHello(socket, msg) {
+  if (typeof msg.token !== "string") return;
+  try {
+    const { data: { user }, error: authErr } = await supabase.auth.getUser(msg.token);
+    if (!user) return console.log("hello rejected: bad/expired token:", authErr && authErr.message);
+    const { data: prof, error: profErr } = await supabase.from("profiles")
+    .select(`uid, username, coins, character, level, xp, ${DC_COL}`).eq("id", user.id).single();
+    if (!prof) return console.log("hello rejected: no profile row:", profErr && profErr.message);
+    socket.uid = String(prof.uid);   // always a string, so lookups match what clients send
+    socket.authId = user.id;
+    socket.name = prof.username;
+    socket.coins = Number(prof.coins);
+    socket.dc = Number(prof[DC_COL] || 0);
+    socket.pendingDc = 0;
+    // saved character, level and xp, so stats and skill are ready right after login
+    socket.character = prof.character || null;
+    socket.level = prof.level || 1;
+    socket.xp = prof.xp || 0;
+    applyStats(socket);
+    socket.hp = socket.maxHp;
+    socket.skill = socket.character ? { state: "ready", endsAt: null, readyAt: 0, startedAt: 0, lastTick: 0 } : null;
+    online.set(socket.uid, socket);
+    console.log("hello from", socket.uid, socket.name, socket.character || "(no character yet)");
+    send(socket, { type: "coins", amount: 0, total: socket.coins });
+    send(socket, { type: "dc", amount: 0, total: socket.dc });
+    send(socket, profileMsg(socket));
+    if (socket.skill) sendSkill(socket);
+  } catch (e) {
+    console.log("hello failed:", e.message);
+  }
+}
+
+const wss = new WebSocketServer({ port: 8080 });
+// ---------------------------------------------------------------
+//  CALLS: routes ring / accept / decline / hang up between two players
+// ---------------------------------------------------------------
+const RING_TIME = 30000;    // ms before an unanswered call times out
+const online = new Map();   // uid -> socket
+const calls = new Map();    // socket.id -> call (both players point at the same call)
+
+function send(sock, obj) {
+  if (sock && sock.readyState === 1) sock.send(JSON.stringify(obj));
+}
+
+// ends a call and tells both sides, using each side's view of the other player
+function endCall(call, typeA, typeB = typeA) {
+  clearTimeout(call.timer);
+  calls.delete(call.a.id);
+  calls.delete(call.b.id);
+  send(call.a, { type: typeA, with: call.b.uid, name: call.b.name });
+  send(call.b, { type: typeB, with: call.a.uid, name: call.a.name });
+}
+
+function onCallInvite(socket, toUid) {
+  if (calls.has(socket.id)) return send(socket, { type: "call-failed", reason: "busy" });
+  const target = toUid != null ? online.get(String(toUid)) : null;
+  if (!target || target === socket) {
+    // debug: shows who the server thinks is online, to find out why a call says "offline"
+    console.log("call says offline: caller", socket.uid, "wants", toUid, "| online uids:", [...online.keys()]);
+    return send(socket, { type: "call-failed", reason: "offline" });
+  }
+  if (calls.has(target.id)) return send(socket, { type: "call-failed", reason: "busy" });
+
+  const call = { a: socket, b: target, state: "ringing", timer: null };
+  call.timer = setTimeout(() => endCall(call, "call-timeout", "call-ended"), RING_TIME);
+  calls.set(socket.id, call);
+  calls.set(target.id, call);
+
+  send(target, { type: "incoming-call", from: socket.uid, fromId: socket.id, name: socket.name });
+  send(socket, { type: "ringing", to: target.uid, name: target.name });
+}
+
+function onCallAccept(socket) {
+  const call = calls.get(socket.id);
+  if (!call || call.state !== "ringing" || call.b !== socket) return;   // only the callee can accept
+  clearTimeout(call.timer);
+  call.state = "active";
+  send(call.a, { type: "call-accepted", with: call.b.uid, withId: call.b.id, name: call.b.name });
+  send(call.b, { type: "call-accepted", with: call.a.uid, withId: call.a.id, name: call.a.name });
+}
+
+function onCallDecline(socket) {
+  const call = calls.get(socket.id);
+  if (!call || call.state !== "ringing" || call.b !== socket) return;
+  endCall(call, "call-declined");
+}
+
+function onCallHangup(socket) {
+  const call = calls.get(socket.id);
+  if (call) endCall(call, "call-ended");
+}
+
+// the friends list asks "which of these uids are online?" and gets back only the online ones
+function onPresenceQuery(socket, msg) {
+  if (!socket.uid || !Array.isArray(msg.uids)) return;   // must be logged in
+  const out = [];
+  for (const u of msg.uids.slice(0, 200)) {
+    const s = online.get(String(u));
+    if (s && s.readyState === 1) out.push(String(u));
+  }
+  send(socket, { type: "presence", online: out });
+}
+let nextId = 1;
+
+// ---------------------------------------------------------------
+//  BUILDING: every placed piece lives here, so all players see the same world
+// ---------------------------------------------------------------
+const BUILD_FILE = "builds.json";   // pieces are saved here, so they survive a server restart
+const MAX_PIECES = 100000;
+const builds = new Map();           // uid -> piece
+
+try {
+  for (const p of JSON.parse(fs.readFileSync(BUILD_FILE, "utf8"))) builds.set(p.uid, p);
+  console.log("loaded", builds.size, "pieces from", BUILD_FILE);
+} catch (e) { /* no save file yet */ }
+
+let saveTimer = null;
+function saveBuilds() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {      // wait a moment, so many quick changes become one write
+    saveTimer = null;
+    fs.writeFile(BUILD_FILE, JSON.stringify([...builds.values()]), err => {
+      if (err) console.log("could not save builds:", err.message);
+    });
+  }, 1000);
+}
+
+const num = v => typeof v === "number" && Number.isFinite(v);
+
+// checks a piece sent by a player and returns a clean copy, or null if it looks wrong
+function cleanPiece(p) {
+  if (!p || typeof p.uid !== "string" || p.uid.length > 40) return null;
+  if (typeof p.id !== "string" || p.id.length > 40) return null;
+  if (!Array.isArray(p.q) || p.q.length !== 4 || !p.q.every(num)) return null;
+  if (![p.x, p.y, p.z, p.sx, p.sy, p.sz].every(num)) return null;
+  return { uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z, q: p.q, sx: p.sx, sy: p.sy, sz: p.sz };
+}
+
+const DAMAGE = 100;
+const HIT_RADIUS = 0.6;   // how fat a player is for hit tests
+const HIT_CENTER = 0.9;   // meters above her feet
+const RESPAWN_MS = 3000;  // how long a dead player waits before coming back
+
+// sends to everyone, or only to players in `world` when a world is given
+function broadcast(obj, except = null, world = null) {
+  const out = JSON.stringify(obj);
+  for (const c of wss.clients) {
+    if (c === except || c.readyState !== 1) continue;
+    if (world !== null && c.world !== world) continue;
+    c.send(out);
+  }
+}
+
+// does the ray (o, d) hit this player within `dist`? returns distance or -1
+function rayHit(p, o, d, dist) {
+  const cx = p.x - o.x, cy = p.y + HIT_CENTER - o.y, cz = p.z - o.z;
+  const t = cx * d.x + cy * d.y + cz * d.z;               // distance along the ray
+  if (t < 0 || t > dist) return -1;
+  const closest = cx * cx + cy * cy + cz * cz - t * t;    // squared gap from the ray
+  return closest <= HIT_RADIUS * HIT_RADIUS ? t : -1;
+}
+
+
+// ---------------------------------------------------------------
+//  DOOM CREDITS: carried (at risk) until you leave Planet Doom
+// ---------------------------------------------------------------
+const DOOM_WORLD = "doom";       // zone id from zones.js
+const DC_PER_KILL = 25;
+const DC_SHOW_MIN = 100;         // others only see your bounty from this much carried DC
+const DC_COL = "doom_credits";   // your DC column in profiles
+
+// tells the owner what they carry, and (above the threshold) tells everyone in Doom
+function announceCarry(s) {
+  const amt = s.pendingDc || 0;
+  send(s, { type: "carry", amount: amt });
+  if (s.world !== DOOM_WORLD) return;
+  broadcast({ type: "dc_tag", id: s.id, amount: amt >= DC_SHOW_MIN ? amt : 0 }, s, DOOM_WORLD);
+}
+
+function saveDc(s, amount, tries = 0) {
+  supabase.rpc("add_doom_credits", { p_uid: s.uid, p_amount: amount }).then(({ data, error }) => {
+    if (error) {
+      console.log("dc save failed:", error.message);
+      if (tries < 3) setTimeout(() => saveDc(s, amount, tries + 1), 2000);   // try again, don't lose it
+      return;
+    }
+    s.dc = Number(data);
+    send(s, { type: "dc", amount, total: s.dc });
+  });
+}
+
+// carried DC becomes saved DC (called when leaving Doom)
+function bankDc(s) {
+  const amount = s.pendingDc || 0;
+  if (!amount || !s.uid) return;
+  s.pendingDc = 0;
+  announceCarry(s);
+  saveDc(s, amount);
+}
+
+const COIN_PIECES = 12;       // coins per kill (fewer = less lag on every client)
+const COIN_VALUE = 25;        // 12 x 25 = 300, same payout as before (30 x 10)
+const PICKUP_R = 10;           // meters from the pile to grab all of it
+const LANDING = 1.3;          // seconds before the pile can be grabbed
+const KILLER_LOCK = 0;
+const PILE_LIFE = 30;         // seconds before an untouched pile vanishes
+let nextCoin = 1, nextPile = 1;
+const piles = new Map();
+
+function dropLoot(victim, killer, dc = 0) {
+  const px = victim.pos.x, py = victim.pos.y, pz = victim.pos.z;
+  const coins = [];
+  for (let i = 0; i < COIN_PIECES; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 0.45 * Math.sqrt(Math.random());               // tight pile
+    coins.push({
+      id: nextCoin++,
+      x: px, y: py, z: pz,
+      rx: px + Math.cos(a) * r, rz: pz + Math.sin(a) * r,
+      h: (1 - r / 0.45) * 0.4 + Math.random() * 0.08          // taller in the middle, like a heap
+    });
+  }
+  piles.set(nextPile++, { x: px, y: py, z: pz, killer: killer.id, world: victim.world, born: Date.now(), ids: coins.map(c => c.id), dc, victim: victim.id });
+  broadcast({ type: "loot", coins }, null, victim.world);
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [pid, pile] of piles) {
+    const age = (now - pile.born) / 1000;
+    if (age > PILE_LIFE) {
+      piles.delete(pid);
+      broadcast({ type: "coin_gone", ids: pile.ids }, null, pile.world);
+      continue;
+    }
+    if (age < LANDING) continue;
+
+    let best = null, bestD = PICKUP_R;
+    for (const p of wss.clients) {
+      if (p.readyState !== 1 || !p.pos || p.hp <= 0) continue;
+      if (!p.uid) continue;                                    // only logged-in players can collect saved coins
+      if (p.world !== pile.world) continue;                    // must be in the same world as the pile
+      if (p.lootBlock && now < p.lootBlock) continue;          // just respawned: can't loot
+      if (age < KILLER_LOCK && p.id !== pile.killer) continue;
+      if (p.id === pile.victim) continue;                      // you can never take back your own death pile
+      const d = Math.hypot(p.pos.x - pile.x, p.pos.z - pile.z);
+      if (d < bestD && Math.abs(p.pos.y - pile.y) < 3) { best = p; bestD = d; }
+    }
+
+    if (best) {
+      piles.delete(pid);
+      broadcast({ type: "claim", ids: pile.ids, by: best.id }, null, pile.world);   // the coin shatter is visual only now
+      if (pile.dc) {
+        best.pendingDc = (best.pendingDc || 0) + pile.dc;   // carried, not saved
+        announceCarry(best);
+      }
+    }
+  }
+}, 100);
+
+const authIdCache = new Map();   // uid -> auth uuid
+async function authIdOf(uid) {
+  uid = String(uid);
+  const live = online.get(uid);
+  if (live && live.authId) return live.authId;
+  if (authIdCache.has(uid)) return authIdCache.get(uid);
+  const { data } = await supabase.from("profiles").select("id").eq("uid", uid).single();
+  if (data) authIdCache.set(uid, data.id);
+  return data ? data.id : null;
+}
+
+async function onChat(socket, msg) {
+  const text = typeof msg.text === "string" ? msg.text.trim().slice(0, 120) : "";
+  if (!socket.uid || !socket.authId || !text) return;
+  const toUid = String(msg.to);
+  const toId = await authIdOf(toUid);
+  if (!toId) return;
+
+  const { error } = await supabase.from("messages")
+    .insert({ sender_id: socket.authId, recipient_id: toId, body: text });
+  if (error) return console.log("chat save failed:", error.message);
+
+  const target = online.get(toUid);
+  if (target) send(target, { type: "chat", from: socket.uid, name: socket.name, text });
+}
+
+// last 50 messages between me and a friend, oldest first
+async function onChatHistory(socket, msg) {
+  if (!socket.authId) return;
+  const toUid = String(msg.with);
+  const otherId = await authIdOf(toUid);
+  if (!otherId) return;
+  const me = socket.authId;
+
+  const { data, error } = await supabase.from("messages")
+    .select("sender_id, body, created_at")
+    .or(`and(sender_id.eq.${me},recipient_id.eq.${otherId}),and(sender_id.eq.${otherId},recipient_id.eq.${me})`)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) return console.log("history failed:", error.message);
+
+  send(socket, {
+    type: "chat_history",
+    with: toUid,
+    messages: data.reverse().map(m => ({
+      mine: m.sender_id === me, text: m.body, at: m.created_at
+    }))
+  });
+
+  // mark theirs as read
+  supabase.from("messages").update({ read_at: new Date().toISOString() })
+    .eq("sender_id", otherId).eq("recipient_id", me).is("read_at", null).then(() => {});
+}
+
+wss.on("connection", (socket) => {
+  socket.id = nextId++;
+  socket.world = "city";   // every player starts in the city
+  socket.pos = null;
+  socket.coins = 0;
+  socket.dc = 0;
+  socket.pendingDc = 0;
+  socket.portal = null;
+  socket.uid = null;
+  socket.name = "PLAYER";
+  socket.character = null;
+  socket.level = 1;
+  socket.xp = 0;
+  socket.skill = null;
+  applyStats(socket);      // default stats until hello loads the real character
+  socket.hp = socket.maxHp;
+  console.log("player connected:", socket.id);
+  socket.send(JSON.stringify({ type: "welcome", id: socket.id }));
+  socket.send(JSON.stringify({ type: "build_all", pieces: [...builds.values()] }));   // everything built so far
+  for (const c of wss.clients) {
+    if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
+  }
+
+  socket.on("message", (data) => {
+    let msg;
+    try { msg = JSON.parse(data.toString()); } catch (e) { return; }
+
+    if (msg.type === "move") {
+      if (!num(msg.x) || !num(msg.y) || !num(msg.z)) return;   // ignore bad positions
+      socket.pos = { x: msg.x, y: msg.y, z: msg.z };
+      const state = { ...msg, type: "state", id: socket.id };
+      socket.lastState = state;   // remembered, so players arriving later can see him
+      broadcast(state, socket, socket.world);
+    }
+
+    // the player went through a portal into another world
+    if (msg.type === "world" && typeof msg.name === "string") {
+      const newWorld = msg.name.slice(0, 40);
+      if (socket.world === DOOM_WORLD && newWorld !== DOOM_WORLD) bankDc(socket);   // left Doom: carried DC is saved
+      if (socket.portal) {                                                   // his open portal closes with him
+        socket.portal = null;
+        broadcast({ type: "portal_close", id: socket.id }, socket, socket.world);
+      }
+      broadcast({ type: "leave", id: socket.id }, socket, socket.world);   // old world: he disappears
+      socket.world = newWorld;
+      socket.pos = null;
+      socket.lastState = null;
+      // new world: show him everyone who is already there
+      for (const c of wss.clients) {
+        if (c !== socket && c.world === socket.world && c.lastState) send(socket, c.lastState);
+        if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
+      }
+      // entering Doom: show him every bounty that is already on the field
+      if (socket.world === DOOM_WORLD) {
+        for (const c of wss.clients) {
+          if (c !== socket && c.world === DOOM_WORLD && (c.pendingDc || 0) >= DC_SHOW_MIN)
+            send(socket, { type: "dc_tag", id: c.id, amount: c.pendingDc });
+        }
+      }
+    }
+
+    // a player opened / closed his portal: everyone in his world sees it too
+    if (msg.type === "portal_open") {
+      if (![msg.x, msg.baseY, msg.z, msg.f].every(num) || typeof msg.dest !== "string") return;
+      socket.portal = { x: msg.x, baseY: msg.baseY, z: msg.z, f: msg.f, dest: msg.dest.slice(0, 40) };
+      broadcast({ type: "portal_open", id: socket.id, ...socket.portal }, socket, socket.world);
+    }
+    if (msg.type === "portal_close" && socket.portal) {
+      socket.portal = null;
+      broadcast({ type: "portal_close", id: socket.id }, socket, socket.world);
+    }
+
+    // building works even when dead, so it sits above the "dead players can't shoot" line
+    if (msg.type === "build_set") {
+      const p = cleanPiece(msg.piece);
+      if (p && (builds.has(p.uid) || builds.size < MAX_PIECES)) {
+        builds.set(p.uid, p);
+        saveBuilds();
+        broadcast({ type: "build_set", piece: p }, socket);
+      }
+    }
+    if (msg.type === "build_del" && typeof msg.uid === "string") {
+      if (builds.delete(msg.uid)) {
+        saveBuilds();
+        broadcast({ type: "build_del", uid: msg.uid }, socket);
+      }
+    }
+
+    if (msg.type === "chat") onChat(socket, msg);
+    if (msg.type === "chat_history") onChatHistory(socket, msg);
+    // the client sends this on login so the server knows which uid this socket belongs to
+    if (msg.type === "hello") { onHello(socket, msg); return; }
+    if (msg.type === "choose_character") { onChooseCharacter(socket, msg.id); return; }
+    if (msg.type === "presence_query") { onPresenceQuery(socket, msg); return; }
+
+    if (msg.type === "call-invite") onCallInvite(socket, msg.to);
+    if (msg.type === "call-accept") onCallAccept(socket);
+    if (msg.type === "call-decline") onCallDecline(socket);
+    if (msg.type === "call-hangup") onCallHangup(socket);
+    if (socket.hp <= 0) return;   // dead players can't shoot or use skills
+
+    if (msg.type === "skill") { startSkill(socket); return; }
+
+    if (msg.type === "shoot") {
+      if (socket.world !== DOOM_WORLD) return;   // nobody can be hurt anywhere but Planet Doom
+      if (![msg.ox, msg.oy, msg.oz, msg.dx, msg.dy, msg.dz, msg.dist].every(num)) return;
+      const o = { x: msg.ox, y: msg.oy, z: msg.oz };
+      const d = { x: msg.dx, y: msg.dy, z: msg.dz };
+      const dist = Math.min(msg.dist, 300);
+
+      let best = null, bestT = Infinity;
+      for (const c of wss.clients) {
+        if (c === socket || c.readyState !== 1 || !c.pos || c.hp <= 0) continue;
+        if (c.world !== socket.world) continue;   // can only shoot players in the same world
+        const t = rayHit(c.pos, o, d, dist);
+        if (t >= 0 && t < bestT) { best = c; bestT = t; }
+      }
+
+      if (best) {
+        // strength of the shooter and defense of the victim change the damage
+        const dmg = Math.max(1, Math.round(DAMAGE * dealtMult(socket) * takenMult(best)));
+        best.hp = Math.max(0, best.hp - dmg);
+        broadcast({ type: "hit", id: best.id, by: socket.id, hp: best.hp, maxHp: best.maxHp }, null, socket.world);
+        if (best.hp === 0) {
+          const dead = best;
+          endSkill(dead);   // an active skill stops when its owner dies, cooldown starts
+          broadcast({ type: "kill", victim: dead.id, killer: socket.id,
+                      x: dead.pos.x, y: dead.pos.y, z: dead.pos.z }, null, dead.world);
+          const carried = dead.pendingDc || 0;     // everything the victim was carrying
+          dead.pendingDc = 0;
+          announceCarry(dead);                     // his bounty tag disappears
+          // the kill reward goes into the pile too: nothing is carried until someone picks the pile up
+          const reward = socket.uid ? DC_PER_KILL : 0;
+          dropLoot(dead, socket, carried + reward);
+          setTimeout(() => {
+            if (dead.readyState !== 1) return;   // left while dead
+            dead.hp = dead.maxHp;
+            dead.pos = null;
+            dead.lootBlock = Date.now() + 3000;
+            broadcast({ type: "respawn", id: dead.id }, null, dead.world);
+          }, RESPAWN_MS);
+        }
+      }
+    }
+  });
+
+  socket.on("close", () => {
+    console.log("player disconnected:", socket.id);
+    if (socket.uid && online.get(socket.uid) === socket) online.delete(socket.uid);
+    const call = calls.get(socket.id);
+    if (call) endCall(call, "call-ended");   // the other player is not left stuck on "Ringing"
+    broadcast({ type: "leave", id: socket.id }, null, socket.world);
+  });
+});
+
+console.log("server running on ws://localhost:8080");

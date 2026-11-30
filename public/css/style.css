@@ -1,0 +1,907 @@
+:root {
+  --bg: rgb(0, 0, 0);
+  --orange: #ff6a00;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: #fff;
+  font-family: 'Orbitron', 'Arial Black', Impact, sans-serif;
+  overflow: hidden;
+}
+
+/* ---------- stages (each screen of the intro) ----------
+   PERF: hidden screens are now visibility:hidden AND their animations are paused.
+   Before, infinite animations (#start pulse, #loading stroke-dashoffset, logo glow filter)
+   kept running forever behind the game, forcing main-thread work/repaints every frame. */
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 1s ease, visibility 0s linear 1s;
+}
+
+.screen.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 1s ease, visibility 0s;
+}
+
+.screen:not(.show) * {
+  animation-play-state: paused !important;
+}
+
+/* ---------- 0. tap to start ---------- */
+#start {
+  cursor: pointer;
+}
+
+#start p {
+  letter-spacing: .4em;
+  font-size: clamp(14px, 2.4vw, 22px);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: .25;
+  }
+}
+
+/* ---------- 1. BlackFox logo ---------- */
+#fox {
+  height: 52vh;
+  width: auto;
+  overflow: visible;
+}
+
+.t {
+  fill-opacity: 0;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.orange {
+  fill: var(--orange);
+  stroke: #ff7a1a;
+}
+
+.black {
+  fill: var(--bg);
+  stroke: #ff7a1a;
+}
+
+.gold {
+  fill: #ffb43c;
+  stroke: #ffc864;
+}
+
+.run .t {
+  animation: draw 1.5s ease-in-out var(--d, 0s) forwards, fill 1s ease 2.8s forwards;
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fill {
+  to {
+    fill-opacity: 1;
+    stroke-opacity: 0;
+  }
+}
+
+.run #fox {
+  animation: glow 15s ease forwards;
+}
+
+@keyframes glow {
+  50% {
+    filter: drop-shadow(0 0 10px var(--orange));
+  }
+}
+
+#brand {
+  margin-top: 3vh;
+  font-size: clamp(22px, 5vw, 46px);
+  letter-spacing: .25em;
+  font-weight: 900;
+  opacity: 0;
+}
+
+.run #brand {
+  animation: fadein 1.2s ease 3s forwards;
+}
+
+@keyframes fadein {
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- 2. REBORN title ---------- */
+#title h1 {
+  margin: 0;
+  font-size: clamp(40px, 11vw, 120px);
+  letter-spacing: .18em;
+  font-weight: 900;
+  padding-left: .18em;
+  background: linear-gradient(180deg, #ffd9a0, var(--orange) 60%, #b33c00);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(255,106,0,.45));
+}
+
+#title {
+  transition-duration: 1.5s;
+}
+
+/* ---------- 3. sign up (5 steps) ---------- */
+#auth {
+  --cardW: 150px;
+  --cardH: 170px;
+}
+
+@media (max-height: 520px) {
+  #auth {
+    --cardW: 105px;
+    --cardH: 115px;
+  }
+}
+
+#authBox {
+  width: min(92vw, 640px);
+  overflow: hidden;
+}
+
+#track {
+  display: flex;
+  transition: transform .5s ease;
+}
+
+.step {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 8px;
+}
+
+.step h2 {
+  margin: 0 0 14px;
+  letter-spacing: .2em;
+  font-size: clamp(16px, 2.6vw, 24px);
+  text-align: center;
+}
+
+/* step 1: form */
+#accountForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(86vw, 340px);
+}
+
+#accountForm input {
+  padding: 14px;
+  background: #14121c;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid #2c2838;
+  border-radius: 8px;
+  outline: none;
+}
+
+#accountForm input:focus {
+  border-color: var(--orange);
+}
+
+/* buttons */
+.main-btn {
+  padding: 14px 28px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--orange);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: .15em;
+  cursor: pointer;
+}
+
+.main-btn:disabled {
+  background: #2c2838;
+  color: #6b6779;
+  cursor: not-allowed;
+}
+
+.back-btn {
+  margin-top: 10px;
+  background: transparent;
+  border: 0;
+  color: #9a96aa;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: .2em;
+  cursor: pointer;
+}
+
+/* steps 2-4: card picker */
+.picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+.cards {
+  display: flex;
+  gap: 16px;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 6px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.cards::-webkit-scrollbar {
+  display: none;
+}
+
+.card {
+  flex: 0 0 var(--cardW);
+  height: var(--cardH);
+  scroll-snap-align: center;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  background: #14121c;
+  border: 2px solid #2c2838;
+  border-radius: 12px;
+  transition: border-color .2s, transform .2s, box-shadow .2s;
+}
+
+.card-img {
+  flex: 1;
+  background: linear-gradient(160deg, #2a1a10, #4a2208);
+  width: 100%;
+  overflow: hidden;
+}
+
+.card-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  object-position: center 30%;
+}
+
+.card-name {
+  padding: 8px 4px;
+  font-size: 11px;
+  letter-spacing: .15em;
+  text-align: center;
+}
+
+.card.selected {
+  border-color: var(--orange);
+  box-shadow: 0 0 14px rgba(255,106,0,.5);
+  transform: scale(1.04);
+}
+
+/* triangle arrows (no text) */
+.arrow {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 44px;
+  border: 0;
+  background: var(--orange);
+  cursor: pointer;
+}
+
+.arrow-left {
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+
+.arrow-right {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.arrow:active {
+  background: #ffb43c;
+}
+
+/* step 5: summary */
+#summary {
+  margin-bottom: 14px;
+  line-height: 2;
+  font-size: 13px;
+  letter-spacing: .1em;
+  text-align: center;
+}
+
+#summary span {
+  color: var(--orange);
+}
+
+/* progress dots + bottom text */
+#dots {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2c2838;
+  transition: background .3s;
+}
+
+.dot.active {
+  background: var(--orange);
+}
+
+#switch {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #9a96aa;
+  cursor: pointer;
+}
+
+#switch span {
+  color: var(--orange);
+}
+
+#msg {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #9a96aa;
+  min-height: 1em;
+}
+
+/* ---------- skip + rotate ---------- */
+#skip {
+  position: fixed;
+  right: 16px;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: .2em;
+  color: #9a96aa;
+  background: transparent;
+  border: 1px solid #2c2838;
+  border-radius: 20px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .6s;
+  z-index: 5;
+}
+
+#skip.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#rotate {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 10;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  letter-spacing: .15em;
+  font-size: 14px;
+}
+
+@media (orientation: portrait) {
+  #rotate {
+    display: flex;
+  }
+}
+
+/* ---------- character select (step 2) ---------- */
+#charSelect {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 4vw, 36px);
+  width: 100%;
+}
+
+#charStage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#charFrame {
+  height: clamp(140px, calc(100vh - 200px), 340px);
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: linear-gradient(160deg, #2a1a10, #4a2208);
+  border: 2px solid var(--orange);
+  border-radius: 14px;
+  box-shadow: 0 0 18px rgba(255, 106, 0, .45);
+}
+
+#charImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;            /* change to "contain" to show the whole picture */
+  object-position: center top;
+  transition: opacity .15s ease;
+}
+
+#charInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: clamp(150px, 30vw, 230px);
+  text-align: left;
+}
+
+#charName {
+  font-size: clamp(18px, 3vw, 26px);
+  font-weight: 900;
+  letter-spacing: .15em;
+}
+
+#charPower {
+  font-size: 12px;
+  letter-spacing: .15em;
+  color: var(--orange);
+}
+
+#charPowerText {
+  min-height: 3em;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #9a96aa;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stat-label {
+  width: 72px;
+  font-size: 9px;
+  letter-spacing: .1em;
+  color: #9a96aa;
+}
+
+.bar {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  background: #2c2838;
+  border-radius: 3px;
+}
+
+.bar-fill {
+  width: 0;
+  height: 100%;
+  background: var(--orange);
+  border-radius: 3px;
+  transition: width .4s ease;
+}
+
+@media (max-height: 520px) {
+  #charInfo {
+    gap: 5px;
+  }
+
+  #charPowerText {
+    min-height: 2.6em;
+    font-size: 10px;
+  }
+}
+
+/* ======================================================================
+   GAME SCREEN: the 3D canvas, then the HUD and SYSTEM menu on top
+   ====================================================================== */
+#game canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+#hud { z-index: 2; }
+#orbScreen { z-index: 8; }          /* below #rotate (10) so the rotate prompt still wins */
+
+/* while the game screen is hidden the HUD must not catch taps meant for the sign-up screens */
+#game:not(.show) #hud button,
+#game:not(.show) #joystick { pointer-events: none; }
+
+
+/* ===== REBORN HUD + SYSTEM menu ===== */
+#hud, #orbScreen {
+  --orange: #ff6a00; --gold: #f5a623; --gold-soft: rgba(245, 166, 35, .45);
+  --line: rgba(255, 255, 255, .6); --panel: rgba(6, 8, 14, .78); --text-dim: #9a96aa;
+  --warn: #ff4d4d; --red: #ff3b3b; --cut: 10px;
+  --shape: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  font-family: 'Orbitron', Arial, sans-serif; color: #fff;
+}
+#hud *, #orbScreen * { box-sizing: border-box; }
+#orbScreen { touch-action: manipulation; }
+
+#orbScreen #logout {
+  position: static; inset: auto; transform: none; margin: 0; width: auto; height: auto;
+  padding: 7px 10px; min-width: 84px; font: inherit; font-size: var(--fs-s); letter-spacing: .2em; color: #fff;
+  background: var(--orange); border: 0; border-radius: 0; box-shadow: none; cursor: pointer;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+/* PERF: contain keeps HUD layout/style changes from invalidating the rest of the page */
+#hud {
+  position: absolute; inset: 0; pointer-events: none;
+  contain: layout style;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+#hud button, #joystick { pointer-events: auto; }
+
+/* PERF: removed the repeating-linear-gradient scanlines and the blurred box-shadow */
+.h-panel { position: relative; }
+.h-panel::before { content: ""; position: absolute; inset: 0; background: var(--line); clip-path: var(--shape); }
+.h-panel::after {
+  content: ""; position: absolute; inset: 1px;
+  background: var(--panel);
+  clip-path: var(--shape);
+}
+.h-panel > * { position: relative; z-index: 1; }
+
+#playerCard { padding: 8px 14px 9px 16px; }
+#cardTop { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 6px; }
+#playerName { font-size: 13px; font-weight: 900; letter-spacing: .12em; }
+#playerLevel { font-size: 10px; letter-spacing: .1em; color: var(--orange); }
+.h-bar-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.h-bar-label { width: 18px; font-size: 8px; letter-spacing: .1em; color: var(--text-dim); }
+.h-bar-num { width: 26px; font-size: 9px; text-align: right; }
+.h-segbar { display: flex; gap: 2px; width: clamp(110px, 20vw, 170px); }
+.h-segbar span { flex: 1; height: 9px; background: rgba(255, 255, 255, .12); transform: skewX(-20deg); }
+#healthBar span.h-on { background: #fff; }
+#healthBar.h-low span.h-on { background: var(--warn); }
+#energyBar span.h-on { background: var(--orange); }
+#location { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; text-shadow: 0 1px 4px rgba(0, 0, 0, .9); }
+#locationName { font-size: 11px; letter-spacing: .25em; }
+#objective { margin-top: 5px; font-size: 9px; letter-spacing: .15em; color: var(--orange); }
+#moneyBox { position: absolute; top: 14px; right: 16px; display: flex; align-items: center; gap: 12px; padding: 6px 7px 6px 16px; }
+#money { font-size: 14px; font-weight: 700; letter-spacing: .05em; }
+#addMoneyBtn {
+  width: 30px; height: 30px; padding: 0; font: inherit; font-size: 20px; line-height: 1;
+  color: var(--orange); background: rgba(255, 106, 0, .12); border: 1px solid var(--orange);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); cursor: pointer;
+}
+#addMoneyBtn:active { background: var(--orange); color: #000; }
+
+#joystick {
+  --size: clamp(92px, 28vh, 130px); --knob: calc(var(--size) * 0.4);
+  position: absolute; left: 7%; bottom: 9%; width: var(--size); height: var(--size);
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .35); border-radius: 50%; touch-action: none;
+}
+#joystick::before {
+  content: ""; position: absolute; inset: 5px;
+  background: repeating-conic-gradient(rgba(255, 255, 255, .6) 0deg 1.5deg, transparent 1.5deg 15deg);
+  border-radius: 50%;
+  -webkit-mask: radial-gradient(circle closest-side, transparent 86%, #000 88%);
+  mask: radial-gradient(circle closest-side, transparent 86%, #000 88%); pointer-events: none;
+}
+#knob {
+  position: absolute; top: 50%; left: 50%; width: var(--knob); height: var(--knob);
+  margin: calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);
+  background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(255, 255, 255, .2));
+  border: 1px solid #fff; border-radius: 50%; pointer-events: none;
+}
+/* PERF: was an animated blurred box-shadow on touch (repaint every frame while you move).
+   Now a flat colour change. */
+#joystick:active #knob { background: radial-gradient(circle, rgba(255, 150, 70, .8), rgba(255, 106, 0, .35)); border-color: var(--orange); }
+
+/* PERF: the orb pulse used to animate box-shadow (repaints every frame, forever).
+   Now the glow is a static shadow on ::after and only its OPACITY animates (compositor-only). */
+#orb {
+  position: absolute; right: 7%; bottom: 9%; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0%, #ffb27a 16%, var(--orange) 45%, #4a1800 100%);
+  box-shadow: 0 0 18px rgba(255, 106, 0, .7), inset 0 0 10px rgba(255, 255, 255, .35);
+  cursor: pointer;
+}
+#orb::before {
+  content: ""; position: absolute; inset: -9px; border: 1px dashed rgba(255, 255, 255, .65); border-radius: 50%;
+  animation: h-spin 10s linear infinite;
+}
+#orb::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 30px 4px rgba(255, 106, 0, 1);
+  opacity: 0; animation: h-orbGlow 3s ease-in-out infinite;
+}
+#orb:active { transform: scale(.94); }
+@keyframes h-spin { to { transform: rotate(360deg); } }
+@keyframes h-orbGlow { 50% { opacity: 1; } }
+
+#toasts { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.h-toast { padding: 6px 14px; font-size: 11px; letter-spacing: .12em; background: rgba(6, 8, 14, .8); border: 1px solid var(--line); animation: h-toastIn .25s ease; transition: opacity .4s; }
+.h-toast.h-hide { opacity: 0; }
+@keyframes h-toastIn { from { opacity: 0; transform: translateY(8px); } }
+
+/* ============ SYSTEM: holographic overlay ============
+   PERF: closed menu is now visibility:hidden and its animations are paused, so the
+   spinning SVG rings don't keep repainting a full-screen layer while you play. */
+#orbScreen {
+  position: fixed; inset: 0; z-index: 20; overflow: hidden;
+  background: rgba(4, 3, 1, .55);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .3s ease, visibility 0s linear .3s;
+}
+#orbScreen.h-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .3s ease, visibility 0s; }
+#orbScreen:not(.h-open) * { animation-play-state: paused !important; }
+
+#stage {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(100vw, 166.667vh); aspect-ratio: 5 / 3; pointer-events: none;
+  container-type: size;
+  --fs-s: clamp(7px, .62cqw, 10px);
+  --fs-m: clamp(8px, .8cqw, 13px);
+  --fs-l: clamp(10px, 1.1cqw, 17px);
+}
+#holo { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* PERF: removed `will-change: transform` on every path/circle (one GPU layer each) */
+
+#holo .gold { fill: none; stroke: var(--gold); stroke-width: 2; }
+#holo .gold-thin { fill: none; stroke: var(--gold); stroke-width: 1; stroke-opacity: .7; }
+#holo .gridlines { stroke: var(--gold); stroke-width: .5; stroke-opacity: .12; }
+#holo .spin { transform-origin: 500px 300px; animation: h-spin 24s linear infinite; }
+/* PERF: removed filter: drop-shadow on SVG (very expensive); plain red fill instead */
+#holo .red { fill: var(--red); }
+
+/* ---- side panels ---- */
+.h-side { position: absolute; top: 27%; height: 50%; width: 25%; display: flex; flex-direction: column; min-height: 0; pointer-events: none; }
+#orbScreen.h-open .h-side { pointer-events: auto; }
+#sysPanel { left: 9%; }
+#armPanel { left: 66%; }
+
+.h-hd { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; }
+.h-hd-title { font-size: var(--fs-m); letter-spacing: .3em; color: var(--gold); text-shadow: 0 0 8px rgba(245, 166, 35, .6); }
+.h-hd-count { font-size: var(--fs-s); letter-spacing: .15em; color: var(--text-dim); }
+#closeBtn {
+  width: 26px; height: 26px; padding: 0; font: inherit; font-size: 15px; color: #fff;
+  background: transparent; border: 1px solid var(--gold-soft); cursor: pointer;
+}
+
+#tabs { display: flex; gap: 3px; }
+.h-tab {
+  flex: 1; padding: 9px 2px; font: inherit; font-size: var(--fs-s); letter-spacing: .08em; text-align: center;
+  color: var(--text-dim); background: transparent; border: 0; border-bottom: 2px solid transparent; cursor: pointer;
+}
+.h-tab.h-active { color: #fff; background: rgba(245, 166, 35, .12); border-bottom-color: var(--gold); }
+
+#panes { flex: 1; min-height: 0; margin-top: 8px; }
+.h-pane { display: none; height: 100%; min-height: 0; flex-direction: column; gap: 8px; }
+.h-pane.h-show { display: flex; }
+
+/* ---- scrollable grids with image + name ---- */
+.h-grid {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  align-content: start; overflow-y: auto; padding: 2px 6px 2px 2px;
+  scrollbar-width: thin; scrollbar-color: var(--gold) rgba(245, 166, 35, .1);
+}
+.h-grid::-webkit-scrollbar { width: 4px; }
+.h-grid::-webkit-scrollbar-thumb { background: var(--gold); }
+.h-grid::-webkit-scrollbar-track { background: rgba(245, 166, 35, .1); }
+
+.h-card {
+  position: relative; aspect-ratio: 1 / 1.12; display: flex; flex-direction: column; align-items: center;
+  padding: 6% 6% 5%; gap: 4%; cursor: pointer;
+  background: rgba(245, 166, 35, .06); border: 1px solid var(--gold-soft);
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+}
+.h-card[data-r="RARE"] { border-color: #5ec8ff; background: rgba(94, 200, 255, .07); }
+.h-card[data-r="EPIC"] { border-color: #c77dff; background: rgba(199, 125, 255, .08); }
+.h-card.h-selected { background: rgba(245, 166, 35, .28); border-color: var(--gold); box-shadow: inset 0 0 14px rgba(245, 166, 35, .35); }
+.h-thumb { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.h-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.h-ph { font-size: var(--fs-l); font-weight: 900; letter-spacing: .05em; color: #fff; text-shadow: 0 0 8px rgba(245, 166, 35, .7); }
+.h-nm { width: 100%; font-size: var(--fs-s); line-height: 1.25; letter-spacing: .04em; text-align: center; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.h-amt { position: absolute; right: 7px; top: 3px; font-size: var(--fs-s); color: var(--gold); }
+.h-eq-badge { position: absolute; left: 7px; top: 3px; font-size: var(--fs-s); color: #fff; background: var(--orange); padding: 0 4px; }
+
+.h-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 8px; border-top: 1px solid var(--gold-soft); }
+.h-d-name { width: 100%; font-size: var(--fs-m); font-weight: 700; letter-spacing: .1em; }
+.h-d-text { flex: 1 1 120px; font-size: var(--fs-s); line-height: 1.6; color: var(--text-dim); }
+.h-action-btn {
+  padding: 9px 14px; font: inherit; font-size: var(--fs-s); letter-spacing: .2em; color: #fff; min-width: 84px;
+  background: var(--orange); border: 0; cursor: pointer;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.h-action-btn:disabled { color: #6b6779; background: #2c2838; cursor: not-allowed; }
+
+/* ---- character ---- */
+#characterPane { overflow-y: auto; padding-right: 6px; }
+#charTitle { font-size: var(--fs-l); font-weight: 900; letter-spacing: .12em; }
+#hCharPower { font-size: var(--fs-s); letter-spacing: .15em; color: var(--gold); }
+.h-xp-box { padding: 8px 10px; border: 1px solid var(--gold-soft); background: rgba(245, 166, 35, .05); }
+.h-xp-top { display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-s); letter-spacing: .12em; margin-bottom: 6px; }
+#xpLevel { font-size: var(--fs-l); font-weight: 900; color: #fff; }
+.h-xp-bar { display: flex; gap: 2px; height: 10px; }
+.h-xp-bar span { flex: 1; background: rgba(245, 166, 35, .12); border: 1px solid rgba(245, 166, 35, .3); }
+.h-xp-bar span.h-on { background: var(--gold); box-shadow: 0 0 6px rgba(245, 166, 35, .7); }
+#xpNext { margin-top: 5px; font-size: var(--fs-s); color: var(--text-dim); letter-spacing: .08em; }
+.h-stat { display: flex; align-items: center; gap: 10px; }
+.h-stat-label { width: 22%; font-size: var(--fs-s); letter-spacing: .1em; color: var(--text-dim); }
+.h-stat .h-bar { flex: 1; height: 7px; background: #2c2838; }
+.h-bar-fill { height: 100%; background: var(--gold); }
+.h-stat-val { width: 24%; font-size: var(--fs-s); text-align: right; }
+.h-stat-val b { color: #7dff9b; font-weight: 700; }
+
+/* ---- equipment ---- */
+#slotsRow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.h-eslot { position: relative; aspect-ratio: 1 / 1.12; display: flex; flex-direction: column; align-items: center; padding: 6%; gap: 4%; cursor: pointer; border: 1px dashed var(--gold-soft); background: rgba(245, 166, 35, .04); }
+.h-eslot.h-filled { border-style: solid; background: rgba(245, 166, 35, .12); }
+.h-eslot-label { font-size: var(--fs-s); letter-spacing: .15em; color: var(--gold); }
+.h-sub { font-size: var(--fs-s); letter-spacing: .2em; color: var(--text-dim); }
+.h-bonus { font-size: var(--fs-s); color: #7dff9b; }
+
+/* ---- settings ---- */
+#settingsPane { overflow-y: auto; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
+.h-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(245, 166, 35, .15); font-size: var(--fs-s); letter-spacing: .15em; }
+.h-setting-row .h-action-btn { min-width: 84px; padding: 7px 10px; }
+.h-slider-wrap { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 55%; }
+.h-slider-wrap input { flex: 1; min-width: 0; accent-color: var(--gold); }
+.h-slider-wrap b { width: 28px; text-align: right; font-weight: 700; }
+.h-setting-row.h-off { opacity: .4; pointer-events: none; }
+
+/* ---- centre preview inside the inner circle ---- */
+#preview { position: absolute; left: 50%; top: 50%; width: 27%; aspect-ratio: 1; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; text-align: center; pointer-events: none; }
+#pvImg { width: 54%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; animation: h-floaty 3.2s ease-in-out infinite; }
+/* PERF: drop-shadow filter on the preview image reduced from 12px to a cheaper 6px */
+#pvImg img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 0 6px rgba(245, 166, 35, .8)); }
+#pvImg .h-ph { font-size: clamp(22px, 3.2cqw, 56px); }
+@keyframes h-floaty { 50% { transform: translateY(-5px); } }
+#pvName { font-size: var(--fs-l); font-weight: 900; letter-spacing: .12em; text-shadow: 0 0 10px rgba(245, 166, 35, .6); max-width: 88%; }
+#pvSub { font-size: var(--fs-s); letter-spacing: .18em; color: var(--gold); }
+
+/* ---- short screens (phones in landscape): full-screen stage, no circle ---- */
+@media (max-height: 500px) {
+  #stage { left: 0; top: 0; transform: none; width: 100%; height: 100%; aspect-ratio: auto; }
+  .h-side { top: 13%; height: 76%; width: 46%; }
+  #sysPanel { left: 3%; } #armPanel { left: 51%; }
+  #preview, #holo .ring, #holo .wing { display: none; }
+  #holo path, #holo line, #holo circle { vector-effect: non-scaling-stroke; }
+  .h-grid { grid-template-columns: repeat(4, 1fr); }
+  .h-card { aspect-ratio: 1 / 1.05; }
+  .h-tab { padding: 6px 1px; }
+  .h-grid { gap: 5px; }
+}
+
+
+/* ===== scrolling + landscape phones / small screens ===== */
+.h-grid { touch-action: pan-y; overscroll-behavior: contain; }
+#settingsPane, #characterPane { touch-action: pan-y; overscroll-behavior: contain; }
+@supports (height: 1dvh) { #stage { width: min(100vw, 166.667dvh); } }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #playerCard { padding: 5px 10px 6px 12px; }
+  #cardTop { margin-bottom: 3px; gap: 10px; }
+  #playerName { font-size: 11px; }
+  #playerLevel { font-size: 9px; }
+  .h-bar-row { margin-top: 3px; gap: 6px; }
+  .h-segbar { width: clamp(80px, 15vw, 130px); }
+  .h-segbar span { height: 7px; }
+  #location { top: 8px; }
+  #locationName { font-size: 9px; letter-spacing: .2em; }
+  #objective { font-size: 8px; margin-top: 3px; }
+  #moneyBox { top: 8px; right: calc(10px + env(safe-area-inset-right, 0px)); padding: 4px 5px 4px 12px; gap: 8px; }
+  #money { font-size: 12px; }
+  #addMoneyBtn { width: 26px; height: 26px; font-size: 17px; }
+  #joystick { left: 5%; bottom: 7%; }
+  #orb { width: 52px; height: 52px; right: 5%; bottom: 8%; }
+  #orb::before { inset: -7px; }
+  #toasts { bottom: 20%; }
+  .h-side { width: 42%; }
+  #sysPanel { left: calc(6.5% + env(safe-area-inset-left, 0px)); }
+  #armPanel { left: 52%; }
+}
+@media (orientation: landscape) and (max-width: 640px) { #objective { display: none; } }
+
+
+/* loading screen
+   PERF: this stroke-dashoffset animation is main-thread and was running forever, even
+   behind the game. It now only runs while #loading is visible. */
+#loadFox {
+  height: clamp(130px, 32vh, 230px);
+  width: auto;
+  overflow: visible;
+}
+
+#loading .t {
+  fill-opacity: 0;
+  animation: loadDraw 3s ease-in-out infinite;
+}
+#loading:not(.show) .t { animation: none; }
+
+@keyframes loadDraw {
+  0%   { stroke-dashoffset: 1; }
+  50%  { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -1; }
+}
+
+/* the top-left row: player card and FPS card side by side */
+#topLeft {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  width: max-content;
+  z-index: 5;
+}
+
+#topLeft > .h-panel {
+  position: relative;
+  flex: none;
+}
+
+#fpsCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  padding: 6px 10px;
+}
+.fps-label {
+  font-size: .55em;
+  letter-spacing: .2em;
+  opacity: .6;
+}
+#fps {
+  font-size: 1em;
+  font-weight: 700;
+  color: #7dff9b;
+  font-variant-numeric: tabular-nums;
+}
+#fps.low { color: #ffb36b; }
+#fps.bad { color: #ff5a6a; }
+
+#miniCall.live, #miniCall.live *, #miniCall.live *::before, #miniCall.live *::after {
+  background: transparent !important;
+  backdrop-filter: none !important;
+}

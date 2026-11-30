@@ -1,0 +1,209 @@
+/* =====================================================
+   battle.css  (load AFTER style.css and hud.css)
+   Battle-mode HUD: action buttons, compass, minimap, weapon bar
+   Angles: 180deg = left of the orb, 270deg = straight up
+   ===================================================== */
+
+/* ---------- BATTLE ACTION BUTTONS ---------- */
+
+/* outer arc: slide (185, in hud.css) · shoot (225, in hud.css) · reload · eye */
+#btnReload { --a: 258deg; --r: var(--r2); }
+#btnEye    { --a: 286deg; --r: calc(var(--ab) * 2.7); }   /* tighter so it stays on screen */
+
+/* SHOOT: primary button, bigger than the rest */
+#btnShoot {
+  --sb: calc(var(--ab) * 1.4);
+  width: var(--sb); height: var(--sb);
+  margin: calc(var(--sb) / -2) 0 0 calc(var(--sb) / -2);
+  background: rgba(10, 12, 18, .7);
+  border-width: 2px;
+}
+#btnShoot img { width: 52%; height: 52%; }
+#btnShoot:active {
+  background: rgba(255, 106, 0, .35);
+  border-color: var(--orange);
+  box-shadow: 0 0 14px rgba(255, 106, 0, .6);
+}
+
+
+
+/* EYE (peek / free look): smaller */
+#btnEye {
+  --sb: calc(var(--ab) * .8);
+  width: var(--sb); height: var(--sb);
+  margin: calc(var(--sb) / -2) 0 0 calc(var(--sb) / -2);
+}
+
+/* BAG (battle quick-bag): free placement on the left, not on the arc */
+#btnBag {
+  left: calc(env(safe-area-inset-left, 0px) + 70px);
+  top: 46%;
+  --sb: calc(var(--ab) * 1.1);
+  width: var(--sb); height: var(--sb);
+  margin: 0;
+}
+
+.act.battle-only:active { opacity: 1; transform: scale(.92); }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #btnBag { left: calc(env(safe-area-inset-left, 0px) + 56px); top: 42%; }
+}
+
+/* ---------- COMPASS (top centre, shown in both modes) ---------- */
+#compass {
+  display: flex;
+  position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+  width: clamp(220px, 36vw, 400px); height: 40px;
+  align-items: center; justify-content: center;
+  pointer-events: none; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+}
+#compassTrack {
+  position: absolute; left: 50%; top: 10px; height: calc(100% - 10px);
+  width: max-content;
+  display: flex; align-items: center;
+  font-size: 12px; font-weight: 700; color: #fff;
+  text-shadow: 0 1px 3px #000; white-space: nowrap;
+  will-change: transform;
+}
+#compassTrack span { flex: 0 0 48px; text-align: center; position: relative; }
+#compassTrack span::before {
+  content: ""; position: absolute; top: -8px; left: 50%; width: 1px; height: 6px; background: rgba(255,255,255,.8);
+}
+#compassTrack .cardinal { font-size: 14px; color: #ffd21f; }
+#compassDeg { display: none; }
+
+/* location text sits under the compass, same size in both modes */
+#location { top: 46px; }
+
+ #objective { display: none; }   /* objective line would crowd the compass */
+
+/* hide all build UI in battle mode (placed pieces, grass and mud stay) */
+[data-hud="battle"] #bdRoot,
+html:has([data-hud="battle"]) #bdRoot { display: none !important; }
+
+[data-hud="battle"] #btnEye:not(.run) { display: none; }
+body.hud-editing #btnEye { display: flex !important; }   /* still draggable in HUD layout edit */
+
+#btnEye img, #btnEye svg { transform: translate(var(--ix, 0px), var(--iy, 0px)); }
+
+/* ---------- BATTLE: MINIMAP (left, under the social button) ---------- */
+#miniMap {
+  position: absolute; right:30%; top: 130px;
+  width: clamp(96px, 22vh, 140px); aspect-ratio: 1;
+  border: 2px solid rgba(255,255,255,.7); border-radius: 10px; overflow: hidden;
+  background: rgba(10,12,18,.55); pointer-events: auto;
+  opacity: var(--hud-op, .6);
+}
+#miniMap:active { opacity: 1; }
+#mapView { position: absolute; inset: 0; background-size: cover; background-position: center; }
+#mapTag {
+  position: absolute; top: 3px; right: 3px; min-width: 20px; padding: 1px 5px;
+  font-size: 11px; font-weight: 900; text-align: center; color: #fff;
+  background: rgba(0,0,0,.7); border-radius: 4px;
+}
+
+/* ---------- BATTLE: WEAPON BAR (bottom centre) ---------- */
+#weaponBar {
+  position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  gap: 6px; align-items: stretch; pointer-events: auto;
+}
+.wtab {
+  position: relative; display: block;
+  width: clamp(120px, 24vh, 170px); height: clamp(44px, 10vh, 58px); padding: 0;
+  font: inherit; color: #fff; cursor: pointer;
+  background: rgba(10, 12, 18, .65);
+  border: 2px solid transparent;
+  clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%);
+  opacity: .85;
+  -webkit-tap-highlight-color: transparent; touch-action: none;
+}
+.wtab:active { opacity: 1; }
+.wtab .wicon {                 /* gun picture on the right */
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  height: 62%; max-width: 52%; object-fit: contain; filter: invert(1); pointer-events: none;
+}
+.wtab .wammo {                 /* bullet count on the left */
+  position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+  font-size: 10px; font-weight: 700; white-space: nowrap;
+  text-shadow: 0 1px 3px #000; pointer-events: none;
+}
+.wtab .wammo b { font-size: 18px; font-weight: 900; }
+.wtab .wammo i { font-style: normal; opacity: .8; }
+
+/* ---------- HUD edit mode: drag the battle pieces too ---------- */
+body.hud-editing #compass,
+body.hud-editing #miniMap,
+body.hud-editing #weaponBar {
+  outline: 2px dashed rgba(255,255,255,.7); outline-offset: 3px; touch-action: none; cursor: move;
+}
+
+
+#btnEye img { transform: translate(var(--ix, 0), var(--iy, 0)); }
+
+#btnReload {
+  --p: 0deg;
+  box-sizing: border-box;
+  border: 5px solid transparent;
+  background:
+    linear-gradient(rgba(20, 28, 40, .9), rgba(20, 28, 40, .9)) padding-box,
+conic-gradient(#ff6a00 var(--p), rgba(255, 255, 255, .35) 0) border-box;
+}
+
+
+#btnShoot {
+  position: relative;
+  overflow: visible;
+  background: transparent;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+  
+}
+#btnShoot #shootKnob {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 75%;
+  height: 75%;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  pointer-events: none;
+}
+#btnShoot #shootKnob img {
+  position: static;
+  width: 60%;
+  height: 60%;
+  transform: none;
+  margin: 0;
+}
+
+#mapView { background: transparent; }
+
+/* ---------- CROSSHAIR (centre of the screen, battle mode only) ---------- */
+#crosshair {
+  --spread: 0;                                   /* 0 = resting, 1 = widest (set by game.js while shooting) */
+  display: none;
+  position: absolute; left: 50%; top: 50%;
+  width: calc(28px + 30px * var(--spread));
+  height: calc(28px + 30px * var(--spread));
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, .9);
+  border-radius: 50%;
+  box-shadow: 0 0 3px rgba(0, 0, 0, .9), inset 0 0 3px rgba(0, 0, 0, .6);
+  pointer-events: none;
+  z-index: 5;
+}
+#crosshair::after {                              /* tiny centre dot */
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 4px; height: 4px; margin: -2px 0 0 -2px;
+  border-radius: 50%; background: #ff3b3b;
+  box-shadow: 0 0 2px rgba(0, 0, 0, .9);
+}
+[data-hud="battle"] #crosshair { display: block; }
+body.hud-editing #crosshair { display: none !important; }   /* stay out of the way in HUD layout edit */

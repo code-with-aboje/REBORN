@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Portals</title>
+<style>
+:root{--c:#19c8ff;--c2:#7fe6ff;--bg1:#0a4f78;--bg2:#021826;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent}
+body{display:flex;align-items:center;justify-content:center;font-family:"Segoe UI",system-ui,sans-serif}
+.screen{position:relative;width:min(100vw,calc(100vh*1.8));aspect-ratio:1.8;background:none;overflow:hidden;
+box-shadow:none;font-size:max(8px,calc(min(100vw,180vh)*.0145));color:var(--c2);user-select:none;-webkit-user-select:none}
+.screen::before{display:none}
+svg.frame{width:100%;height:100%;display:block}
+.line{fill:none;stroke:var(--c);stroke-width:1.6}
+.thin{fill:none;stroke:var(--c);stroke-width:.8;opacity:.8}
+button{font:inherit;color:inherit;touch-action:manipulation}
+.ui{position:absolute;margin:0;padding:0}
+#list{left:2.3%;top:29%;width:16.2%;height:61%;list-style:none;overflow-y:auto;scrollbar-width:none}
+#mid{left:23.5%;top:14%;width:53%;height:72%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#list li{border:1px solid rgba(25,200,255,.45);border-radius:3px;margin-bottom:.6em;background:rgba(25,200,255,.08);overflow:hidden}
+#list li.open{background:rgba(25,200,255,.2);border-color:var(--c)}
+.nm{display:flex;align-items:center;gap:.6em;width:100%;padding:.8em;background:none;border:0;text-align:left;cursor:pointer;color:inherit}
+.nm::before{content:"";width:.7em;height:.7em;border-radius:50%;background:var(--c);box-shadow:0 0 5px var(--c)}
+.nm.lock::before{background:#6b6779;box-shadow:none}
+.nm.lock{cursor:not-allowed;opacity:.5}
+
+/* wireframe map: scrolls inside the centre panel */
+.mapwrap{width:100%;height:82%;overflow:auto;border:1px solid var(--c);background:rgba(2,24,38,.7);
+  box-shadow:0 0 18px rgba(25,200,255,.35),inset 0 0 18px rgba(25,200,255,.2);-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.mapwrap svg{width:180%;height:auto;display:block}
+.mapwrap .grid{stroke:rgba(25,200,255,.25);stroke-width:1;fill:none}
+.mapwrap .road{fill:none;stroke:var(--c);stroke-width:2;filter:drop-shadow(0 0 2px var(--c))}
+.mapwrap .block{fill:rgba(25,200,255,.06);stroke:var(--c);stroke-width:1.2}
+.mapwrap .dot{fill:#7dff9b;filter:drop-shadow(0 0 4px #7dff9b)}
+.mapname{margin:.5em 0 .6em;letter-spacing:.2em;font-size:1em;color:#fff;text-shadow:0 0 6px var(--c)}
+.go{margin-top:.8em;padding:.7em 2.2em;background:var(--c);color:#02202f;font-weight:600;border:1px solid var(--c);border-radius:2px;cursor:pointer;letter-spacing:.2em}
+.go:disabled{opacity:.3;cursor:not-allowed;background:rgba(2,24,38,.7);color:var(--c2)}
+.hint{opacity:.6;font-size:1.1em;margin:0}
+
+.hd{top:15.5%;left:2.3%;width:16.2%;text-align:center;font-size:1.15em;letter-spacing:.2em;color:var(--c2);text-shadow:0 0 6px var(--c);padding-bottom:.5em;border-bottom:1px solid var(--c)}
+.hd.r{left:82.8%;width:15%}
+#stat{left:82.8%;top:29%;width:15%;height:61%;display:flex;flex-direction:column;gap:.8em;overflow-y:auto;scrollbar-width:none;font-size:.9em}
+.row{border:1px solid rgba(25,200,255,.45);border-radius:3px;padding:.6em .7em;background:rgba(25,200,255,.08)}
+.row .k{font-size:.75em;letter-spacing:.15em;opacity:.6}
+.row .v{margin-top:.2em;letter-spacing:.1em}
+.row .v.on{color:#7dff9b}
+.row .v.off{color:#ff9aa5}
+#closeX{position:absolute;top:25px;right:22px;z-index:5;width:28px;height:28px;background:transparent;border:1px solid #19c8ff;color:#7fe6ff;font-size:18px;cursor:pointer}
+</style>
+</head>
+<body>
+<button id="closeX" aria-label="close">&times;</button>
+<div class="screen">
+<svg class="frame" viewBox="0 0 600 333" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<path class="line" d="M12 36 L12 14 L40 14 L48 22 L150 22 L162 12 L440 12 L452 22 L552 22 L560 14 L588 14 L588 36"/>
+<path class="line" d="M12 297 L12 319 L40 319 L48 311 L150 311 L162 321 L440 321 L452 311 L552 311 L560 319 L588 319 L588 297"/>
+<path class="line" d="M128 44 L168 30 L432 30 L472 44 L472 118 L486 132 L486 200 L472 214 L472 289 L432 303 L168 303 L128 289 L128 214 L114 200 L114 132 L128 118 Z" opacity=".9" style="fill:rgba(2,24,38,.6)"/>
+<path class="thin" d="M120 50 L120 112 M480 50 L480 112 M120 221 L120 283 M480 221 L480 283"/>
+<path class="thin" d="M200 312 H400"/>
+<text x="300" y="326" text-anchor="middle" style="fill:#7fe6ff;font-size:5px;letter-spacing:.5px">PORTAL NETWORK  ·  ONLINE</text>
+</svg>
+<div class="ui hd">LOCATIONS</div>
+<div class="ui hd r">STATUS</div>
+<ul id="list" class="ui" aria-label="Locations"></ul>
+<div id="mid" class="ui"></div>
+<div id="stat" class="ui" aria-label="Status"></div>
+</div>
+
+<script>
+// edit this list: "id" must be a zone name from zones.js
+const LOCATIONS = [
+  { id: "city",      name: "MODERN CITY",   online: true  },
+  { id: "doom",      name: "PLANET DOOM",   online: true  },
+  { id: "drift_bay", name: "DRIFT BAY",     online: false },
+  { id: "frontier",  name: "FRONTIER CAMP", online: false },
+  { id: "mountain",  name: "MOUNTAIN PASS", online: false },
+  { id: "hotel",     name: "HOTEL",         online: false }
+];
+
+const list = document.getElementById("list");
+const mid = document.getElementById("mid");
+const stat = document.getElementById("stat");
+
+document.getElementById("closeX").onclick = () => parent.postMessage("portal-close", "*");
+
+// simple seeded random so each location always gets the same wireframe map
+function rng(seed) {
+  let s = 0;
+  for (const ch of seed) s = (s * 31 + ch.charCodeAt(0)) >>> 0;
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+}
+
+// builds a wireframe map: grid, roads and blocks
+function buildMap(id) {
+  const r = rng(id);
+  const W = 900, H = 560, step = 60;
+  let g = "";
+  for (let x = 0; x <= W; x += step) g += `<line class="grid" x1="${x}" y1="0" x2="${x}" y2="${H}"/>`;
+  for (let y = 0; y <= H; y += step) g += `<line class="grid" x1="0" y1="${y}" x2="${W}" y2="${y}"/>`;
+
+  let blocks = "";
+  for (let i = 0; i < 26; i++) {
+    const x = Math.floor(r() * 14) * step + 10;
+    const y = Math.floor(r() * 8) * step + 10;
+    const w = (1 + Math.floor(r() * 2)) * step - 20;
+    const h = (1 + Math.floor(r() * 2)) * step - 20;
+    blocks += `<rect class="block" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+  }
+
+  let roads = "";
+  for (let i = 0; i < 6; i++) {
+    const y = Math.floor(r() * 9) * step;
+    roads += `<path class="road" d="M0 ${y} H${W}"/>`;
+    const x = Math.floor(r() * 15) * step;
+    roads += `<path class="road" d="M${x} 0 V${H}"/>`;
+  }
+
+  const dx = Math.floor(r() * 12) * step + 30, dy = Math.floor(r() * 7) * step + 30;
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${g}${blocks}${roads}<circle class="dot" cx="${dx}" cy="${dy}" r="7"/></svg>`;
+}
+
+function show(loc) {
+  mid.innerHTML =
+    '<p class="mapname"></p>' +
+    '<div class="mapwrap">' + buildMap(loc.id) + '</div>' +
+    '<button class="go"></button>';
+  mid.querySelector(".mapname").textContent = loc.name;
+  const go = mid.querySelector(".go");
+  if (loc.online) {
+    go.textContent = "OPEN";
+    go.onclick = () => parent.postMessage({ type: "portal-enter", id: loc.id }, "*");
+  } else {
+    go.textContent = "LOCKED";
+    go.disabled = true;
+  }
+
+  stat.innerHTML =
+    '<div class="row"><div class="k">LOCATION</div><div class="v"></div></div>' +
+    '<div class="row"><div class="k">STATUS</div><div class="v ' + (loc.online ? "on" : "off") + '"></div></div>';
+  stat.querySelectorAll(".v")[0].textContent = loc.name;
+  stat.querySelectorAll(".v")[1].textContent = loc.online ? "ONLINE" : "LOCKED";
+}
+
+LOCATIONS.forEach(loc => {
+  const li = document.createElement("li");
+  li.innerHTML = '<button class="nm"></button>';
+  const nm = li.querySelector(".nm");
+  nm.textContent = loc.name;
+  if (!loc.online) nm.classList.add("lock");
+  nm.onclick = () => {
+    list.querySelectorAll("li").forEach(x => x.classList.remove("open"));
+    li.classList.add("open");
+    show(loc);
+  };
+  list.appendChild(li);
+});
+
+mid.innerHTML = '<p class="hint">Select a location to view its map</p>';
+</script>
+</body>
+</html>

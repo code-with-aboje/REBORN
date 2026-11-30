@@ -1,0 +1,439 @@
+// ---------------------------------------------------------------
+//  PLAYER: the character model + all her animations
+//  Now a class: every player (you and each remote player) is one Character.
+//  The old exports at the bottom (group, update, playShoot...) still work
+//  for YOUR character, so game.js keeps working.
+// ---------------------------------------------------------------
+import {
+  Vector3, Quaternion, TransformNode, AnimationGroup, SceneLoader,
+  MeshBuilder, StandardMaterial, Color3
+} from "@babylonjs/core";
+import "@babylonjs/loaders/glTF";
+import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME } from "./config.js";
+
+const JUMP_AIR_TIME = 2 * JUMP_SPEED * Math.sqrt(K) / GRAVITY;   // how long a jump lasts (seconds)
+const JUMP_MAX_SPEED = 1;    // the jump clip never plays faster than this, however long the clip is (1 = normal speed)
+const JUMP_ANIM_SCALE = 0.7;   // jump animation speed: 1 = clip fits the jump exactly, lower = slower, higher = faster
+const FPS = 60;                                             // Babylon reads glTF animations at 60 frames per second
+const DEBUG_ANIM = false;   // logs every animation switch in the console. Set to false when done testing
+const BLEND = 0.08;                                         // how fast animations blend into each other
+const ONCE = new Set(["jump", "land", "slide", "reload", "standReload"]);
+const FALLBACK = {
+  run: "walk", crouchWalk: "crouchIdle", crouchIdle: "idle",
+  layIdle: "idle", jump: "fall", fall: "idle", land: "idle",
+  slide: "run", standShoot: "shoot", reload: "idle", standReload: "reload"
+};
+// ground speed (m/s) at which each clip plays at normal speed. Raise a number = slower clip, lower = faster clip.
+const ANIM_SPEED = { walk: 4.85, run: 8.1, crouchWalk: 1.4 };
+const GROUND_FIX = new Set();   // empty for the Quaternius test (was a Mixamo fix). Put the names back if feet float or sink
+
+const dur = g => (g.to - g.from) / FPS;
+
+// ---------- helpers ----------
+function splitUrl(url) {
+  const i = url.lastIndexOf("/");
+  return [url.slice(0, i + 1), url.slice(i + 1)];
+}
+
+function updateTree(node) {
+  node.computeWorldMatrix(true);
+  const kids = node.getChildren();
+  for (let i = 0; i < kids.length; i++) updateTree(kids[i]);
+}
+
+function boundsOf(meshes) {
+  const min = new Vector3(Infinity, Infinity, Infinity);
+  const max = new Vector3(-Infinity, -Infinity, -Infinity);
+  for (const m of meshes) {
+    if (!m.getTotalVertices || m.getTotalVertices() === 0) continue;
+    const b = m.getBoundingInfo().boundingBox;
+    min.minimizeInPlace(b.minimumWorld);
+    max.maximizeInPlace(b.maximumWorld);
+  }
+  return { min, max };
+}
+
+function cleanName(n) {
+  return n.replace(/^mixamorig\d*[:_]?/i, "").replace(/[:._\s]/g, "").toLowerCase();
+}
+
+// total rotation of a node, from the top of its tree down to the node (stops at "stop")
+function chainQuat(n, stop) {
+  let q = Quaternion.Identity();
+  for (let p = n; p && p !== stop; p = p.parent) {
+    const l = p.rotationQuaternion || Quaternion.FromEulerAngles(p.rotation.x, p.rotation.y, p.rotation.z);
+    q = l.multiply(q);
+  }
+  return q;
+}
+
+function wrapAngle(d) {
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+
+// ---------------------------------------------------------------
+//  CHARACTER CLASS
+// ---------------------------------------------------------------
+export class Character {
+  constructor(scene, name = "player") {
+    this.scene = scene;
+    this.group = new TransformNode(name, scene);   // position = her feet
+
+    this.model = null;
+    this.nodeOrder = [];
+    this.boneNodes = [];
+    this.boneSet = new Set();
+    this.charNodes = {};
+    this.actions = {};
+    this.current = null;
+    this.currentName = "";
+    this.loaded = false;
+    this.disposed = false;
+
+    this.baseY = 0; this.restLow = null; this.fixY = 0; this.idleFrames = 0;
+    this.airTime = 0; this.minVy = 0; this.wasGrounded = true; this.landTimer = 0; this.inJump = false;
+    this.sliding = false; this.slideTimer = 0; this.slideReq = false;
+    this.slideDir = { x: 0, z: 0 };
+    this.shootTimer = 0; this.reloadTimer = 0; this.reloadDur = 1;
+
+    // network (remote players only)
+    this.target = null;     // where the server says her feet are
+    this.net = null;        // latest state from the server
+    this.placed = false;
+  }
+
+  // ---------- bone matching ----------
+  retarget(src, name) {
+    const g = new AnimationGroup(name + "_" + this.group.name, this.scene);
+    let matched = 0, unmatched = 0, fixed = 0;
+
+    for (const ta of src.targetedAnimations) {
+      if (ta.animation.targetProperty !== "rotationQuaternion") continue;
+      const fromNode = ta.target;
+      const cn = this.charNodes[cleanName(fromNode.name)];
+      if (!cn) { unmatched++; continue; }
+
+      const anim = ta.animation.clone();
+
+      if (cn.parent && fromNode.parent && !this.boneSet.has(cn.parent)) {
+        const pc = chainQuat(cn.parent, this.group);
+        const pf = chainQuat(fromNode.parent, null);
+        const corr = Quaternion.Inverse(pc).multiply(pf);
+        const keys = anim.getKeys().map(k => ({ frame: k.frame, value: corr.multiply(k.value) }));
+        anim.setKeys(keys);
+        fixed++;
+      }
+
+      g.addTargetedAnimation(anim, cn);
+      matched++;
+    }
+
+    if (matched < 10) {
+      console.warn("Very few bones matched in '" + name + "' (" + matched + "), the animation skeleton and the character may not use the same bone names.");
+      const sample = src.targetedAnimations.slice(0, 6).map(t => (t.target && t.target.name) + " [" + t.animation.targetProperty + "]");
+      console.warn("First tracks in '" + name + "':", sample.join(", "), "| character bones look like:", Object.keys(this.charNodes).slice(0, 6).join(", "));
+    }
+
+    g.enableBlending = true;
+    g.blendingSpeed = BLEND;
+    return g;
+  }
+
+  // ---------- loading ----------
+  fallbackCharacter() {
+    const scene = this.scene;
+    const body = MeshBuilder.CreateCapsule("fallbackBody", { height: PLAYER_HEIGHT, radius: 0.3 }, scene);
+    const mat = new StandardMaterial("fallbackMat", scene);
+    mat.diffuseColor = new Color3(0.23, 0.48, 0.84);
+    body.material = mat;
+    body.position.y = PLAYER_HEIGHT / 2;
+    body.parent = this.group;
+
+    const nose = MeshBuilder.CreateBox("fallbackNose", { width: 0.1, height: 0.1, depth: 0.25 }, scene);
+    const mat2 = new StandardMaterial("fallbackMat2", scene);
+    mat2.diffuseColor = new Color3(1, 0.33, 0.33);
+    nose.material = mat2;
+    nose.position.set(0, PLAYER_HEIGHT - 0.3, 0.3);
+    nose.parent = this.group;
+  }
+
+  // loads one GLB per action and takes the first clip from each
+  async loadClips() {
+    const containers = {};
+    const files = [...new Set(Object.values(ANIMS))];   // each file loaded once, even if used twice
+
+    await Promise.all(files.map(async file => {
+      try {
+        containers[file] = await SceneLoader.LoadAssetContainerAsync(ANIM_DIR, file, this.scene);
+      } catch (err) {
+        console.warn("Animation file not loaded:", file, err);
+      }
+    }));
+
+    if (this.disposed) {
+      Object.values(containers).forEach(c => c.dispose());
+      return;
+    }
+
+    for (const key of Object.keys(ANIMS)) {
+      const container = containers[ANIMS[key]];
+      const src = container && container.animationGroups[0];
+      if (!src) { console.warn("No clip found for:", key, ANIMS[key]); continue; }
+      this.actions[key] = this.retarget(src, key);
+      if (key === "jump") console.log("jump clip is " + dur(this.actions[key]).toFixed(2) + " s long, a jump in the air lasts " + JUMP_AIR_TIME.toFixed(2) + " s");
+    }
+
+    Object.values(containers).forEach(c => c.dispose());
+  }
+
+  lowestBone() {
+    this.group.computeWorldMatrix(true);
+    this.model.computeWorldMatrix(true);
+    for (const n of this.nodeOrder) n.computeWorldMatrix(true);
+    let low = Infinity;
+    for (const b of this.boneNodes) {
+      const y = b.getAbsolutePosition().y;
+      if (y < low) low = y;
+    }
+    return low - this.group.position.y;
+  }
+
+  // announce = true only for YOUR character (fires the "game-ready" event)
+  async load(announce = false) {
+    const scene = this.scene;
+    let res;
+    try {
+      const [dir, file] = splitUrl(CHARACTER_URL);
+      res = await SceneLoader.ImportMeshAsync("", dir, file, scene);
+    } catch (err) {
+      console.error("Character failed to load (check the file name):", err);
+      this.fallbackCharacter();
+      return;
+    }
+    if (this.disposed) { res.meshes.forEach(m => m.dispose()); return; }
+
+    res.animationGroups.forEach(g => { g.stop(); g.dispose(); });
+
+    const model = this.model = new TransformNode("model", scene);
+    model.parent = this.group;
+
+    for (const n of res.meshes.concat(res.transformNodes)) {
+      if (!n.parent) n.parent = model;
+    }
+
+    updateTree(model);
+    let box = boundsOf(res.meshes);
+    const h = box.max.y - box.min.y;
+    const s = PLAYER_HEIGHT / h;
+    model.scaling.set(s, s, s);
+
+    updateTree(model);
+    box = boundsOf(res.meshes);
+    model.position.x -= (box.min.x + box.max.x) / 2;
+    model.position.z -= (box.min.z + box.max.z) / 2;
+    model.position.y -= box.min.y;
+    updateTree(model);
+    this.baseY = model.position.y;
+
+    for (const m of res.meshes) {
+      if (m.skeleton) m.alwaysSelectAsActiveMesh = true;
+    }
+
+    this.nodeOrder = model.getChildTransformNodes(false);
+    for (const n of res.transformNodes) this.charNodes[cleanName(n.name)] = n;
+    const skel = res.skeletons[0];
+    if (skel) {
+      this.boneNodes = skel.bones.map(b => b.getTransformNode()).filter(Boolean);
+      this.boneNodes.forEach(n => { this.charNodes[cleanName(n.name)] = n; this.boneSet.add(n); });
+    }
+
+    model.setEnabled(false);
+    await this.loadClips();
+    if (this.disposed) return;
+    if (this.actions.idle) {
+      this.actions.idle.start(true, 1.0);
+      this.current = this.actions.idle; this.currentName = "idle";
+    }
+    model.setEnabled(true);
+    this.loaded = true;
+
+    this.loadRest(announce);
+  }
+
+  async loadRest(announce) {
+    if (announce) {
+      console.log("animations loaded:", Object.keys(this.actions).join(", "));
+      window.dispatchEvent(new Event("game-ready"));
+    }
+  }
+
+  // ---------- actions ----------
+  playShoot(t = 0.2) { this.shootTimer = t; }
+  isShooting() { return this.shootTimer > 0; }
+  playReload(t) { this.reloadTimer = t; this.reloadDur = t; }
+  stopReload() { this.reloadTimer = 0; }
+  isReloading() { return this.reloadTimer > 0; }
+  requestSlide() { this.slideReq = true; }
+  slideVelocity() {
+    return this.sliding ? { x: this.slideDir.x * SLIDE_SPEED, z: this.slideDir.z * SLIDE_SPEED } : null;
+  }
+  isSliding() { return this.sliding; }
+
+  // ---------- every frame ----------
+  pickState(s) {
+    if (!s.grounded) {
+      if (s.dropping) return "fall";   // only the initial sky drop plays the fall animation
+      if (this.airTime > 0.12) return "jump";   // ignore tiny 1-frame "not grounded" flickers while running
+    }
+    if (this.landTimer > 0 && !s.moving) return "land";
+    if (s.stance === "lay") return "layIdle";
+    if (s.stance === "crouch") return s.moving ? "crouchWalk" : "crouchIdle";
+    if (s.moving) return s.sprint ? "run" : "walk";
+    return "idle";
+  }
+
+  switchTo(name) {
+    if (name === this.currentName) return;
+    const next = this.actions[name];
+    if (!next) return;
+    if (DEBUG_ANIM) console.log("anim:", this.currentName, "->", name);
+    if (this.current) this.current.stop();
+    next.start(!ONCE.has(name), 1.0);
+    this.current = next; this.currentName = name;
+  }
+
+  // s = { grounded, vy, speed, moving, stance, sprint, facing, dropping }
+  update(dt, s) {
+    if (!this.model) return;
+
+    if (s.grounded) {
+      if (!this.wasGrounded && Math.min(this.minVy, s.vy) < -10 && this.actions.land) {
+        this.landTimer = dur(this.actions.land) * 0.7;
+      }
+      this.minVy = 0; this.airTime = 0; this.inJump = false;
+    } else {
+      this.airTime += dt;
+      this.minVy = Math.min(this.minVy, s.vy);
+    }
+    this.wasGrounded = s.grounded;
+    if (this.landTimer > 0) this.landTimer -= dt;
+    if (s.moving) this.landTimer = 0;
+
+    if (this.sliding) {
+      this.slideTimer -= dt;
+      if (this.slideTimer <= 0 || this.airTime > 0.15) this.sliding = false;
+    }
+    if (this.slideReq && !this.sliding && this.actions.slide && s.grounded && s.moving && s.sprint && s.stance === "stand") {
+      this.sliding = true;
+      this.slideTimer = SLIDE_TIME;
+      this.slideDir = { x: Math.sin(s.facing), z: Math.cos(s.facing) };
+    }
+    this.slideReq = false;
+
+    if (this.shootTimer > 0) this.shootTimer -= dt;
+    if (this.reloadTimer > 0) this.reloadTimer -= dt;
+
+    const canAct = s.grounded && s.stance === "stand";
+    let name = this.sliding ? "slide"
+      : (this.reloadTimer > 0 && canAct) ? (s.moving ? "reload" : "standReload")
+      : (this.shootTimer > 0 && canAct) ? (s.moving ? "shoot" : "standShoot")
+      : this.pickState(s);
+    while (!this.actions[name] && FALLBACK[name]) name = FALLBACK[name];
+    this.switchTo(name);
+
+    const cur = this.current, cn = this.currentName;
+    if (cur) {
+      if (cn === "run") {
+        cur.speedRatio = Math.min(2.5, Math.max(0.5, s.speed / (ANIM_SPEED.run * K)));
+      } else if (ANIM_SPEED[cn]) {
+        cur.speedRatio = Math.min(1.3, Math.max(0.4, s.speed / (ANIM_SPEED[cn] * K)));
+      }
+      if (cn === "jump") cur.speedRatio = Math.min(JUMP_MAX_SPEED, dur(cur) / JUMP_AIR_TIME * JUMP_ANIM_SCALE);
+      if (cn === "reload" || cn === "standReload") cur.speedRatio = Math.min(1, dur(cur) / this.reloadDur);
+    }
+
+    if (this.restLow === null && cn === "idle" && s.grounded && Math.abs(this.fixY) < 0.001) {
+      this.idleFrames++;
+      if (this.idleFrames > 5) this.restLow = this.lowestBone();
+    }
+
+    this.model.position.y = this.baseY;
+    let target = 0;
+    if (this.restLow !== null && s.grounded && GROUND_FIX.has(cn)) {
+      target = Math.max(-PLAYER_HEIGHT * 0.6, Math.min(0.05, this.restLow - this.lowestBone()));
+    }
+    const rate = cn === "run" ? 30 : 10;
+    this.fixY += (target - this.fixY) * Math.min(1, dt * rate);
+    this.model.position.y = this.baseY + this.fixY;
+  }
+
+  // ---------- remote players ----------
+  // called when a "state" message arrives from the server
+  applyNet(msg) {
+    const prev = this.net;
+    this.target = new Vector3(msg.x, msg.y, msg.z);
+    this.net = msg;
+
+    // slide starts: only on the moment it begins
+    if (msg.sliding && !(prev && prev.sliding)) this.requestSlide();
+
+    // shooting: keep refreshing while messages say she's firing
+    if (msg.shooting) this.playShoot(0.25);
+
+    // reload starts / gets cancelled
+    if (msg.reload > 0 && !(prev && prev.reload > 0)) this.playReload(msg.reload);
+    if (!(msg.reload > 0) && prev && prev.reload > 0) this.stopReload();
+  }
+
+  // call every frame for remote players: glide to the position + play the animation
+  tick(dt) {
+    if (!this.loaded || !this.target || !this.net) return;
+    const g = this.group, n = this.net;
+    if (!this.placed) {
+      g.position.copyFrom(this.target);
+      g.rotation.y = n.facing || 0;
+      this.placed = true;
+    } else {
+      Vector3.LerpToRef(g.position, this.target, Math.min(1, dt * 12), g.position);
+      g.rotation.y += wrapAngle((n.facing || 0) - g.rotation.y) * Math.min(1, dt * 12);
+    }
+    this.update(dt, {
+      grounded: n.grounded !== false, vy: n.vy || 0, speed: n.speed || 0,
+      moving: !!n.moving, stance: n.stance || "stand", sprint: !!n.sprint, facing: n.facing || 0,
+      dropping: !!n.dropping
+    });
+  }
+
+  dispose() {
+    this.disposed = true;
+    for (const k in this.actions) this.actions[k].dispose();
+    this.group.dispose();
+  }
+}
+
+
+// ---------------------------------------------------------------
+//  YOUR character: same exports as before, so game.js keeps working
+// ---------------------------------------------------------------
+export let group = null;       // position = her feet (game.js moves this)
+let local = null;
+
+export async function loadCharacter(sc) {
+  local = new Character(sc, "player");
+  group = local.group;
+  await local.load(true);
+}
+
+export function playShoot(t = 0.2) { local?.playShoot(t); }
+export function isShooting() { return local ? local.isShooting() : false; }
+export function playReload(t) { local?.playReload(t); }
+export function stopReload() { local?.stopReload(); }
+export function isReloading() { return local ? local.isReloading() : false; }
+export function requestSlide() { local?.requestSlide(); }
+export function slideVelocity() { return local ? local.slideVelocity() : null; }
+export function isSliding() { return local ? local.isSliding() : false; }
+export function update(dt, s) { local?.update(dt, s); }
+export function getLocal() { return local; }

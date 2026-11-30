@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>REBORN</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/hud.css">  
+<link rel="stylesheet" href="css/battle.css">
+<style>
+  /* start-screen spinner (shown on tap, before the fox loading loop) */
+  #startSpinner {
+    position: absolute; top: 50%; left: 50%; width: 56px; height: 56px;
+    margin: -28px 0 0 -28px; box-sizing: border-box;
+    border-radius: 50%; border: 4px solid rgba(245, 166, 35, .25);
+    border-top-color: #f5a623;
+    animation: startSpin .8s linear infinite;
+  }
+  #startSpinner[hidden] { display: none; }
+  @keyframes startSpin { to { transform: rotate(360deg); } }
+
+  /* small spinner shown while the bank page loads */
+  #bankSpinner {
+    position: absolute; top: 50%; left: 50%; width: 56px; height: 56px;
+    margin: -28px 0 0 -28px; box-sizing: border-box;
+    border-radius: 50%; border: 4px solid rgba(245, 166, 35, .25);
+    border-top-color: #f5a623; background: rgba(0, 0, 0, .45);
+    animation: startSpin .8s linear infinite;
+    z-index: 99998; pointer-events: none;
+  }
+  #bankSpinner[hidden] { display: none; }
+
+  /* full-screen cover with a spinner while logging out (also blocks double taps) */
+  #logoutSpinner {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    z-index: 99998; background: rgba(0, 0, 0, .4);
+  }
+  #logoutSpinner::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: 56px; height: 56px;
+    margin: -28px 0 0 -28px; box-sizing: border-box;
+    border-radius: 50%; border: 4px solid rgba(245, 166, 35, .25);
+    border-top-color: #f5a623; animation: startSpin .8s linear infinite;
+  }
+  #logoutSpinner[hidden] { display: none; }
+
+  /* full-screen cover with a spinner while logging in / creating the account */
+  #authSpinner {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+    z-index: 99998; background: rgba(0, 0, 0, .4);
+  }
+  #authSpinner::after {
+    content: ""; position: absolute; top: 50%; left: 50%; width: 56px; height: 56px;
+    margin: -28px 0 0 -28px; box-sizing: border-box;
+    border-radius: 50%; border: 4px solid rgba(245, 166, 35, .25);
+    border-top-color: #f5a623; animation: startSpin .8s linear infinite;
+  }
+  #authSpinner[hidden] { display: none; }
+</style>
+</head>
+<body>
+
+<!-- 0. TAP TO START -->
+<div class="screen show" id="start">
+  <p id="startText">TAP TO START</p>
+  <div id="startSpinner" hidden></div>
+</div>
+
+<!-- 1. BLACKFOX LOGO -->
+<div class="screen" id="logo">
+  <svg id="fox" viewBox="600 660 730 720" xmlns="http://www.w3.org/2000/svg">
+    <polygon class="t orange" pathLength="1" style="--d:0s"
+      points="634,685 920,898 965,1072 1010,898 1296,685 1250,950 1302,1095 1010,1282 965,1358 920,1282 628,1095 680,955"/>
+    <polygon class="t black" pathLength="1" style="--d:.6s" points="658,730 800,900 727,992 700,940"/>
+    <polygon class="t black" pathLength="1" style="--d:.6s" points="1272,730 1130,900 1203,992 1230,940"/>
+    <polygon class="t black" pathLength="1" style="--d:.8s" points="727,992 915,1070 950,1268 920,1302 880,1215 830,1130"/>
+    <polygon class="t black" pathLength="1" style="--d:.8s" points="1203,992 1015,1070 980,1268 1010,1302 1050,1215 1100,1130"/>
+    <polygon class="t black" pathLength="1" style="--d:1s"  points="950,1268 980,1268 1010,1302 965,1285 920,1302"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.1s" points="634,688 728,862 682,955"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.1s" points="1296,688 1202,862 1248,955"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.2s" points="797,1068 868,1095 886,1135 818,1108"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.2s" points="1133,1068 1062,1095 1044,1135 1112,1108"/>
+  </svg>
+  <div id="brand">BLACKFOX</div>
+</div>
+
+
+<!-- LOADING (fox draws itself in a loop) -->
+<div class="screen" id="loading">
+  <svg id="loadFox" viewBox="600 660 730 720" xmlns="http://www.w3.org/2000/svg">
+    <polygon class="t orange" pathLength="1" style="--d:0s"
+      points="634,685 920,898 965,1072 1010,898 1296,685 1250,950 1302,1095 1010,1282 965,1358 920,1282 628,1095 680,955"/>
+    <polygon class="t black" pathLength="1" style="--d:.6s" points="658,730 800,900 727,992 700,940"/>
+    <polygon class="t black" pathLength="1" style="--d:.6s" points="1272,730 1130,900 1203,992 1230,940"/>
+    <polygon class="t black" pathLength="1" style="--d:.8s" points="727,992 915,1070 950,1268 920,1302 880,1215 830,1130"/>
+    <polygon class="t black" pathLength="1" style="--d:.8s" points="1203,992 1015,1070 980,1268 1010,1302 1050,1215 1100,1130"/>
+    <polygon class="t black" pathLength="1" style="--d:1s"  points="950,1268 980,1268 1010,1302 965,1285 920,1302"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.1s" points="634,688 728,862 682,955"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.1s" points="1296,688 1202,862 1248,955"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.2s" points="797,1068 868,1095 886,1135 818,1108"/>
+    <polygon class="t gold"  pathLength="1" style="--d:1.2s" points="1133,1068 1062,1095 1044,1135 1112,1108"/>
+  </svg>
+  <div id="loadText">LOADING</div>
+</div>
+<!-- 2. REBORN TITLE -->
+<div class="screen" id="title"><h1>REBORN</h1></div>
+
+<!-- 3. SIGN UP / LOG IN (5 steps slide left to right) -->
+<div class="screen" id="auth">
+  <div id="authBox">
+    <div id="track">
+
+      <!-- STEP 1: ACCOUNT -->
+      <div class="step">
+        <h2 id="authTitle">CREATE ACCOUNT</h2>
+        <form id="accountForm">
+          <input id="username" placeholder="Username" required>
+          <input id="email" type="email" placeholder="Email" required>
+          <input id="password" type="password" placeholder="Password" minlength="6" required>
+          <button type="submit" id="accountBtn" class="main-btn">NEXT</button>
+        </form>
+      </div>
+
+      <!-- SELECT CHARACTER -->
+      <div class="step">
+        <h2>SELECT CHARACTER</h2>
+
+        <div id="charSelect">
+
+          <!-- left: the character image with the two arrows -->
+          <div id="charStage">
+            <button class="arrow arrow-left" id="charPrevBtn" aria-label="previous"></button>
+            <div id="charFrame">
+              <img id="charImage" src="" alt="">
+            </div>
+            <button class="arrow arrow-right" id="charNextBtn" aria-label="next"></button>
+          </div>
+
+          <!-- right: name, power and stats -->
+          <div id="charInfo">
+            <div id="charName">NAME</div>
+            <div id="charPower">POWER</div>
+            <div id="charPowerText">Power description</div>
+            <div id="charTimes">ACTIVE 0 SEC &middot; COOLDOWN 0 SEC</div>
+
+            <div class="stat">
+              <span class="stat-label">STRENGTH</span>
+              <div class="bar"><div class="bar-fill" id="barStrength"></div></div>
+            </div>
+            <div class="stat">
+              <span class="stat-label">SPEED</span>
+              <div class="bar"><div class="bar-fill" id="barSpeed"></div></div>
+            </div>
+            <div class="stat">
+              <span class="stat-label">DEFENSE</span>
+              <div class="bar"><div class="bar-fill" id="barDefense"></div></div>
+            </div>
+
+            <button class="main-btn" id="characterNext">SELECT</button>
+          </div>
+
+        </div>
+
+        <button class="back-btn">BACK</button>
+      </div>
+
+
+
+      <!-- STEP 5: CONFIRM -->
+      <div class="step">
+        <h2>CONFIRM</h2>
+        <div id="summary">
+          NAME: <span id="sumName"></span><br>
+          CHARACTER: <span id="sumCharacter"></span><br>
+        </div>
+        <button class="main-btn" id="beginBtn">BEGIN</button>
+        <button class="back-btn">BACK</button>
+      </div>
+
+    </div>
+  </div>
+
+<div id="dots">
+  <span class="dot active"></span><span class="dot"></span><span class="dot"></span>
+</div>
+  <div id="switch">Already have an account? <span>Log in</span></div>
+  <div id="msg"></div>
+</div>
+
+<!-- 4. THE GAME -->
+<div class="screen" id="game">
+
+  <!-- test page only: shows the numbers so you can see your joystick working -->
+  <div id="debug"></div>
+
+  <!-- =====================================================
+       HUD (styles are in css/style.css + css/hud.css, logic in js/hud.js).
+       Log out is now in the SETTINGS screen > ACCOUNT (same id="logout" as before).
+       ===================================================== -->
+  <div id="hud">
+
+    <!-- top-left row: player card and FPS card side by side -->
+    <div id="topLeft">
+      <div class="h-panel" id="playerCard">
+        <div id="cardTop">
+          <span id="playerName">PLAYER</span>
+          <span id="playerLevel">LV 1</span>
+        </div>
+        <div class="h-bar-row">
+          <span class="h-bar-label">HP</span>
+          <div class="h-segbar" id="healthBar"></div>
+          <span class="h-bar-num" id="healthNum">0</span>
+        </div>
+        <div class="h-bar-row">
+          <span class="h-bar-label">EN</span>
+          <div class="h-segbar" id="energyBar"></div>
+          <span class="h-bar-num" id="energyNum">0</span>
+        </div>
+      </div>
+      
+    </div>
+<div class="h-panel" id="fpsCard">
+        <span class="fps-label" id="fpsText">FPS</span>
+        <span id="fps">--</span>
+      </div>
+    <!-- SOCIAL -->
+    <button id="socialBtn" aria-label="social">
+      <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 512 512"><path fill="currentColor" fill-rule="evenodd" d="M414.73 97.1A222.14 222.14 0 0 0 256.94 32C134 32 33.92 131.58 33.87 254a220.6 220.6 0 0 0 29.78 111L32 480l118.25-30.87a223.6 223.6 0 0 0 106.6 27h.09c122.93 0 223-99.59 223.06-222A220.18 220.18 0 0 0 414.73 97.1M256.94 438.66h-.08a185.75 185.75 0 0 1-94.36-25.72l-6.77-4l-70.17 18.32l18.73-68.09l-4.41-7A183.46 183.46 0 0 1 71.53 254c0-101.73 83.21-184.5 185.48-184.5a185 185 0 0 1 185.33 184.64c-.04 101.74-83.21 184.52-185.4 184.52m101.69-138.19c-5.57-2.78-33-16.2-38.08-18.05s-8.83-2.78-12.54 2.78s-14.4 18-17.65 21.75s-6.5 4.16-12.07 1.38s-23.54-8.63-44.83-27.53c-16.57-14.71-27.75-32.87-31-38.42s-.35-8.56 2.44-11.32c2.51-2.49 5.57-6.48 8.36-9.72s3.72-5.56 5.57-9.26s.93-6.94-.46-9.71s-12.54-30.08-17.18-41.19c-4.53-10.82-9.12-9.35-12.54-9.52c-3.25-.16-7-.2-10.69-.2a20.53 20.53 0 0 0-14.86 6.94c-5.11 5.56-19.51 19-19.51 46.28s20 53.68 22.76 57.38s39.3 59.73 95.21 83.76a323 323 0 0 0 31.78 11.68c13.35 4.22 25.5 3.63 35.1 2.2c10.71-1.59 33-13.42 37.63-26.38s4.64-24.06 3.25-26.37s-5.11-3.71-10.69-6.48"/></svg>
+    </button>
+
+        <!-- PROFILE -->
+    <button id="profileBtn" aria-label="profile" >
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none"><path stroke="currentColor" d="M21 12a8.96 8.96 0 0 1-1.526 5.016A8.99 8.99 0 0 1 12 21a8.99 8.99 0 0 1-7.474-3.984A9 9 0 1 1 21 12Z"/><path fill="currentColor" d="M13.5 9a1.5 1.5 0 0 1-1.5 1.5v1A2.5 2.5 0 0 0 14.5 9zM12 10.5A1.5 1.5 0 0 1 10.5 9h-1a2.5 2.5 0 0 0 2.5 2.5zM10.5 9A1.5 1.5 0 0 1 12 7.5v-1A2.5 2.5 0 0 0 9.5 9zM12 7.5A1.5 1.5 0 0 1 13.5 9h1A2.5 2.5 0 0 0 12 6.5zM5.166 17.856l-.48-.142l-.077.261l.177.207zm13.668 0l.38.326l.177-.207l-.078-.261zM9 15.5h6v-1H9zm0-1a4.5 4.5 0 0 0-4.313 3.214l.958.285A3.5 3.5 0 0 1 9 15.5zm3 6a8.48 8.48 0 0 1-6.455-2.97l-.759.652A9.48 9.48 0 0 0 12 21.5zm3-5a3.5 3.5 0 0 1 3.355 2.5l.958-.286A4.5 4.5 0 0 0 15 14.5zm3.455 2.03A8.48 8.48 0 0 1 12 20.5v1a9.48 9.48 0 0 0 7.214-3.318z"/></g></svg>
+      </button>
+
+    <!-- SHOP -->
+<button id="shopBtn" aria-label="shop">
+  <svg viewBox="0 0 24 24"><path d="M2 3h3l3 12h11l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>
+</button>
+
+<button id="bankBtn" aria-label="bank">$</button>
+
+<div id="location">
+      <div id="locationName">EARTH &middot; RIVER VILLAGE</div>
+      <div id="objective"></div>
+    </div>
+
+<div class="h-panel" id="moneyBox">
+<div class="cur"><img src="/images/icons/token.webp" alt="T"><span id="money">0</span></div>
+<div class="cur"><img src="/images/icons/dc.webp" alt="DC"><span id="dcredits">0</span></div>
+  <button id="addMoneyBtn" aria-label="add money">+</button>
+</div>
+
+<div class="full_screen" id="fullScreenBtn">
+<label for="fullscreen"> fullscreen</label>
+<button id="fsBtn"  aria-label="fullscreen">FS</button>
+</div>
+    
+    <!-- BAG -->
+    <button id="micBtn" aria-label="microphone"></button>
+    <button id="bagBtn" class="hex" aria-label="inventory"><img src="images/icons/bag.png" alt="" style="width:60%;height:60%;"></button>
+    <!-- HUD SWITCH -->
+    <div id="hudSwitch">
+      <div id="hudOptions">
+        <button class="hex" data-mode="battle">B</button>
+        <button class="hex" data-mode="normal">N</button>
+      </div>
+      <button class="hex" id="hudHex" aria-label="switch hud">H</button>
+    </div>
+
+    <div id="joystick"><div id="knob"></div></div>
+<!-- ACTIONS -->
+<div id="actions">
+  <button class="act" id="btnJump" aria-label="jump"><img src="images/icons/jump.png" alt=""></button>
+  <button class="act" id="btnSprint" aria-label="sprint"><img src="images/icons/sprint.png" alt=""></button>
+  <button class="act" id="btnCrouch" aria-label="crouch"><img src="images/icons/crouch.png" alt=""></button>
+  <button class="act" id="btnLay" aria-label="lay down"><img src="images/icons/laydown.png" alt=""></button>
+  <button class="act battle-only" id="btnSlide" aria-label="slide"><img src="images/icons/slide.png" alt=""></button>
+  <button class="act battle-only" id="btnShoot" aria-label="shoot"><span id="shootKnob"><img src="images/icons/bullet.png" alt=""></span></button>
+  <button class="act battle-only" id="btnReload" aria-label="reload"><img src="images/icons/reload.png" alt=""></button>
+  <button class="act battle-only" id="btnSkill" aria-label="skill">
+  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="m13 2l-9 12h7l-1 8l9-12h-7z"/></svg>
+</button>
+  <button class="act battle-only" id="btnBag" aria-label="bag"><img src="images/icons/bag.png" alt=""></button>
+  <button class="act battle-only" id="btnEye" aria-label="eye"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="m1.75 8s2-4.25 6.25-4.25 6.25 4.25 6.25 4.25-2 4.25-6.25 4.25-6.25-4.25-6.25-4.25z"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/></g></svg></button>
+  <button class="act" id="btnPortal" aria-label="portal">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="m10 19l-2.5-5.5L2 11l5.5-2.5L10 3l2.5 5.5L18 11l-5.5 2.5L10 19Zm8 2l-1.25-2.75L14 17l2.75-1.25L18 13l1.25 2.75L22 17l-2.75 1.25L18 21Z"/></svg>
+  </button>
+  <!-- pick btn -->
+  <button class="act" id="btnPick" style="display:none"></button>
+</div>
+
+
+<!-- BATTLE: compass header (heading numbers and N, NW... will be filled by code later) -->
+<div id="compass" class="battle-only">
+  <div id="compassTrack"></div>
+  <div id="compassMark"></div>
+  <span id="compassDeg">N</span>
+</div>
+
+<!-- BATTLE: crosshair (ring in the centre of the screen, grows while shooting) -->
+<div id="crosshair" class="battle-only"></div>
+
+<!-- BATTLE: map -->
+<div id="miniMap" class="battle-only">
+  <div id="mapView"></div>
+  <span id="mapTag">M</span>
+</div>
+
+<!-- BATTLE: gun selection tabs -->
+<div id="weaponBar" class="battle-only">
+  <button class="wtab on" id="wtabPrimary" data-slot="primary" aria-label="primary gun">
+    <img class="wicon" src="images/icons/rifle.png" alt="">
+    <span class="wammo"><b id="ammoPrimary">30</b> / <i id="reservePrimary">210</i></span>
+  </button>
+  <button class="wtab" id="wtabSecondary" data-slot="secondary" aria-label="pistol">
+    <img class="wicon" src="images/icons/pistol.png" alt="">
+    <span class="wammo"><b id="ammoSecondary">12</b> / <i id="reserveSecondary">48</i></span>
+  </button>
+</div>
+
+
+    <button id="orb" aria-label="menu"></button>
+    <div id="toasts"></div>
+  </div>
+
+  <!-- SOCIALS -->
+  <div id="socialFrame">
+    <iframe src="social.html" title="Social"></iframe>
+  </div>
+
+  <!-- BANK -->
+<div id="bankFrame">
+  <iframe src="about:blank" title="Bank" allowtransparency="true"></iframe>
+</div>
+<div id="bankSpinner" hidden></div>
+<div id="logoutSpinner" hidden></div>
+  <!-- PORTALS -->
+  <div id="portalFrame">
+    <iframe src="portal.html" title="Portals"></iframe>
+  </div>
+
+  <!-- MINI CALL -->
+  <div id="miniCall" hidden>
+    <div class="mc-box">
+      <div class="mc-info"><div class="mc-name"></div><div class="mc-av"><svg viewBox="0 0 64 64"><circle cx="32" cy="22" r="11"/><path d="M10 56c2-13 12-19 22-19s20 6 22 19"/></svg></div></div>
+      <div class="mc-bar"><div class="mc-time" aria-live="off">On call · 00:00</div><button class="mc-end">End</button></div>
+    </div>
+  </div>
+
+  <!-- MESSAGE BANNER: slides down when a chat message arrives and the social panel is closed -->
+  <style>
+    #msgBanner{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translate(-50%,0);z-index:60;width:min(70vw,26em);padding:.6em .9em;display:flex;flex-direction:column;gap:.15em;background:rgba(2,24,38,.95);border:1px solid #19c8ff;border-left:3px solid #19c8ff;border-radius:6px;box-shadow:0 0 14px rgba(25,200,255,.5);color:#7fe6ff;font:13px "Segoe UI",system-ui,sans-serif;cursor:pointer;animation:msgSlide .3s ease-out}
+    #msgBanner[hidden]{display:none}
+    #msgBanner b{color:#fff}
+    #msgBanner span{opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    @keyframes msgSlide{from{transform:translate(-50%,-150%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+  </style>
+  <div id="msgBanner" hidden><b></b><span></span></div>
+
+  <!-- SYSTEM: holographic overlay floating over the dimmed game -->
+  <div id="orbScreen">
+    <div id="stage">
+
+      <svg id="holo" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <g class="gridlines">
+          <line x1="0" y1="100" x2="1000" y2="100"/><line x1="0" y1="200" x2="1000" y2="200"/>
+          <line x1="0" y1="300" x2="1000" y2="300"/><line x1="0" y1="400" x2="1000" y2="400"/>
+          <line x1="0" y1="500" x2="1000" y2="500"/>
+          <line x1="100" y1="0" x2="100" y2="600"/><line x1="200" y1="0" x2="200" y2="600"/>
+          <line x1="300" y1="0" x2="300" y2="600"/><line x1="400" y1="0" x2="400" y2="600"/>
+          <line x1="500" y1="0" x2="500" y2="600"/><line x1="600" y1="0" x2="600" y2="600"/>
+          <line x1="700" y1="0" x2="700" y2="600"/><line x1="800" y1="0" x2="800" y2="600"/>
+          <line x1="900" y1="0" x2="900" y2="600"/>
+        </g>
+
+        <path class="gold" d="M90 40 H910 Q960 40 960 90 V510 Q960 560 910 560 H90 Q40 560 40 510 V90 Q40 40 90 40 Z"/>
+        <path class="gold wing" d="M-2000 150 L60 150 L100 110"/>
+        <path class="gold wing" d="M3000 150 L940 150 L900 110"/>
+        <path class="gold wing" d="M-2000 450 L60 450 L100 490"/>
+        <path class="gold wing" d="M3000 450 L940 450 L900 490"/>
+        <path class="gold-thin wing" d="M-2000 70 L3000 70"/>
+        <path class="gold-thin wing" d="M-2000 530 L3000 530"/>
+        <path class="gold-thin wing" d="M240 90 L330 120 L670 120 L760 90"/>
+        <path class="gold-thin wing" d="M240 510 L330 480 L670 480 L760 510"/>
+
+        <!-- centre reticle: the selected item / weapon is shown inside -->
+        <circle class="gold ring" cx="500" cy="300" r="150"/>
+        <circle class="ring spin" cx="500" cy="300" r="138" fill="none" stroke="#f5a623" stroke-width="3" stroke-dasharray="2 6" stroke-opacity=".7"/>
+
+        <polygon class="red" points="500,30 490,48 510,48"/>
+        <polygon class="red" points="500,570 490,552 510,552"/>
+      </svg>
+
+      <!-- selected item / weapon shows here -->
+      <div id="preview">
+        <div id="pvImg"><span class="h-ph">&mdash;</span></div>
+        <div id="pvName">NOTHING SELECTED</div>
+        <div id="pvSub">PICK AN ITEM OR WEAPON</div>
+      </div>
+
+      <!-- LEFT: items / character / equipment / settings -->
+      <div class="h-side" id="sysPanel">
+        <div class="h-hd">
+          <span class="h-hd-title">SYSTEM</span>
+          <button id="closeBtn" aria-label="close">&times;</button>
+        </div>
+
+        <div id="tabs">
+          <button class="h-tab h-active" data-pane="itemsPane">ITEMS</button>
+          <button class="h-tab" data-pane="characterPane">CHARACTER</button>
+          <button class="h-tab" data-pane="equipPane">EQUIP</button>
+          <button class="h-tab" data-pane="settingsPane">SETTINGS</button>
+        </div>
+
+        <div id="panes">
+          <div class="h-pane h-show" id="itemsPane">
+            <div class="h-hd-count" id="itemCount">0 / 30</div>
+            <div class="h-grid" id="itemGrid"></div>
+            <div class="h-detail" id="itemDetail">
+              <div class="h-d-name" id="detailName">SELECT AN ITEM</div>
+              <div class="h-d-text" id="detailText">Tap an item to see what it does.</div>
+              <button class="h-action-btn" id="useBtn" disabled>USE</button>
+              <button class="h-action-btn" id="dropBtn" disabled>DROP</button>
+            </div>
+          </div>
+
+          <div class="h-pane" id="characterPane">
+            <div id="charTitle">NAME</div>
+            <div id="hCharPower">POWER</div>
+            <div class="h-xp-box">
+              <div class="h-xp-top"><span>LEVEL</span><span id="xpLevel">1</span><span id="xpNum">0 / 100 XP</span></div>
+              <div class="h-xp-bar" id="xpBar"></div>
+              <div id="xpNext"></div>
+            </div>
+            <div class="h-stat"><span class="h-stat-label">STRENGTH</span><div class="h-bar"><div class="h-bar-fill" id="statStrength"></div></div><span class="h-stat-val" id="valStrength"></span></div>
+            <div class="h-stat"><span class="h-stat-label">SPEED</span><div class="h-bar"><div class="h-bar-fill" id="statSpeed"></div></div><span class="h-stat-val" id="valSpeed"></span></div>
+            <div class="h-stat"><span class="h-stat-label">DEFENSE</span><div class="h-bar"><div class="h-bar-fill" id="statDefense"></div></div><span class="h-stat-val" id="valDefense"></span></div>
+          </div>
+
+          <div class="h-pane" id="equipPane">
+            <div id="slotsRow"></div>
+            <div class="h-sub">ARMOR &amp; ACCESSORIES</div>
+            <div class="h-grid" id="gearGrid"></div>
+          </div>
+
+          <!-- these rows are moved into the SETTINGS screen by js/settings.js -->
+          <div class="h-pane" id="settingsPane">
+            <div class="h-setting-row"><span>SOUND</span><button class="h-action-btn" id="soundBtn">ON</button></div>
+            <div class="h-setting-row" id="musicRow"><span>MUSIC</span><div class="h-slider-wrap"><input type="range" id="musicVol" min="0" max="100" value="70"><b id="musicVal">70</b></div></div>
+            <div class="h-setting-row" id="sfxRow"><span>EFFECTS</span><div class="h-slider-wrap"><input type="range" id="sfxVol" min="0" max="100" value="80"><b id="sfxVal">80</b></div></div>
+            <div class="h-setting-row"><span>VIBRATION</span><button class="h-action-btn" id="vibeBtn">ON</button></div>
+            <div class="h-setting-row"><span>GRAPHICS</span><button class="h-action-btn" id="gfxBtn">MEDIUM</button></div>
+            <div class="h-setting-row"><span>ACCOUNT</span><button class="h-action-btn" id="logout">LOG OUT</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: weapons -->
+      <div class="h-side" id="armPanel">
+        <div class="h-hd">
+          <span class="h-hd-title">WEAPONS</span>
+          <span class="h-hd-count" id="weaponCount">0 / 12</span>
+        </div>
+        <div class="h-grid" id="weaponGrid"></div>
+        <div class="h-detail" id="weaponDetail">
+          <div class="h-d-name" id="wName">SELECT A WEAPON</div>
+          <div class="h-d-text" id="wText">Tap a weapon to preview it in the circle.</div>
+          <button class="h-action-btn" id="equipBtn" disabled>EQUIP</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- SETTINGS: full screen page with side tabs -->
+  <div id="settingsScreen">
+    <div id="stTop">
+      <span id="stTitle">SETTINGS</span>
+      <button id="stClose" aria-label="close">&times;</button>
+    </div>
+    <div id="stBody">
+      <div id="stTabs">
+        <button class="st-tab st-active" data-page="stSound">SOUND</button>
+        <button class="st-tab" data-page="stGraphics">GRAPHICS</button>
+        <button class="st-tab" data-page="stControls">CONTROLS</button>
+        <button class="st-tab" data-page="stHud">HUD LAYOUT</button>
+        <button class="st-tab" data-page="stAccount">ACCOUNT</button>
+      </div>
+      <div id="stPages">
+        <div class="st-page st-show" id="stSound"></div>
+        <div class="st-page" id="stGraphics"></div>
+        <div class="st-page" id="stControls">
+          <div class="h-setting-row"><span>BUTTON OPACITY</span><div class="h-slider-wrap"><input type="range" id="opacityVol" min="20" max="100" value="60"><b id="opacityVal">60</b></div></div>
+        </div>
+        <div class="st-page" id="stHud">
+          <div class="h-setting-row"><span>HUD LAYOUT</span><button class="h-action-btn" id="editHudBtn">EDIT</button></div>
+        </div>
+        <div class="st-page" id="stAccount"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD LAYOUT EDIT BAR (drag buttons, then SAVE) -->
+  <div id="hudEditBar">
+    <span>SIZE</span><input type="range" id="hudSize" min="0.6" max="1.6" step="0.05" value="1" disabled>
+    <button id="hudReset">RESET</button>
+    <button id="hudCancel">CANCEL</button>
+    <button id="hudSave">SAVE</button>
+  </div>
+
+</div>
+<style>
+  #noticeBox{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;font-family:Orbitron,system-ui,sans-serif;
+    background:radial-gradient(ellipse at center,rgba(20,8,6,.72) 0%,rgba(0,0,0,.92) 100%);backdrop-filter:blur(3px);animation:ntFade .25s ease-out}
+  #noticeBox[hidden]{display:none}
+  .nt-card{--ac:#f5a623;--ac2:rgba(245,166,35,.16);--cut:16px;position:relative;width:min(92vw,400px);max-height:94vh;overflow:auto;color:#fff;
+    padding:0;background:var(--ac);
+    clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
+    animation:ntPop .35s cubic-bezier(.2,1.3,.4,1)}
+  .nt-card.ban{--ac:#ff4d3d;--ac2:rgba(255,77,61,.4)}
+  .nt-card::before{content:"";position:absolute;inset:1px;z-index:0;
+    clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
+    background:
+      repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
+      radial-gradient(circle at 0 0,var(--ac2),transparent 60%),
+      linear-gradient(160deg,#16161a,#08080a 70%)}
+  .nt-card>*{position:relative;z-index:1}
+  .nt-head{display:flex;align-items:center;gap:10px;padding:12px 16px 12px 26px;
+    background:linear-gradient(90deg,var(--ac2),transparent);border-bottom:1px solid var(--ac2)}
+  .nt-card.ban .nt-head{background:repeating-linear-gradient(-45deg,rgba(255,77,61,.22) 0 8px,rgba(255,77,61,.06) 8px 16px)}
+  .nt-icon{flex:none;width:30px;height:30px;display:grid;place-items:center;font-weight:900;font-size:17px;color:#000;background:var(--ac);
+    clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+  .nt-icon::before{content:"!"}
+  .nt-card.ban .nt-icon::before{content:"\2715";font-size:14px}
+  .nt-kind{font-size:11px;letter-spacing:3px;color:var(--ac);font-weight:700;text-shadow:0 0 8px var(--ac)}
+  .nt-body{padding:16px 22px 6px 26px}
+  .nt-title{font-size:20px;line-height:1.2;font-weight:900;margin:0 0 12px;text-transform:uppercase;letter-spacing:.5px}
+  .nt-reason{font-size:13px;line-height:1.55;color:#e6e6ea;white-space:pre-wrap;overflow-wrap:anywhere;
+    background:rgba(255,255,255,.04);border-left:3px solid var(--ac);padding:10px 12px;font-family:system-ui,"Segoe UI",sans-serif}
+  .nt-reason:empty{display:none}
+  .nt-meta{display:inline-block;font-size:11px;letter-spacing:1px;color:var(--ac);margin-top:12px;padding:4px 10px;border:1px solid var(--ac2);background:rgba(0,0,0,.4)}
+  .nt-meta:empty{display:none}
+  .nt-foot{padding:10px 22px 20px 26px}
+  .nt-foot:has(#ntOk[hidden]){padding-bottom:12px}
+  #ntOk{width:100%;padding:12px;background:linear-gradient(180deg,#ffc14d,var(--ac));color:#000;border:0;font:900 14px Orbitron,system-ui,sans-serif;letter-spacing:3px;cursor:pointer;
+    clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);transition:filter .15s,transform .1s}
+  #ntOk:hover{filter:brightness(1.15)} #ntOk:active{transform:scale(.97)}
+  #ntOk[hidden]{display:none}
+  @keyframes ntPop{from{opacity:0;transform:scale(.9) translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes ntFade{from{opacity:0}to{opacity:1}}
+  @media (max-height:420px){.nt-head{padding-top:8px;padding-bottom:8px}.nt-body{padding-top:10px}.nt-title{font-size:17px;margin-bottom:8px}.nt-foot{padding-bottom:12px}}
+</style>
+<!-- WARNING / BAN notice from the admin panel. A ban has no OK button. -->
+<div id="noticeBox" hidden>
+  <div class="nt-card" id="ntCard">
+    <div class="nt-head"><div class="nt-icon"></div><div class="nt-kind" id="ntKind"></div></div>
+    <div class="nt-body">
+      <div class="nt-title" id="ntTitle"></div>
+      <div class="nt-reason" id="ntReason"></div>
+      <div class="nt-meta" id="ntMeta"></div>
+    </div>
+    <div class="nt-foot"><button id="ntOk" type="button">OK</button></div>
+  </div>
+</div>
+<div id="authSpinner" hidden></div>
+<button id="skip">SKIP</button>
+<div id="rotate">ROTATE YOUR PHONE<br>TO PLAY REBORN</div>
+<script type="module" src="/src/game.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/fps.js"></script>
+<script src="js/mic.js"></script>
+<script src="js/mini-call.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/bank.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="js/main.js"></script>
+<script src="js/hudedit.js"></script>
+<script src="js/settings.js"></script>
+<script>
+// slide-down message notification, shown when the social panel is closed
+(function () {
+  const banner = document.getElementById("msgBanner");
+  const frame = document.getElementById("socialFrame");
+  let hideTimer = null;
+  window.addEventListener("chat-in", function (e) {
+    const m = e.detail;
+    if (frame.classList.contains("show")) return;   // panel open: social.html shows its own banner
+    banner.querySelector("b").textContent = m.name || "Message";
+    banner.querySelector("span").textContent = m.text;
+    banner.onclick = function () {
+      banner.hidden = true;
+      frame.classList.add("show");                  // open the social panel on that chat
+      try { MiniCall.hide(); } catch (err) {}
+      frame.querySelector("iframe").contentWindow.postMessage({ type: "open-chat", uid: String(m.from), name: m.name }, "*");
+    };
+    banner.hidden = true; void banner.offsetWidth; banner.hidden = false;   // replay the slide animation
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () { banner.hidden = true; }, 4000);
+  });
+})();
+</script>
+<script>
+// little spinner while the bank page loads. bank.html tells us when its data is ready ("bank-ready")
+(function () {
+  var btn   = document.getElementById("bankBtn");
+  var frame = document.querySelector("#bankFrame iframe");
+  var spin  = document.getElementById("bankSpinner");
+  if (!btn || !frame || !spin) return;
+  var timer = null;
+
+  function show() { spin.hidden = false; clearTimeout(timer); timer = setTimeout(hide, 8000); }   // 8s safety: never get stuck
+  function hide() { clearTimeout(timer); spin.hidden = true; }
+
+  // capture phase: runs before js/bank.js handles the click
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest("#bankBtn")) return;
+    var before = frame.getAttribute("src") || "";
+    show();
+    // the bank page was already loaded and is not reloading: nothing to wait for
+    setTimeout(function () {
+      if (before.indexOf("bank.html") !== -1 && (frame.getAttribute("src") || "") === before) hide();
+    }, 700);
+  }, true);
+
+  window.addEventListener("message", function (e) {
+    if (e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.type === "bank-ready" || e.data.type === "bank-close") hide();
+  });
+})();
+</script>
+<script>
+// spinner while logging out. main.js signs out and reloads the page, which clears the spinner
+(function () {
+  var cover = document.getElementById("logoutSpinner");
+  if (!cover) return;
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest || !e.target.closest("#logout")) return;
+    cover.hidden = false;
+    setTimeout(function () { cover.hidden = true; }, 8000);   // safety: if the sign-out never finishes, give the screen back
+  }, true);                                                    // capture: runs before main.js handles the click
+})();
+</script>
+<script>
+// checks the admin's warnings and bans. The game window already has window.sb and window.player after login.
+(function () {
+  var box = document.getElementById("noticeBox"), card = document.getElementById("ntCard");
+  var kindEl = document.getElementById("ntKind"), titleEl = document.getElementById("ntTitle");
+  var reasonEl = document.getElementById("ntReason"), metaEl = document.getElementById("ntMeta");
+  var ok = document.getElementById("ntOk");
+  var pendingWarn = null, pendingKey = null;
+
+  function show(kind, title, reason, meta, isBan) {
+    card.classList.toggle("ban", !!isBan);
+    kindEl.textContent = kind; titleEl.textContent = title;
+    reasonEl.textContent = reason || "No reason given.";
+    metaEl.textContent = meta || "";
+    ok.hidden = !!isBan;
+    box.hidden = false;
+  }
+
+  // a warning is dismissed once; the key is per player, so another account on this browser still sees its own
+  ok.onclick = function () {
+    if (pendingKey && pendingWarn != null) {
+      try { localStorage.setItem(pendingKey, String(pendingWarn)); } catch (e) {}
+    }
+    box.hidden = true;
+  };
+
+  async function check() {
+    try {
+      var sb = window.sb, p = window.player;
+      if (!sb || !p || !p.uid) return;                 // not logged in yet
+      var r = await sb.rpc("my_standing", { p_uid: String(p.uid) });
+      if (r.error || !r.data) return;
+      var s = r.data;
+
+      if (s.banned) {
+        var until = s.banned_until ? "Until " + new Date(s.banned_until).toLocaleString() : "This ban is permanent.";
+        show("ACCOUNT BANNED", "You can't play right now", s.reason, until, true);
+        return;
+      }
+      // ban lifted: close the ban notice
+      if (!box.hidden && card.classList.contains("ban")) box.hidden = true;
+
+      if (s.warn && s.warn_id != null) {
+        pendingKey = "reborn_warn_seen_" + p.uid;
+        pendingWarn = s.warn_id;
+        var seen = null;
+        try { seen = localStorage.getItem(pendingKey); } catch (e) {}
+        if (String(s.warn_id) !== seen && box.hidden) {
+          show("WARNING FROM ADMIN", "Please follow the rules", s.warn, "", false);
+        }
+      }
+    } catch (e) {}
+  }
+
+  setTimeout(check, 3000);
+  setInterval(check, 30000);
+})();
+</script>
+</body>
+</html>

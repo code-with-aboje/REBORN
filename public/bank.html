@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#ffd21a;--gold2:#c99a00;--panel:rgba(12,11,10,.96);--line:#2f2819;--text:#f3efe2;--mute:#9a9380;--red:#ff6a5a}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:transparent;color:var(--text);font-family:'Barlow Condensed','Arial Narrow',sans-serif}
+body{display:flex;align-items:center;justify-content:center;padding:6px}
+.bank{position:relative;width:100%;max-width:380px;max-height:100%;overflow-y:auto;background:var(--panel);border:1px solid var(--gold);padding:14px;display:flex;flex-direction:column;gap:10px}
+#close{position:absolute;top:8px;right:8px;width:30px;height:30px;background:transparent;border:1px solid var(--line);color:#fff;font-size:20px;cursor:pointer}
+.bank-head{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:2px solid var(--gold);padding:0 40px 6px 0}
+.bank-title{font:900 italic 26px 'Barlow Condensed',sans-serif;color:var(--gold);text-transform:uppercase;letter-spacing:1px;text-shadow:0 0 16px rgba(255,210,26,.5),3px 3px 0 #000;line-height:1}
+.bank-uid{font-size:12px;letter-spacing:2px;color:var(--mute);font-weight:700;white-space:nowrap}
+.bal{display:flex;align-items:center;gap:10px;padding:8px 12px;background:rgba(255,210,26,.08);border:1px solid var(--gold)}
+.coin{width:24px;height:24px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff3a6,var(--gold) 45%,var(--gold2));box-shadow:0 1px 2px rgba(0,0,0,.6),inset 0 -2px 0 rgba(0,0,0,.25)}
+.bal .lbl{font-size:11px;letter-spacing:3px;color:var(--mute);font-weight:700}
+.bal .amt{font-size:26px;font-weight:900;font-style:italic;color:var(--gold);line-height:1}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12px;letter-spacing:3px;color:var(--gold);font-weight:700}
+.in{background:#0d0c0b;border:1px solid var(--line);color:#fff;font:600 17px 'Barlow Condensed',sans-serif;padding:7px 10px;width:100%}
+.in:focus{outline:0;border-color:var(--gold)}
+.in.bad{border-color:var(--red)}
+.hint2{font-size:13px;color:var(--mute);letter-spacing:.5px;min-height:14px}
+.hint2.err{color:var(--red)}
+.chips{display:flex;gap:6px}
+.chip{flex:1;background:var(--panel);border:1px solid var(--line);color:#fff;font:700 14px 'Barlow Condensed',sans-serif;padding:5px 0;cursor:pointer;text-transform:uppercase;letter-spacing:.5px}
+.chip:hover{border-color:var(--gold)}
+.summary{display:flex;justify-content:space-between;font-size:15px;font-weight:700;letter-spacing:.5px;padding-top:4px;border-top:1px dashed var(--line)}
+.summary b{color:var(--gold)}
+.note{font-size:14px;letter-spacing:.5px;min-height:16px;color:var(--gold)}
+.note.err{color:var(--red)}
+.eqbtn{align-self:flex-end;border:0;background:var(--gold);color:#000;font:900 italic 20px 'Barlow Condensed',sans-serif;letter-spacing:1px;padding:8px 34px;cursor:pointer;text-transform:uppercase;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.eqbtn:disabled{opacity:.4;cursor:not-allowed}
+.eqbtn.busy{opacity:.6}
+
+/* ---- recipient details ---- */
+.details{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.details[hidden]{display:none}
+.details.found{border-color:var(--gold);background:rgba(255,210,26,.06)}
+.details.bad{border-color:var(--red)}
+.spin{width:22px;height:22px;flex:none;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+.avatar{width:34px;height:34px;flex:none;border-radius:50%;background:var(--gold);color:#000;font:900 italic 20px 'Barlow Condensed',sans-serif;display:flex;align-items:center;justify-content:center}
+.d-info{min-width:0}
+.d-name{font-weight:900;font-size:20px;text-transform:uppercase;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d-sub{font-size:13px;letter-spacing:2px;color:var(--mute);font-weight:700;margin-top:2px}
+.d-sub b{color:var(--gold)}
+.d-msg{font-size:15px;font-weight:700;letter-spacing:.5px;color:var(--mute)}
+.details.bad .d-msg{color:var(--red)}
+</style>
+</head>
+<body>
+<div class="bank">
+  <button id="close" aria-label="close">&times;</button>
+
+  <div class="bank-head">
+    <div class="bank-title">Bank</div>
+    <div class="bank-uid" id="myUid">UID —</div>
+  </div>
+
+  <div class="bal">
+    <span class="coin"></span>
+    <div>
+      <div class="lbl">BALANCE</div>
+      <div class="amt" id="balance">0</div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="toUid">RECIPIENT UID</label>
+    <input class="in" id="toUid" placeholder="Enter UID" autocomplete="off" spellcheck="false">
+    <div class="hint2" id="uidHint"></div>
+  </div>
+
+  <!-- filled automatically when a full UID has been typed -->
+  <div class="details" id="details" hidden></div>
+
+  <div class="field">
+    <label for="amount">AMOUNT</label>
+    <input class="in" id="amount" type="number" min="100" step="1" placeholder="Min 100">
+    <div class="chips">
+      <button class="chip" data-pct="0.25">25%</button>
+      <button class="chip" data-pct="0.5">50%</button>
+      <button class="chip" data-pct="1">MAX</button>
+    </div>
+    <div class="hint2" id="amtHint"></div>
+  </div>
+
+  <div class="summary"><span>SENDING</span><b id="sumAmt">0</b></div>
+  <div class="summary"><span>LEFT AFTER</span><b id="sumLeft">0</b></div>
+
+  <div class="note" id="note"></div>
+  <button class="eqbtn" id="send" disabled>Send</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const UID_RE = /^[A-Za-z0-9_-]{4,32}$/;
+const MIN_TRANSFER = 100;   // keep in sync with bank.sql
+// rcpt = what we know about the recipient: idle | loading | found | notfound | error
+const state = { uid: "", balance: 0, busy: false, rcpt: "idle", rcptName: "" };
+const toUid = $("toUid"), amount = $("amount"), send = $("send");
+const fmt = n => Math.floor(n).toLocaleString("en-US");
+
+function setNote(msg, err = false) {
+  $("note").textContent = msg;
+  $("note").classList.toggle("err", err);
+}
+
+function validate() {
+  const to = toUid.value.trim();
+  const raw = amount.value;
+  const amt = Number(raw);
+  let uidMsg = "", amtMsg = "", ok = true;
+
+  if (!to) ok = false;
+  else if (!UID_RE.test(to)) { uidMsg = "UID must be 4–32 letters, numbers, - or _"; ok = false; }
+  else if (to === state.uid) { uidMsg = "You can't send to yourself"; ok = false; }
+  else if (state.rcpt === "loading" || state.rcpt === "notfound") ok = false;   // wait for the lookup / no such player
+
+  if (raw === "") ok = false;
+  else if (!Number.isInteger(amt)) { amtMsg = "Whole amounts only"; ok = false; }
+  else if (amt < MIN_TRANSFER) { amtMsg = "Minimum transfer is " + MIN_TRANSFER + " tokens"; ok = false; }
+  else if (amt > state.balance) { amtMsg = "Not enough tokens"; ok = false; }
+
+  toUid.classList.toggle("bad", !!uidMsg || state.rcpt === "notfound");
+  amount.classList.toggle("bad", !!amtMsg);
+  $("uidHint").textContent = uidMsg;
+  $("uidHint").classList.toggle("err", !!uidMsg);
+  $("amtHint").textContent = amtMsg;
+  $("amtHint").classList.toggle("err", !!amtMsg);
+
+  const shown = Number.isInteger(amt) && amt > 0 ? amt : 0;
+  $("sumAmt").textContent = fmt(shown);
+  $("sumLeft").textContent = fmt(Math.max(0, state.balance - shown));
+  send.disabled = !ok || state.busy;
+  return ok;
+}
+
+function render() {
+  $("myUid").textContent = "UID " + (state.uid || "—");
+  $("balance").textContent = fmt(state.balance);
+  validate();
+}
+
+document.querySelectorAll(".chip").forEach(b => {
+  b.addEventListener("click", () => {
+    amount.value = Math.floor(state.balance * Number(b.dataset.pct));
+    validate();
+  });
+});
+amount.addEventListener("input", validate);
+
+// ---------- recipient details (auto-loads when the UID is complete) ----------
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+// kind: idle | loading | found | notfound | error.   p = {name, level, uid} for "found"
+function setRcpt(kind, p) {
+  state.rcpt = kind;
+  state.rcptName = kind === "found" ? p.name : "";
+  const box = $("details");
+  box.textContent = "";
+  if (kind === "idle") { box.hidden = true; box.className = "details"; return; }
+  box.hidden = false;
+  box.className = "details" + (kind === "found" ? " found" : kind === "notfound" || kind === "error" ? " bad" : "");
+
+  if (kind === "loading") {
+    box.append(el("div", "spin"), el("div", "d-msg", "Looking up player…"));
+  } else if (kind === "found") {
+    const info = el("div", "d-info");
+    info.append(el("div", "d-name", p.name));
+    const sub = el("div", "d-sub");
+    sub.append("LEVEL ", el("b", "", String(p.level)), "  •  UID " + p.uid);
+    info.append(sub);
+    box.append(el("div", "avatar", (p.name || "?").charAt(0).toUpperCase()), info);
+  } else if (kind === "notfound") {
+    box.append(el("div", "d-msg", "No player with that UID"));
+  } else {
+    box.append(el("div", "d-msg", "Couldn’t load player details. You can still send."));
+  }
+}
+
+const found = new Map();      // uid -> {name, level, uid}  (only successful lookups are remembered)
+let lookupTimer = null, lookupSeq = 0;
+
+async function lookupPlayer(to, seq) {
+  let result;
+  try {
+    const sb = parent.sb;
+    if (!sb) throw new Error("not connected");
+    const { data: ses } = await sb.auth.getSession();
+    if (!ses.session) throw new Error("not logged in");
+    const { data, error } = await sb.rpc("lookup_player", { p_uid: to });
+    if (error) throw error;
+    result = data && data[0] ? { ok: true, p: { name: String(data[0].username), level: Number(data[0].level) || 1, uid: to } }
+                             : { ok: true, p: null };
+  } catch (e) {
+    result = { ok: false };
+  }
+  if (seq !== lookupSeq) return;                 // the UID changed while we waited: ignore this answer
+  if (!result.ok) setRcpt("error");
+  else if (result.p) { found.set(to, result.p); setRcpt("found", result.p); }
+  else setRcpt("notfound");
+  validate();
+}
+
+// runs on every change of the UID box (typing and pasting); waits until typing pauses
+function onUidChange(immediate) {
+  clearTimeout(lookupTimer);
+  const to = toUid.value.trim();
+  const seq = ++lookupSeq;
+  if (!UID_RE.test(to) || to === state.uid) { setRcpt("idle"); validate(); return; }
+  if (found.has(to)) { setRcpt("found", found.get(to)); validate(); return; }
+  setRcpt("loading");
+  validate();
+  lookupTimer = setTimeout(() => lookupPlayer(to, seq), immediate ? 0 : 450);
+}
+toUid.addEventListener("input", () => onUidChange(false));
+toUid.addEventListener("keydown", e => {         // Enter = look up right now, don't wait
+  if (e.key === "Enter") { e.preventDefault(); onUidChange(true); }
+});
+
+// ---------- my uid + balance, straight from the database ----------
+async function loadFromDb() {
+  try {
+    const sb = parent.sb;
+    if (!sb) return;
+    const { data: ses } = await sb.auth.getSession();
+    if (!ses.session) return;                    // not logged in (yet): don't query
+    const { data, error } = await sb.from("profiles").select("uid, coins")
+      .eq("id", ses.session.user.id).single();   // own row only
+    if (error || !data) return;
+    state.uid = String(data.uid);
+    state.balance = Number(data.coins);
+    render();
+  } catch (e) {}
+}
+
+const TRANSFER_ERR = {
+  insufficient_funds: "Not enough tokens",
+  recipient_not_found: "No player with that UID",
+  self: "You can't send to yourself",
+  invalid_amount: "Invalid amount",
+  below_minimum: "Minimum transfer is " + MIN_TRANSFER + " tokens",
+  not_logged_in: "Please log in again"
+};
+
+$("close").onclick = () => parent.postMessage({ type: "bank-close" }, location.origin);
+
+send.addEventListener("click", async () => {
+  if (!validate()) return;
+  const sent = Number(amount.value);
+  const toName = state.rcptName;
+  state.busy = true; send.classList.add("busy"); send.textContent = "Sending…"; setNote("");
+  try {
+    if (!parent.player) throw new Error("Please log in again");
+    const sb = parent.sb;
+    if (!sb) throw new Error("Not connected");
+    const { data: newBalance, error } = await sb.rpc("transfer_coins",
+      { p_to_uid: toUid.value.trim(), p_amount: sent });
+    if (error) throw new Error(TRANSFER_ERR[error.message] || "Transfer failed");
+    state.balance = Number(newBalance);          // the database's number
+    toUid.value = ""; amount.value = "";
+    lookupSeq++; setRcpt("idle");
+    setNote("Sent " + fmt(sent) + " tokens" + (toName ? " to " + toName : ""));
+    parent.postMessage({ type: "bank-balance", balance: state.balance }, location.origin);
+  } catch (err) {
+    setNote(err.message, true);
+  }
+  state.busy = false; send.classList.remove("busy"); send.textContent = "Send"; render();
+});
+
+render();
+// tell the game page we are ready, so its loading spinner can go away
+loadFromDb().finally(() => parent.postMessage({ type: "bank-ready" }, location.origin));
+</script>
+</body>
+</html>

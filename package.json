@@ -1,0 +1,24 @@
+{
+  "name": "reborn-babylon",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "server": "node --env-file=.env server/server.js"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "vite": "^8.3.5"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.33.2",
+    "@babylonjs/loaders": "^9.33.2",
+    "@dimforge/rapier3d-compat": "^0.14.0",
+    "@supabase/supabase-js": "^2.119.0",
+    "ws": "^8.23.0"
+  }
+}

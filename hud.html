@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Reborn HUD Preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+
+<style>
+  /* =====================================================
+     COLORS AND SHAPES
+     ===================================================== */
+  :root {
+    --orange: #ff6a00;
+    --line: rgba(255, 255, 255, .6);
+    --panel: rgba(6, 8, 14, .78);
+    --text-dim: #9a96aa;
+    --warn: #ff4d4d;
+    --cut: 10px;
+
+    /* the cut-corner shape (top left and bottom right are cut) */
+    --shape: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%,
+      0 var(--cut)
+    );
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    color: #fff;
+    font-family: 'Orbitron', Arial, sans-serif;
+    background: radial-gradient(circle at 50% 40%, #1a2030, #07080d 70%);
+  }
+
+  /* =====================================================
+     PREVIEW ONLY: stands in for the 3D world
+     ===================================================== */
+  #game {
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+
+  /* =====================================================
+     HUD: the layer that holds every control
+     ===================================================== */
+  #hud {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+
+  /* only buttons and the joystick catch touches */
+  #hud button,
+  #joystick {
+    pointer-events: auto;
+  }
+
+  /* ---------- the techy panel: glowing outline with cut corners ---------- */
+  .panel {
+    position: relative;
+    filter: drop-shadow(0 0 5px rgba(255, 255, 255, .15));
+  }
+
+  /* the outline */
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--line);
+    clip-path: var(--shape);
+  }
+
+  /* the dark fill, 1px smaller so the outline shows */
+  .panel::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 255, 255, .03) 0 1px, transparent 1px 3px),
+      var(--panel);
+    clip-path: var(--shape);
+  }
+
+  /* everything inside a panel sits above the outline and fill */
+  .panel > * {
+    position: relative;
+    z-index: 1;
+  }
+
+
+  /* =====================================================
+     TOP LEFT: player card (name, level, health, energy)
+     ===================================================== */
+  #playerCard {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    padding: 8px 14px 9px 16px;
+  }
+
+  #cardTop {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 6px;
+  }
+
+  #playerName {
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: .12em;
+  }
+
+  #playerLevel {
+    font-size: 10px;
+    letter-spacing: .1em;
+    color: var(--orange);
+  }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 5px;
+  }
+
+  .bar-label {
+    width: 18px;
+    font-size: 8px;
+    letter-spacing: .1em;
+    color: var(--text-dim);
+  }
+
+  .bar-num {
+    width: 26px;
+    font-size: 9px;
+    text-align: right;
+  }
+
+  /* segmented bar: small slanted blocks */
+  .segbar {
+    display: flex;
+    gap: 2px;
+    width: clamp(110px, 20vw, 170px);
+  }
+
+  .segbar span {
+    flex: 1;
+    height: 9px;
+    background: rgba(255, 255, 255, .12);
+    transform: skewX(-20deg);
+    transition: background .2s;
+  }
+
+  #healthBar span.on {
+    background: #fff;
+  }
+
+  #healthBar.low span.on {
+    background: var(--warn);
+  }
+
+  #energyBar span.on {
+    background: var(--orange);
+  }
+
+
+  /* =====================================================
+     TOP CENTER: where you are and what to do
+     ===================================================== */
+  #location {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, .9);
+  }
+
+  #locationName {
+    font-size: 11px;
+    letter-spacing: .25em;
+  }
+
+  #objective {
+    margin-top: 5px;
+    font-size: 9px;
+    letter-spacing: .15em;
+    color: var(--orange);
+  }
+
+
+  /* =====================================================
+     TOP RIGHT: money
+     ===================================================== */
+  #moneyBox {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 7px 6px 16px;
+  }
+
+  #money {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: .05em;
+  }
+
+  #addMoneyBtn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    font: inherit;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--orange);
+    background: rgba(255, 106, 0, .12);
+    border: 1px solid var(--orange);
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    cursor: pointer;
+  }
+
+  #addMoneyBtn:active {
+    background: var(--orange);
+    color: #000;
+  }
+
+
+  /* =====================================================
+     BOTTOM LEFT: joystick with tick marks
+     ===================================================== */
+  #joystick {
+    --size: clamp(92px, 28vh, 130px);
+    --knob: calc(var(--size) * 0.4);
+    position: absolute;
+    left: 7%;
+    bottom: 9%;
+    width: var(--size);
+    height: var(--size);
+    background: rgba(255, 255, 255, .06);
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 50%;
+    touch-action: none;
+  }
+
+  /* ring of small tick marks around the edge */
+  #joystick::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    background: repeating-conic-gradient(rgba(255, 255, 255, .6) 0deg 1.5deg, transparent 1.5deg 15deg);
+    border-radius: 50%;
+    -webkit-mask: radial-gradient(circle closest-side, transparent 86%, #000 88%);
+    mask: radial-gradient(circle closest-side, transparent 86%, #000 88%);
+    pointer-events: none;
+  }
+
+  /* the knob starts in the centre. JS moves it with transform: translate(x, y) */
+  #knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--knob);
+    height: var(--knob);
+    margin: calc(var(--knob) / -2) 0 0 calc(var(--knob) / -2);
+    background: radial-gradient(circle, rgba(255, 255, 255, .55), rgba(255, 255, 255, .2));
+    border: 1px solid #fff;
+    border-radius: 50%;
+    pointer-events: none;
+    transition: box-shadow .2s;
+  }
+
+  #joystick:active #knob {
+    box-shadow: 0 0 16px 2px rgba(255, 106, 0, .8);
+  }
+
+
+  /* =====================================================
+     BOTTOM RIGHT: the orb (opens the menu)
+     ===================================================== */
+  #orb {
+    position: absolute;
+    right: 7%;
+    bottom: 9%;
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff 0%, #ffb27a 16%, var(--orange) 45%, #4a1800 100%);
+    box-shadow: 0 0 18px rgba(255, 106, 0, .7), inset 0 0 10px rgba(255, 255, 255, .35);
+    cursor: pointer;
+    animation: orbPulse 3s ease-in-out infinite;
+  }
+
+  /* slowly spinning dashed ring around the orb */
+  #orb::before {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border: 1px dashed rgba(255, 255, 255, .65);
+    border-radius: 50%;
+    animation: spin 10s linear infinite;
+  }
+
+  #orb:active {
+    transform: scale(.94);
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes orbPulse {
+    50% {
+      box-shadow: 0 0 30px rgba(255, 106, 0, 1), inset 0 0 14px rgba(255, 255, 255, .5);
+    }
+  }
+
+
+  /* =====================================================
+     TOASTS: small messages that appear and fade
+     ===================================================== */
+  #toasts {
+    position: absolute;
+    left: 50%;
+    bottom: 22%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .toast {
+    padding: 6px 14px;
+    font-size: 11px;
+    letter-spacing: .12em;
+    background: rgba(6, 8, 14, .8);
+    border: 1px solid var(--line);
+    animation: toastIn .25s ease;
+    transition: opacity .4s;
+  }
+
+  .toast.hide {
+    opacity: 0;
+  }
+
+  @keyframes toastIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+
+  /* =====================================================
+     ORB SCREEN: the menu that opens when you tap the orb
+     ===================================================== */
+  #orbScreen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, .6);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s ease;
+    z-index: 20;
+  }
+
+  #orbScreen.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #orbPanel {
+    display: flex;
+    flex-direction: column;
+    width: min(94vw, 740px);
+    height: min(88vh, 340px);
+    transform: scale(.94);
+    transition: transform .25s ease;
+  }
+
+  #orbScreen.open #orbPanel {
+    transform: scale(1);
+  }
+
+  /* title bar */
+  #orbHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px 6px 18px;
+  }
+
+  #orbTitle {
+    font-size: 12px;
+    letter-spacing: .3em;
+    color: var(--orange);
+  }
+
+  #closeBtn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font: inherit;
+    font-size: 16px;
+    color: #fff;
+    background: transparent;
+    border: 1px solid var(--line);
+    cursor: pointer;
+  }
+
+  /* tabs on the left, content on the right */
+  #orbBody {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 14px;
+    padding: 6px 16px 14px 14px;
+  }
+
+  #tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 110px;
+  }
+
+  .tab {
+    padding: 10px 8px;
+    font: inherit;
+    font-size: 10px;
+    letter-spacing: .15em;
+    text-align: left;
+    color: var(--text-dim);
+    background: transparent;
+    border: 0;
+    border-left: 2px solid transparent;
+    cursor: pointer;
+  }
+
+  .tab.active {
+    color: #fff;
+    background: rgba(255, 106, 0, .12);
+    border-left-color: var(--orange);
+  }
+
+  #panes {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .pane {
+    display: none;
+    height: 100%;
+  }
+
+  .pane.show {
+    display: flex;
+  }
+
+  /* ---------- items tab ---------- */
+  #itemsPane {
+    gap: 14px;
+  }
+
+  #itemGrid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: min-content;
+    gap: 8px;
+    min-width: 0;
+    padding: 2px;
+    overflow-y: auto;
+    align-content: start;
+  }
+
+  .slot {
+    position: relative;
+    aspect-ratio: 1;
+    max-height: 74px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, .06);
+    border: 1px solid rgba(255, 255, 255, .3);
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    cursor: pointer;
+  }
+
+  .slot.empty {
+    border-color: rgba(255, 255, 255, .12);
+    cursor: default;
+  }
+
+  .slot.selected {
+    background: rgba(255, 106, 0, .2);
+    border-color: var(--orange);
+  }
+
+  .slot-code {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .05em;
+  }
+
+  .slot-amount {
+    position: absolute;
+    right: 8px;
+    bottom: 4px;
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+
+  #itemDetail {
+    width: 190px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 14px;
+    border-left: 1px solid rgba(255, 255, 255, .2);
+  }
+
+  #detailName {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .1em;
+  }
+
+  #detailText {
+    flex: 1;
+    font-size: 10px;
+    line-height: 1.6;
+    color: var(--text-dim);
+  }
+
+  .action-btn {
+    padding: 10px;
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: .2em;
+    color: #fff;
+    background: var(--orange);
+    border: 0;
+    clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    cursor: pointer;
+  }
+
+  .action-btn:disabled {
+    color: #6b6779;
+    background: #2c2838;
+    cursor: not-allowed;
+  }
+
+  /* ---------- character tab ---------- */
+  #characterPane {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #charTitle {
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: .15em;
+  }
+
+  #charPower {
+    font-size: 10px;
+    letter-spacing: .15em;
+    color: var(--orange);
+  }
+
+  .stat {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 320px;
+  }
+
+  .stat-label {
+    width: 76px;
+    font-size: 9px;
+    letter-spacing: .1em;
+    color: var(--text-dim);
+  }
+
+  .bar {
+    flex: 1;
+    height: 6px;
+    background: #2c2838;
+  }
+
+  .bar-fill {
+    height: 100%;
+    background: var(--orange);
+  }
+
+  /* ---------- settings tab ---------- */
+  #settingsPane {
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+  }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 11px;
+    letter-spacing: .15em;
+  }
+
+  .setting-row .action-btn {
+    min-width: 90px;
+  }
+
+  /* =====================================================
+     PREVIEW ONLY: test buttons (delete when merging)
+     ===================================================== */
+  #tools {
+    position: fixed;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    z-index: 5;
+  }
+
+  #tools button {
+    padding: 5px 8px;
+    font: inherit;
+    font-size: 8px;
+    letter-spacing: .1em;
+    color: var(--text-dim);
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, .2);
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="game">
+
+  <div id="hud">
+
+    <!-- top left: name, level, health, energy -->
+    <div class="panel" id="playerCard">
+      <div id="cardTop">
+        <span id="playerName">PLAYER</span>
+        <span id="playerLevel">LV 1</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">HP</span>
+        <div class="segbar" id="healthBar"></div>
+        <span class="bar-num" id="healthNum">0</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">EN</span>
+        <div class="segbar" id="energyBar"></div>
+        <span class="bar-num" id="energyNum">0</span>
+      </div>
+    </div>
+
+    <!-- top center: where you are and what to do -->
+    <div id="location">
+      <div id="locationName">EARTH &middot; RIVER VILLAGE</div>
+      <div id="objective">L</div>
+    </div>
+
+    <!-- top right: money -->
+    <div class="panel" id="moneyBox">
+      <div id="money">&#8358;0</div>
+      <button id="addMoneyBtn" aria-label="add money">+</button>
+    </div>
+
+    <!-- bottom left: joystick -->
+    <div id="joystick">
+      <div id="knob"></div>
+    </div>
+
+    <!-- bottom right: the orb -->
+    <button id="orb" aria-label="menu"></button>
+
+    <!-- small messages appear here -->
+    <div id="toasts"></div>
+
+  </div>
+
+  <!-- the orb screen (opens when you tap the orb) -->
+  <div id="orbScreen">
+    <div class="panel" id="orbPanel">
+
+      <div id="orbHeader">
+        <span id="orbTitle">SYSTEM</span>
+        <button id="closeBtn" aria-label="close">&times;</button>
+      </div>
+
+      <div id="orbBody">
+
+        <div id="tabs">
+          <button class="tab active">ITEMS</button>
+          <button class="tab">CHARACTER</button>
+          <button class="tab">SETTINGS</button>
+        </div>
+
+        <div id="panes">
+
+          <!-- items -->
+          <div class="pane show" id="itemsPane">
+            <div id="itemGrid"></div>
+            <div id="itemDetail">
+              <div id="detailName">SELECT AN ITEM</div>
+              <div id="detailText">Tap an item to see what it does.</div>
+              <button class="action-btn" id="useBtn" disabled>USE</button>
+              <button class="h-action-btn" id="dropBtn" disabled>DROP</button>
+            </div>
+          </div>
+
+          <!-- character -->
+          <div class="pane" id="characterPane">
+            <div id="charTitle">NAME</div>
+            <div id="charPower">POWER</div>
+            <div class="stat">
+              <span class="stat-label">STRENGTH</span>
+              <div class="bar"><div class="bar-fill" id="statStrength"></div></div>
+            </div>
+            <div class="stat">
+              <span class="stat-label">SPEED</span>
+              <div class="bar"><div class="bar-fill" id="statSpeed"></div></div>
+            </div>
+            <div class="stat">
+              <span class="stat-label">DEFENSE</span>
+              <div class="bar"><div class="bar-fill" id="statDefense"></div></div>
+            </div>
+          </div>
+
+          <!-- settings -->
+          <div class="pane" id="settingsPane">
+            <div class="setting-row">
+              <span>SOUND</span>
+              <button class="action-btn" id="soundBtn">ON</button>
+            </div>
+            <div class="setting-row">
+              <span>ACCOUNT</span>
+              <button class="action-btn" id="logoutBtn">LOG OUT</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- PREVIEW ONLY: test buttons so you can see the HUD react -->
+<div id="tools">
+  <button id="hurtBtn">-10 HP</button>
+  <button id="healBtn">+10 HP</button>
+  <button id="drainBtn">-20 EN</button>
+  <button id="cashBtn">+&#8358;5000</button>
+</div>
+
+
+<script>
+  // =====================================================
+  // THE PLAYER (later: loaded from the player's profile)
+  // =====================================================
+  const player = {
+    name: "BLUEY",
+    level: 1,
+    health: 70,
+    maxHealth: 100,
+    energy: 100,
+    maxEnergy: 100,
+    money: 1500000,
+    power: "FLAME SURGE",     // from the character select
+    strength: 70,
+    speed: 85,
+    defense: 50
+  };
+
+  // items in the bag (later: loaded from the player's profile)
+  const items = [
+    { code: "HP",  name: "HEALTH PACK", amount: 3, type: "heal",   value: 30, description: "Restores 30 health." },
+    { code: "EN",  name: "ENERGY CELL", amount: 2, type: "energy", value: 40, description: "Restores 40 energy." },
+    { code: "KEY", name: "HOUSE KEY",   amount: 1, type: "key",    value: 0,  description: "Opens the door of your house." }
+  ];
+
+
+  // =====================================================
+  // HUD: bars, money, name
+  // =====================================================
+  const SEGMENTS = 20;   // how many small blocks make a bar
+
+  // creates the empty blocks inside a bar
+  function buildBar(barId) {
+    const bar = document.getElementById(barId);
+
+    for (let i = 0; i < SEGMENTS; i++) {
+      bar.appendChild(document.createElement("span"));
+    }
+  }
+
+  // lights up the right number of blocks
+  function fillBar(barId, value, max) {
+    const blocks = document.getElementById(barId).children;
+    const filled = Math.round((value / max) * SEGMENTS);
+
+    for (let i = 0; i < blocks.length; i++) {
+      if (i < filled) {
+        blocks[i].classList.add("on");
+      } else {
+        blocks[i].classList.remove("on");
+      }
+    }
+  }
+
+  // turns 4300000000 into "4.3bn", 2500000 into "2.5m", 1500 into "1.5k"
+  function formatMoney(amount) {
+    if (amount >= 1000000000) {
+      return (amount / 1000000000).toFixed(1) + "bn";
+    } else if (amount >= 1000000) {
+      return (amount / 1000000).toFixed(1) + "m";
+    } else if (amount >= 1000) {
+      return (amount / 1000).toFixed(1) + "k";
+    } else {
+      return amount;
+    }
+  }
+
+  // call this whenever anything about the player changes
+  function updateHud() {
+    document.getElementById("playerName").textContent = player.name;
+    document.getElementById("playerLevel").textContent = "LV " + player.level;
+    document.getElementById("money").textContent = "\u20A6" + formatMoney(player.money);
+
+    document.getElementById("healthNum").textContent = player.health;
+    document.getElementById("energyNum").textContent = player.energy;
+
+    fillBar("healthBar", player.health, player.maxHealth);
+    fillBar("energyBar", player.energy, player.maxEnergy);
+
+    // health turns red when it is low
+    const healthBar = document.getElementById("healthBar");
+    if (player.health / player.maxHealth < 0.3) {
+      healthBar.classList.add("low");
+    } else {
+      healthBar.classList.remove("low");
+    }
+  }
+
+  buildBar("healthBar");
+  buildBar("energyBar");
+  updateHud();
+
+
+  // =====================================================
+  // TOASTS (small messages)
+  // =====================================================
+  const toasts = document.getElementById("toasts");
+
+  function showToast(text) {
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.textContent = text;
+    toasts.appendChild(toast);
+
+    setTimeout(function () { toast.classList.add("hide"); }, 1800);   // start fading
+    setTimeout(function () { toast.remove(); }, 2300);                // remove it
+  }
+
+  document.getElementById("addMoneyBtn").onclick = function () {
+    showToast("SHOP COMING SOON");
+  };
+
+
+  // =====================================================
+  // THE ORB SCREEN: open, close, tabs
+  // =====================================================
+  const orbScreen = document.getElementById("orbScreen");
+  const tabs = document.querySelectorAll(".tab");
+  const panes = document.querySelectorAll(".pane");
+
+  function openOrb() {
+    orbScreen.classList.add("open");
+    renderItems();
+    fillCharacterTab();
+  }
+
+  function closeOrb() {
+    orbScreen.classList.remove("open");
+  }
+
+  document.getElementById("orb").onclick = openOrb;
+  document.getElementById("closeBtn").onclick = closeOrb;
+
+  // tapping the dark area outside the panel also closes it
+  orbScreen.onclick = function (e) {
+    if (e.target === orbScreen) {
+      closeOrb();
+    }
+  };
+
+  // tabs: show the pane with the same position as the tab
+  for (let i = 0; i < tabs.length; i++) {
+    tabs[i].onclick = function () {
+      for (let j = 0; j < tabs.length; j++) {
+        tabs[j].classList.remove("active");
+        panes[j].classList.remove("show");
+      }
+      tabs[i].classList.add("active");
+      panes[i].classList.add("show");
+    };
+  }
+
+
+  // =====================================================
+  // ITEMS TAB
+  // =====================================================
+  const itemGrid = document.getElementById("itemGrid");
+  const useBtn = document.getElementById("useBtn");
+  let selectedItem = -1;   // -1 means nothing is selected
+
+  // draws all 8 slots (filled ones and empty ones)
+  function renderItems() {
+    itemGrid.innerHTML = "";
+
+    for (let i = 0; i < 8; i++) {
+      const slot = document.createElement("div");
+      slot.className = "slot";
+
+      if (i < items.length) {
+        slot.innerHTML = '<span class="slot-code">' + items[i].code + '</span>' +
+                         '<span class="slot-amount">x' + items[i].amount + '</span>';
+
+        if (i === selectedItem) {
+          slot.classList.add("selected");
+        }
+
+        slot.onclick = function () {
+          selectItem(i);
+        };
+      } else {
+        slot.classList.add("empty");
+      }
+
+      itemGrid.appendChild(slot);
+    }
+  }
+
+  function selectItem(index) {
+    selectedItem = index;
+    document.getElementById("detailName").textContent = items[index].name;
+    document.getElementById("detailText").textContent = items[index].description;
+    useBtn.disabled = false;
+    renderItems();
+  }
+
+  function clearSelection() {
+    selectedItem = -1;
+    document.getElementById("detailName").textContent = "SELECT AN ITEM";
+    document.getElementById("detailText").textContent = "Tap an item to see what it does.";
+    useBtn.disabled = true;
+  }
+
+  useBtn.onclick = function () {
+    const item = items[selectedItem];
+
+    if (item.type === "heal") {
+      if (player.health >= player.maxHealth) {
+        showToast("HEALTH IS FULL");
+        return;
+      }
+      player.health = Math.min(player.maxHealth, player.health + item.value);
+      showToast("+" + item.value + " HP");
+
+    } else if (item.type === "energy") {
+      if (player.energy >= player.maxEnergy) {
+        showToast("ENERGY IS FULL");
+        return;
+      }
+      player.energy = Math.min(player.maxEnergy, player.energy + item.value);
+      showToast("+" + item.value + " EN");
+
+    } else {
+      showToast("CAN'T USE THIS HERE");
+      return;
+    }
+
+    // one item used up
+    item.amount = item.amount - 1;
+
+    if (item.amount <= 0) {
+      items.splice(selectedItem, 1);   // remove it from the list
+      clearSelection();
+    }
+
+    updateHud();
+    renderItems();
+  };
+
+
+  // =====================================================
+  // CHARACTER TAB
+  // =====================================================
+  function fillCharacterTab() {
+    document.getElementById("charTitle").textContent = player.name + "  \u00B7  LV " + player.level;
+    document.getElementById("charPower").textContent = "POWER: " + player.power;
+    document.getElementById("statStrength").style.width = player.strength + "%";
+    document.getElementById("statSpeed").style.width = player.speed + "%";
+    document.getElementById("statDefense").style.width = player.defense + "%";
+  }
+
+
+  // =====================================================
+  // SETTINGS TAB
+  // =====================================================
+  let soundOn = true;
+
+  document.getElementById("soundBtn").onclick = function () {
+    soundOn = !soundOn;
+    this.textContent = soundOn ? "ON" : "OFF";
+  };
+
+  document.getElementById("logoutBtn").onclick = function () {
+    showToast("LOGGED OUT (PREVIEW)");   // later: forgetPlayer(); location.reload();
+  };
+
+
+  // =====================================================
+  // PREVIEW ONLY: test buttons (delete when merging)
+  // =====================================================
+  document.getElementById("hurtBtn").onclick = function () {
+    player.health = Math.max(0, player.health - 10);
+    updateHud();
+  };
+
+  document.getElementById("healBtn").onclick = function () {
+    player.health = Math.min(player.maxHealth, player.health + 10);
+    updateHud();
+  };
+
+  document.getElementById("drainBtn").onclick = function () {
+    player.energy = Math.max(0, player.energy - 20);
+    updateHud();
+  };
+
+  document.getElementById("cashBtn").onclick = function () {
+    player.money = player.money + 5000;
+    showToast("+\u20A65,000");
+    updateHud();
+  };
+</script>
+</body>
+</html>

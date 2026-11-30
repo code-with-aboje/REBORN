@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--panel:#0b0b0b;--raise:#141414;--line:#262626;--ink:#fff;--mute:#8c8c8c;--bad:#ff5a4d;--ok:#4cd964;--warn:#ffc247;
+--head:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;--body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--body);min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.btn{padding:9px 16px;border:1px solid var(--line);background:var(--raise);border-radius:6px}
+.btn:hover{border-color:#555}
+.btn.solid{background:#fff;color:#000;border-color:#fff;font-weight:600}
+.btn.solid:hover{background:#ddd}
+.btn.danger{color:var(--bad)}
+.btn.mini{padding:4px 10px;font-size:12px}
+/* gate */
+#gate{display:grid;place-items:center;min-height:100vh;padding:20px}
+.gatebox{width:100%;max-width:360px;border:1px solid var(--line);background:var(--panel);padding:28px;border-radius:10px}
+.gatebox h1{font:700 30px var(--head);margin-bottom:4px}
+.gatebox p{color:var(--mute);margin-bottom:18px}
+#gateMsg{color:var(--bad);min-height:20px;margin:8px 0 12px;font-size:13px}
+/* shell */
+#app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+aside.side{border-right:1px solid var(--line);background:var(--panel);padding:20px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.brand{font:700 24px var(--head);padding:0 10px 16px}
+.nav{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;background:none;border:0;text-align:left;width:100%;color:var(--mute)}
+.nav:hover{background:var(--raise);color:#fff}
+.nav.on{background:#fff;color:#000;font-weight:600}
+.nav .soon{margin-left:auto;font-size:11px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mute)}
+.nav.on .soon{border-color:#000;color:#000}
+.spacer{flex:1}
+main{padding:28px 32px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+h2{font:700 34px var(--head)}
+.sub{color:var(--mute);margin-bottom:20px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:22px;overflow-x:auto}
+.tab{background:none;border:0;padding:10px 14px;color:var(--mute);border-bottom:2px solid transparent;white-space:nowrap}
+.tab.on{color:#fff;border-bottom-color:#fff}
+#status{min-height:20px;margin-bottom:10px;color:var(--mute);font-size:13px}
+#status.bad{color:var(--bad)}
+.note-line{color:var(--mute);font-size:13px;margin-top:12px}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:40px;text-align:center;color:var(--mute)}
+/* overview */
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.stat .v{font:700 44px/1 var(--head)}
+.stat .l{color:var(--mute);font-size:13px;margin-top:8px;text-transform:uppercase;letter-spacing:.5px}
+.stat.live .v{color:var(--ok)}
+.stat.bad .v{color:var(--bad)}
+.stat.warn .v{color:var(--warn)}
+/* players */
+.toolbar{margin-bottom:16px}
+.toolbar input{margin-top:0;width:280px;max-width:100%}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.table{width:100%;border-collapse:collapse;min-width:680px}
+.table th,.table td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+.table th{color:var(--mute);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.table tr:last-child td{border-bottom:0}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--mute)}
+.pill{display:inline-block;font-size:12px;padding:1px 9px;border-radius:10px;border:1px solid}
+.pill.ok{color:var(--ok);border-color:var(--ok)}
+.pill.warn{color:var(--warn);border-color:var(--warn)}
+.pill.ban{color:var(--bad);border-color:var(--bad)}
+.until{font-size:12px;color:var(--mute);margin-top:4px}
+.acts{white-space:nowrap}
+.acts .btn{margin-left:6px}
+/* shop cards: the item color is the accent */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card .art{height:96px;background:linear-gradient(135deg,var(--c),#000 130%);display:grid;place-items:center;position:relative}
+.card .art img{max-height:100%;max-width:100%;object-fit:contain}
+.card .tag{position:absolute;top:8px;left:8px;background:#000c;border:1px solid var(--c);color:var(--c);font-size:11px;padding:1px 8px;border-radius:10px}
+.card .body{padding:12px;display:flex;flex-direction:column;gap:2px;flex:1}
+.card .n{font:700 19px var(--head)}
+.card .s{color:var(--mute);font-size:13px}
+.card .foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:10px}
+.price{font:700 18px var(--head);color:var(--c)}
+.card.off{opacity:.45}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:40px;text-align:center;color:var(--mute)}
+/* drawer */
+#scrim{position:fixed;inset:0;background:#000a;z-index:20}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--panel);border-left:1px solid var(--line);z-index:21;display:flex;flex-direction:column}
+#drawer header{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line)}
+#drawer h3{font:700 24px var(--head)}
+#form{padding:6px 20px 20px;overflow-y:auto;flex:1}
+label{display:block;color:var(--mute);font-size:13px;margin-top:14px}
+input,select,textarea{display:block;width:100%;margin-top:5px;padding:9px 10px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+textarea{min-height:90px;resize:vertical}
+input[type=color]{padding:2px;height:38px}
+input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-align:middle}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.group{margin-top:20px;padding-top:6px;border-top:1px solid var(--line)}
+.group h4{font:700 16px var(--head);margin-top:12px}
+.actions{display:flex;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}
+@media(max-width:800px){
+  #app{grid-template-columns:1fr}
+  aside.side{position:static;height:auto;flex-direction:row;overflow-x:auto;padding:10px}
+  .brand,.spacer{display:none}
+  .nav{width:auto;white-space:nowrap}
+  main{padding:20px 16px}
+}
+.hist-h{font:700 22px var(--head);margin:28px 0 10px}
+#hist{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.hrow{display:grid;grid-template-columns:96px 64px minmax(0,1fr);gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.hrow:last-child{border-bottom:0}
+.htime{color:var(--mute);font-size:13px}
+.hkind{justify-self:start;font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:1px 8px;border:1px solid var(--line);border-radius:10px;color:var(--mute)}
+.htext{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hdetail{color:var(--mute)}
+@media(max-width:600px){.hrow{grid-template-columns:72px minmax(0,1fr)}.hkind{display:none}}
+</style>
+</head>
+<body>
+
+<div id="gate">
+  <form class="gatebox" id="gateForm">
+    <h1>Game admin</h1>
+    <p>Enter the access key to continue.</p>
+    <label for="keyInput">Access key</label>
+    <input id="keyInput" type="password" autocomplete="off" required>
+    <div id="gateMsg" role="alert"></div>
+    <button class="btn solid" type="submit" style="width:100%">Unlock</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <aside class="side">
+    <div class="brand">Game admin</div>
+    <nav id="nav" style="display:flex;flex-direction:column;gap:4px;width:100%"></nav>
+    <div class="spacer"></div>
+    <button class="nav" id="lockBtn" type="button">Lock panel</button>
+  </aside>
+  <main id="view"></main>
+</div>
+
+<div id="scrim" hidden></div>
+<aside id="drawer" hidden aria-label="Editor">
+  <header><h3 id="dTitle">Add item</h3><button class="btn mini" id="dClose" type="button">Close</button></header>
+  <form id="form" autocomplete="off"></form>
+  <div class="actions">
+    <button class="btn solid" id="dSave" type="button">Save item</button>
+    <button class="btn danger" id="dDelete" type="button" hidden>Delete</button>
+  </div>
+</aside>
+
+<script>
+// 1) Paste your Supabase project URL and anon (public) key:
+const SUPABASE_URL = "https://uofckfczijzudppqhzdq.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVvZmNrZmN6aWp6dWRwcHFoemRxIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDY0NzQyMCwiZXhwIjoyMTEwMjIzNDIwfQ.ypAUmCIAVz7KxZ3GtpCd7kTAWVemONDSZvwqyign5yY";
+
+const SECTIONS = [
+  { id: "overview", label: "Overview", live: true },
+  { id: "shop", label: "Shop", live: true },
+  { id: "players", label: "Players", live: true },
+  { id: "events", label: "Events" },
+  { id: "settings", label: "Settings" },
+];
+const SHOP_TABS = { skins: "Outfits", characters: "Characters", weapons: "Weapons", emotes: "Emotes", topup: "Top-up" };
+const SHOP_NOTE = {
+  skins: "Skins players can buy and equip.", characters: "Operators with stats and a signature power.",
+  weapons: "Guns grouped by type, with damage, range and fire rate.", emotes: "Short animations players can show off.",
+  topup: "Token packs players buy with real money. Price is in naira.",
+};
+const SINGULAR = { skins: "outfit", characters: "character", weapons: "weapon", emotes: "emote", topup: "pack" };
+const WEAPON_KINDS = [["ar","Assault rifle"],["smg","Submachine gun"],["lmg","Light machine gun"],["sniper","Sniper rifle"],["shotgun","Shotgun"],["pistol","Pistol"]];
+const ONLINE_MS = 2 * 60 * 1000;   // a player counts as online if seen in the last 2 minutes
+
+const $ = (s) => document.querySelector(s);
+let key = "", items = [], players = [], editing = null, mod = null, refreshTimer = null, playerQuery = "";
+const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+const route = () => {
+  const [sec, tab] = location.hash.slice(1).split("/");
+  return { sec: SECTIONS.some((s) => s.id === sec) ? sec : "overview", tab: SHOP_TABS[tab] ? tab : "skins" };
+};
+
+async function rpc(fn, args) {
+  const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY },
+    body: JSON.stringify({ k: key, ...args }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Could not reach the database. Check SUPABASE_URL and the anon key.");
+  if (data && data.error) {
+    const e = new Error(data.error === "invalid_key" ? "That access key is not correct."
+      : data.error === "locked" ? "Too many wrong attempts. Try again in 10 minutes."
+      : data.error === "not_found" ? "That player no longer exists." : data.error);
+    e.code = data.error;
+    throw e;
+  }
+  return data;
+}
+
+function say(msg, bad) { const s = $("#status"); if (s) { s.textContent = msg; s.className = bad ? "bad" : ""; } }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function showDrawer() { $("#scrim").hidden = $("#drawer").hidden = false; }
+function closeDrawer() { $("#scrim").hidden = $("#drawer").hidden = true; editing = null; mod = null; }
+function ago(t) {
+  if (!t) return "never";
+  const m = Math.floor((Date.now() - new Date(t)) / 60000);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.floor(m / 60) + " h ago" : Math.floor(m / 1440) + " d ago";
+}
+
+/* ---------- navigation ---------- */
+function drawNav() {
+  const nav = $("#nav"); nav.replaceChildren();
+  const { sec } = route();
+  for (const s of SECTIONS) {
+    const b = el("button", "nav" + (s.id === sec ? " on" : ""), s.label);
+    if (!s.live) b.append(el("span", "soon", "Soon"));
+    b.onclick = () => { location.hash = s.id === "shop" ? "shop/" + route().tab : s.id; };
+    nav.append(b);
+  }
+}
+
+async function drawView() {
+  drawNav();
+  clearInterval(refreshTimer); refreshTimer = null;
+  const { sec, tab } = route();
+  const view = $("#view"); view.replaceChildren();
+  const section = SECTIONS.find((s) => s.id === sec);
+  const top = el("div", "top"); top.append(el("h2", "", section.label)); view.append(top);
+
+  if (!section.live) {
+    view.append(el("p", "sub", "This section is not built yet."));
+    view.append(el("div", "empty", section.label + " tools will live here."));
+    return;
+  }
+  if (sec === "overview") return drawOverview(view, top);
+  if (sec === "players") return drawPlayers(view);
+  return drawShop(view, top, tab);
+}
+
+/* ---------- overview ---------- */
+async function drawOverview(view, top) {
+  const refresh = el("button", "btn", "Refresh");
+  refresh.onclick = loadOverview;
+  top.append(refresh);
+  view.append(el("p", "sub", "Live numbers from the game. Refreshes every 15 seconds."));
+  view.append(Object.assign(el("div"), { id: "status" }));
+  view.append(Object.assign(el("div", "stats"), { id: "stats" }));
+  view.append(el("p", "note-line", "Online means the player was active in the last 2 minutes."));
+  view.append(el("h3", "hist-h", "Recent activity"), Object.assign(el("div"), { id: "hist" }));
+  await Promise.all([loadOverview(), loadHistory()]);
+  refreshTimer = setInterval(() => { loadOverview(); loadHistory(); }, 15000);
+}
+
+function statCard(label, value, cls) {
+  const c = el("div", "stat" + (cls ? " " + cls : ""));
+  c.append(el("div", "v", fmt(value)), el("div", "l", label));
+  return c;
+}
+
+async function loadOverview() {
+  try {
+    const o = await rpc("admin_overview", {});
+    const box = $("#stats"); if (!box) return;
+    box.replaceChildren(
+      statCard("Signed players", o.signed),
+      statCard("Online now", o.online, "live"),
+      statCard("Banned", o.banned, "bad"),
+      statCard("Players warned", o.warned, "warn"),
+      statCard("Shop items live", o.items),
+    );
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+}
+
+async function loadHistory() {
+  try {
+    const list = (await rpc("admin_history", { p_lim: 50 })).items || [];
+    const box = $("#hist"); if (!box) return;
+    box.replaceChildren();
+    if (!list.length) { box.append(el("div", "empty", "No activity yet. Warnings, bans and shop changes will appear here.")); return; }
+    for (const e of list) {
+      const row = el("div", "hrow");
+      row.append(el("span", "htime", ago(e.created_at)));
+      row.append(el("span", "hkind", e.kind === "shop" ? "Shop" : "Player"));
+      const txt = el("span", "htext");
+      txt.append(el("b", "", e.action + " "), document.createTextNode(e.target || ""));
+      if (e.detail) txt.append(el("span", "hdetail", " · " + e.detail));
+      row.append(txt);
+      box.append(row);
+    }
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+}
+
+// records a shop change; a logging failure never blocks the save itself
+async function logShop(action, it) {
+  try {
+    const cat = it.category || route().tab;
+    const money = it.price != null ? " · " + fmt(it.price) + (cat === "topup" ? " naira" : " T") : "";
+    await rpc("admin_log_add", { p_kind: "shop", p_action: action, p_target: it.name || "", p_detail: cat + money });
+  } catch {}
+}
+
+/* ---------- shop ---------- */
+async function drawShop(view, top, tab) {
+  view.append(el("p", "sub", SHOP_NOTE[tab]));
+  const tabs = el("div", "tabs");
+  for (const [id, label] of Object.entries(SHOP_TABS)) {
+    const t = el("button", "tab" + (id === tab ? " on" : ""), label);
+    t.onclick = () => { location.hash = "shop/" + id; };
+    tabs.append(t);
+  }
+  view.append(tabs);
+  const add = el("button", "btn solid", "Add " + SINGULAR[tab]);
+  add.onclick = () => openDrawer(null);
+  top.append(add);
+  view.append(Object.assign(el("div"), { id: "status" }));
+  const grid = el("div", "cards"); grid.id = "grid"; view.append(grid);
+  await loadItems();
+}
+
+async function loadItems() {
+  const { tab } = route();
+  try {
+    items = (await rpc("admin_list", { cat: tab })).items || [];
+    drawCards();
+  } catch (e) {
+    if (e.code) return lock(e.message);
+    say(e.message, true);
+  }
+}
+
+const money = (it) => it.category === "topup" ? "₦" + fmt(it.price) : fmt(it.price) + " T";
+
+function drawCards() {
+  const grid = $("#grid"); if (!grid) return;
+  grid.replaceChildren();
+  if (!items.length) { grid.append(el("div", "empty", "Nothing here yet. Use the add button to create the first one.")); return; }
+  for (const it of items) {
+    const card = el("div", "card" + (it.is_active ? "" : " off"));
+    card.style.setProperty("--c", it.color || "#ffd21a");
+    const art = el("div", "art");
+    if (it.img) { const im = el("img"); im.alt = ""; im.src = it.img; im.onerror = () => im.remove(); art.append(im); }
+    if (it.tag) art.append(el("span", "tag", it.tag));
+    const sub = it.category === "topup" ? fmt(it.stats && it.stats.t) + " T + " + fmt(it.stats && it.stats.b) + " bonus" : it.sub;
+    const body = el("div", "body");
+    body.append(el("div", "n", it.name), el("div", "s", sub || (it.is_active ? "" : "Hidden from shop")));
+    const foot = el("div", "foot");
+    foot.append(el("span", "price", money(it)));
+    const edit = el("button", "btn mini", "Edit"); edit.onclick = () => openDrawer(it);
+    foot.append(edit);
+    body.append(foot);
+    card.append(art, body);
+    grid.append(card);
+  }
+}
+
+/* ---------- item form (slide-over) ---------- */
+const fld = (id, label, attrs = "") => `<label>${label}<input id="f_${id}" ${attrs}></label>`;
+function formHTML(cat) {
+  const pack = cat === "topup";
+  let h = fld("name", "Name", 'maxlength="60" required');
+  if (!pack && cat !== "emotes") h += fld("sub", "Subtitle", 'maxlength="60" placeholder="e.g. Character skin"');
+  if (cat !== "emotes") h += fld("tag", "Tag", `maxlength="20" placeholder="${pack ? "e.g. Popular, Best value" : "e.g. New, Legendary"}"`);
+  h += `<div class="two">${fld("price", pack ? "Price (₦)" : "Price (T)", 'type="number" min="0" step="1" required')}${fld("color", "Accent color", 'type="color"')}</div>`;
+  if (pack) h += `<div class="group"><h4>Tokens</h4><div class="two">${fld("tok", "Tokens", 'type="number" min="1" step="1" required')}${fld("bonus", "Bonus tokens", 'type="number" min="0" step="1"')}</div></div>`;
+  h += fld("img", "Image path or URL", 'placeholder="images/outfits/gold.png"');
+  h += `<div class="two">${fld("sort", "Sort order", 'type="number" step="1"')}<label>Visibility<span style="display:block;margin-top:12px;color:#fff"><input id="f_active" type="checkbox">Show in shop</span></label></div>`;
+  if (cat === "weapons") h += `<div class="group"><h4>Weapon</h4><label>Type<select id="f_kind">${WEAPON_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
+    <div class="three">${fld("dmg", "Damage", 'type="number" min="0" max="100"')}${fld("rng", "Range", 'type="number" min="0" max="100"')}${fld("rate", "Fire rate", 'type="number" min="0" max="100"')}</div></div>`;
+  if (cat === "characters") h += `<div class="group"><h4>Stats</h4><div class="three">${fld("str", "Strength", 'type="number" min="0" max="100"')}${fld("spd", "Speed", 'type="number" min="0" max="100"')}${fld("def", "Defense", 'type="number" min="0" max="100"')}</div></div>
+    <div class="group"><h4>Signature power</h4>${fld("pn", "Power name", 'maxlength="40"')}${fld("pd", "Description", 'maxlength="120"')}${fld("pi", "Power image", "")}</div>`;
+  return h;
+}
+
+function openDrawer(it) {
+  const { tab } = route();
+  mod = null; editing = it;
+  $("#form").innerHTML = formHTML(tab);
+  const set = (id, v) => { const f = $("#f_" + id); if (f) f.value = v ?? ""; };
+  set("name", it?.name); set("sub", it?.sub); set("tag", it?.tag); set("price", it?.price ?? 0);
+  set("color", it?.color || "#ffd21a"); set("img", it?.img); set("sort", it?.sort ?? 0);
+  $("#f_active").checked = it ? it.is_active : true;
+  if (tab === "weapons") { set("kind", it?.kind || "ar"); ["dmg", "rng", "rate"].forEach((k) => set(k, it?.stats?.[k] ?? 50)); }
+  if (tab === "characters") {
+    ["str", "spd", "def"].forEach((k) => set(k, it?.stats?.[k] ?? 50));
+    set("pn", it?.power?.n); set("pd", it?.power?.d); set("pi", it?.power?.img);
+  }
+  if (tab === "topup") { set("tok", it?.stats?.t ?? 0); set("bonus", it?.stats?.b ?? 0); }
+  $("#dTitle").textContent = (it ? "Edit " : "Add ") + SINGULAR[tab];
+  $("#dSave").textContent = "Save item";
+  $("#dDelete").hidden = !it;
+  showDrawer();
+  $("#f_name").focus();
+}
+
+async function saveItem() {
+  const form = $("#form");
+  if (!form.reportValidity()) return;
+  const { tab } = route(), v = (id) => $("#f_" + id)?.value ?? "", n = (id) => Number(v(id) || 0);
+  const item = {
+    id: editing?.id, category: tab, name: v("name"), sub: v("sub"), tag: v("tag"), price: n("price"),
+    color: v("color"), img: v("img"), sort: n("sort"), is_active: $("#f_active").checked,
+  };
+  if (tab === "weapons") { item.kind = v("kind"); item.stats = { dmg: n("dmg"), rng: n("rng"), rate: n("rate") }; }
+  if (tab === "characters") {
+    item.stats = { str: n("str"), spd: n("spd"), def: n("def") };
+    item.power = v("pn") ? { n: v("pn"), d: v("pd"), img: v("pi") } : null;
+  }
+  if (tab === "topup") item.stats = { t: n("tok"), b: n("bonus") };
+  try {
+    const before = editing;
+    await rpc("admin_save", { item });
+    await logShop(before ? (before.is_active !== item.is_active ? (item.is_active ? "shown" : "hidden") : "edited") : "added", item);
+    closeDrawer(); say("Saved " + item.name + "."); await loadItems();
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+}
+
+async function deleteItem() {
+  if (!editing || !confirm("Delete " + editing.name + "? This cannot be undone.")) return;
+  try {
+    const name = editing.name;
+    await rpc("admin_delete", { item_id: editing.id });
+    await logShop("deleted", { name, category: editing.category, price: editing.price });
+    closeDrawer(); say("Deleted " + name + "."); await loadItems();
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+}
+
+/* ---------- players ---------- */
+async function drawPlayers(view) {
+  view.append(el("p", "sub", "Look up players, warn them or ban them. Warnings and bans show on the index page."));
+  const bar = el("div", "toolbar");
+  const q = document.createElement("input");
+  q.className = "search"; q.placeholder = "Search name or UID"; q.maxLength = 40; q.value = playerQuery;
+  let t = null;
+  q.oninput = () => { clearTimeout(t); t = setTimeout(() => { playerQuery = q.value.trim(); loadPlayers(); }, 300); };
+  bar.append(q);
+  view.append(bar, Object.assign(el("div"), { id: "status" }), Object.assign(el("div", "tablewrap"), { id: "plist" }));
+  await loadPlayers();
+}
+
+async function loadPlayers() {
+  try {
+    players = (await rpc("admin_players", { p_q: playerQuery, p_lim: 100 })).players || [];
+    drawPlayerRows();
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+}
+
+function drawPlayerRows() {
+  const box = $("#plist"); if (!box) return;
+  box.replaceChildren();
+  if (!players.length) { box.append(el("div", "empty", playerQuery ? "No player matches that search." : "No signed players yet.")); return; }
+
+  const table = el("table", "table");
+  const thead = el("thead"), hr = el("tr");
+  ["Player", "UID", "Tokens", "Last seen", "Status", ""].forEach((h) => hr.append(el("th", "", h)));
+  thead.append(hr);
+  const tb = el("tbody");
+  for (const p of players) {
+    const tr = el("tr");
+    const online = p.last_seen && Date.now() - new Date(p.last_seen) < ONLINE_MS;
+    tr.append(el("td", "", p.username || "(no name)"));
+    tr.append(el("td", "mono", p.uid));
+    tr.append(el("td", "", fmt(p.coins)));
+    tr.append(el("td", "", online ? "Online" : ago(p.last_seen)));
+
+    const st = el("td");
+    if (p.banned) {
+      st.append(el("span", "pill ban", "Banned"));
+      st.append(el("div", "until", p.banned_until ? "until " + new Date(p.banned_until).toLocaleString() : "permanent"));
+    } else if (p.warns > 0) {
+      st.append(el("span", "pill warn", "Warned x" + p.warns));
+    } else {
+      st.append(el("span", "pill ok", "OK"));
+    }
+    tr.append(st);
+
+    const acts = el("td", "acts");
+    const warn = el("button", "btn mini", "Warn"); warn.onclick = () => openModerate(p, "warn");
+    const ban = el("button", "btn mini" + (p.banned ? "" : " danger"), p.banned ? "Unban" : "Ban");
+    ban.onclick = p.banned ? () => unban(p) : () => openModerate(p, "ban");
+    acts.append(warn, ban);
+    tr.append(acts);
+    tb.append(tr);
+  }
+  table.append(thead, tb);
+  box.append(table);
+}
+
+function openModerate(p, mode) {
+  mod = { mode, player: p }; editing = null;
+  const f = $("#form"); f.replaceChildren();
+
+  const who = el("p", "note-line");
+  who.append("Player: ", el("b", "", p.username || "(no name)"), " · UID " + p.uid);
+  const hint = el("p", "note-line", mode === "ban"
+    ? "The player is blocked. The index page shows them this reason."
+    : "The index page shows the player this warning. Warnings stay on record.");
+
+  const reason = document.createElement("textarea");
+  reason.id = "m_reason"; reason.maxLength = 200; reason.required = true; reason.placeholder = "Shown to the player";
+  const rl = el("label", "", "Reason"); rl.append(reason);
+  f.append(who, hint, rl);
+
+  if (mode === "ban") {
+    const sel = document.createElement("select"); sel.id = "m_len";
+    [["60", "1 hour"], ["1440", "1 day"], ["10080", "7 days"], ["43200", "30 days"], ["0", "Permanent"]].forEach(([v, l]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = l; sel.append(o);
+    });
+    sel.value = "1440";
+    const ll = el("label", "", "Length"); ll.append(sel);
+    f.append(ll);
+  }
+
+  $("#dTitle").textContent = mode === "ban" ? "Ban player" : "Warn player";
+  $("#dSave").textContent = mode === "ban" ? "Ban player" : "Send warning";
+  $("#dDelete").hidden = true;
+  showDrawer();
+  reason.focus();
+}
+
+async function saveModeration() {
+  const reason = $("#m_reason");
+  if (!reason) return;
+  reason.value = reason.value.trim();
+  if (!reason.reportValidity()) return;
+  const { player, mode } = mod;
+  const minutes = mode === "ban" ? Number($("#m_len").value) : null;
+  try {
+    await rpc("admin_moderate", { p_uid: player.uid, p_action: mode, p_reason: reason.value, p_minutes: minutes });
+    closeDrawer();
+    say((mode === "ban" ? "Banned " : "Warned ") + (player.username || player.uid) + ".");
+    await loadPlayers();
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+}
+
+async function unban(p) {
+  if (!confirm("Unban " + (p.username || p.uid) + "?")) return;
+  try {
+    await rpc("admin_moderate", { p_uid: p.uid, p_action: "unban", p_reason: "Unbanned by admin", p_minutes: null });
+    say("Unbanned " + (p.username || p.uid) + ".");
+    await loadPlayers();
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+}
+
+/* ---------- lock / unlock ---------- */
+function lock(msg) {
+  key = ""; try { sessionStorage.removeItem("adminKey"); } catch {}
+  clearInterval(refreshTimer); refreshTimer = null;
+  closeDrawer();
+  $("#app").hidden = true; $("#gate").hidden = false;
+  $("#keyInput").value = ""; $("#gateMsg").textContent = msg || "";
+}
+
+async function unlock(k) {
+  key = k;
+  try {
+    await rpc("admin_list", { cat: "skins" });
+    try { sessionStorage.setItem("adminKey", k); } catch {}
+    $("#gate").hidden = true; $("#app").hidden = false;
+    await drawView();
+  } catch (e) { lock(e.message); }
+}
+
+$("#gateForm").addEventListener("submit", (e) => { e.preventDefault(); $("#gateMsg").textContent = ""; unlock($("#keyInput").value.trim()); });
+$("#lockBtn").onclick = () => lock("");
+$("#dClose").onclick = closeDrawer;
+$("#scrim").onclick = closeDrawer;
+$("#dSave").onclick = () => (mod ? saveModeration() : saveItem());
+$("#dDelete").onclick = deleteItem;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#drawer").hidden) closeDrawer(); });
+window.addEventListener("hashchange", () => { if (!$("#app").hidden) drawView(); });
+
+try { const saved = sessionStorage.getItem("adminKey"); if (saved) unlock(saved); } catch {}
+</script>
+</body>
+</html>

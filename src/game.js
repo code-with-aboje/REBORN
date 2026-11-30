@@ -1,0 +1,2088 @@
+// SET UP
+import {
+  Engine, Scene, FreeCamera, Vector3, Color3, Color4,
+  HemisphericLight, DirectionalLight, SceneLoader,
+  Effect, ShaderMaterial, StandardMaterial, MeshBuilder, TransformNode,
+  ParticleSystem,Matrix, DynamicTexture
+} from "@babylonjs/core";
+import { initSky } from "./sky.js";
+import "@babylonjs/loaders/glTF";
+import * as C from "./config.js";
+import * as Physics from "./physics.js";
+import * as Player from "./player.js";
+import { Character } from "./player.js";
+import { initBuild, leaveBuild, updateBuildColliders, netLoadAll, netSet, netDel } from "./build.js";
+import * as Sfx from "./weapon.js";
+// import { placeHouses } from "./zone.js";
+// INTARACTABLES
+import * as zones from "./zones.js";
+import { INTERACTABLES, INTERACT_RANGE } from "./config.js";
+import { startFaceView, stopFaceView, updateFaceView } from "./faceview.js";
+import { initMiniMap, updateMiniMap } from "./minimap.js";
+
+// SERVER CONNECTIVITY
+const socket = new WebSocket("ws://" + location.hostname + ":8080");
+// tells the server who we are. The login token proves it (the server checks it with Supabase)
+let helloOk = false;   // becomes true when the server confirms who we are
+async function sendHello(attempt = 0) {
+  if (helloOk) return;
+  const token = window.getAccessToken ? await window.getAccessToken() : null;
+  if (!token) return console.log("hello: no login token yet");
+  const go = () => { console.log("hello sent"); socket.send(JSON.stringify({ type: "hello", token })); };
+  if (socket.readyState === 1) go();
+  else socket.addEventListener("open", go, { once: true });
+  if (attempt < 4) setTimeout(() => { if (!helloOk) sendHello(attempt + 1); }, 2000);   // retry if no answer
+}
+window.sendHello = sendHello;
+window.addEventListener("message", e => {
+  const m = e.data;
+  if (!m || !m.type) return;
+  if (m.type === "call-invite") socket.send(JSON.stringify({ type: "call-invite", to: m.to }));
+  if (m.type === "call-accept") socket.send(JSON.stringify({ type: "call-accept" }));
+  if (m.type === "call-decline") socket.send(JSON.stringify({ type: "call-decline" }));
+  if (m.type === "call-hangup") socket.send(JSON.stringify({ type: "call-hangup" }));
+  if (m.type === "chat-send") { console.log("chat out ->", m.to, m.text); socket.send(JSON.stringify({ type: "chat", to: m.to, text: m.text })); }
+  if (m.type === "chat-history") socket.send(JSON.stringify({ type: "chat_history", with: m.with }));
+  // the friends list asks which friends are online (only when the socket is open)
+  if (m.type === "presence-query" && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "presence_query", uids: m.uids }));
+});
+
+
+// mini call box vs social panel: only one of them shows the call
+let pendingIncoming = null;   // a call that is ringing and not answered yet
+const socialNode = document.getElementById("socialFrame");
+function panelOpen() { return !!socialNode && socialNode.classList.contains("show"); }
+function hideMini() { try { MiniCall.hide(); } catch (e) {} }
+if (socialNode) new MutationObserver(() => {
+  if (panelOpen()) hideMini();
+  else if (pendingIncoming) window.dispatchEvent(new CustomEvent("call-state", { detail: pendingIncoming }));   // panel closed while ringing: mini box takes over
+}).observe(socialNode, { attributes: true, attributeFilter: ["class"] });
+
+socket.addEventListener("message", ev => {
+  const m = JSON.parse(ev.data);
+  const forward = ["incoming-call", "ringing", "call-accepted", "call-declined",
+                   "call-timeout", "call-failed", "call-ended"];
+  if (forward.includes(m.type)) {
+    pendingIncoming = m.type === "incoming-call" ? m : null;
+    window.dispatchEvent(new CustomEvent("call-state", { detail: m }));   // mini box listens for this
+    if (panelOpen()) hideMini();   // panel open: the middle shows the call, not the mini box
+    toSocial(m);
+  }
+});
+socket.onopen = () => console.log("connected to server");
+// posts to the social panel's iframe, if there is one
+function toSocial(m) {
+  const f = document.getElementById("socialFrame")?.querySelector("iframe");
+  if (f && f.contentWindow) f.contentWindow.postMessage(m, "*");
+}
+const others = {};   // id -> capsule mesh
+
+// ---------------------------------------------------------------
+//  DOOM CREDITS: my carried amount (HUD) and other players' bounty labels
+// ---------------------------------------------------------------
+let carryEl = null;
+function setCarry(n) {
+  if (!carryEl) {
+    carryEl = document.createElement("div");
+    carryEl.style.cssText = "position:fixed;top:64px;left:50%;transform:translateX(-50%);padding:4px 12px;" +
+      "background:rgba(0,0,0,.55);color:#ffd23f;font:700 14px sans-serif;letter-spacing:.1em;" +
+      "border:1px solid #ffd23f;border-radius:4px;z-index:50;pointer-events:none;display:none";
+    document.body.appendChild(carryEl);
+  }
+  carryEl.textContent = "CARRYING: " + n.toLocaleString("en-US") + " DC";
+  carryEl.style.display = n > 0 ? "block" : "none";
+}
+
+const remotePortals = {};   // player id -> portal that player opened (visual only)
+function removeRemotePortal(id) {
+  if (!remotePortals[id]) return;
+  disposePortal(remotePortals[id]);
+  delete remotePortals[id];
+}
+function showRemotePortal(m) {
+  removeRemotePortal(m.id);
+  remotePortals[m.id] = buildPortal(m.x, m.baseY, m.z, m.f);
+}
+function tickRemotePortals() {
+  const y = Math.sin(performance.now() / 600) * 0.08;   // same gentle float as mine
+  for (const id in remotePortals) remotePortals[id].root.position.y = remotePortals[id].baseY + y;
+}
+
+const dcTags = {};   // player id -> { amt, plane, tex }
+
+// ---- bounty label: numbers you can change ----
+const DC_TAG_GAP = 0.6;        // metres from his head bone to the bottom tip. Raise it to lift the label
+const DC_TAG_WIDTH = 1.15;     // label width in metres (smaller = smaller label)
+// ----------------------------------------------
+const DC_TAG_W = 384, DC_TAG_H = 240;                      // drawing size
+const DC_TAG_SHARP = 2;                                    // picture is drawn at this many times that size
+const DC_TAG_HEIGHT_M = DC_TAG_WIDTH * DC_TAG_H / DC_TAG_W;
+
+function drawDcTag(t) {
+  const c = t.tex.getContext();
+  const W = DC_TAG_W, mid = W / 2;
+  const font = "Orbitron, sans-serif";
+  c.setTransform(DC_TAG_SHARP, 0, 0, DC_TAG_SHARP, 0, 0);
+  c.clearRect(0, 0, W, DC_TAG_H);
+
+  // plate with cut corners. inset = how far inside the outer edge
+  const plate = inset => {
+    const x0 = 14 + inset, x1 = W - 14 - inset, y0 = 22 + inset, y1 = 146 - inset, k = 24 - inset * 0.4;
+    c.beginPath();
+    c.moveTo(x0 + k, y0);  c.lineTo(x1 - k, y0);  c.lineTo(x1, y0 + k);  c.lineTo(x1, y1 - k);
+    c.lineTo(x1 - k, y1);  c.lineTo(x0 + k, y1);  c.lineTo(x0, y1 - k);  c.lineTo(x0, y0 + k);
+    c.closePath();
+  };
+  const diamond = (x, y, rx, ry) => {
+    c.beginPath();
+    c.moveTo(x, y - ry);  c.lineTo(x + rx, y);  c.lineTo(x, y + ry);  c.lineTo(x - rx, y);
+    c.closePath();
+  };
+
+  const gold = c.createLinearGradient(0, 22, 0, 146);
+  gold.addColorStop(0, "#fff1b8");
+  gold.addColorStop(0.5, "#ffc93c");
+  gold.addColorStop(1, "#b9770e");
+
+  // dark glass body with a soft gold glow
+  const body = c.createLinearGradient(0, 22, 0, 146);
+  body.addColorStop(0, "rgba(24,16,6,.98)");
+  body.addColorStop(1, "rgba(4,3,1,.98)");
+  c.save();
+  c.shadowColor = "rgba(0,0,0,.8)";  c.shadowBlur = 8;
+  plate(0);  c.fillStyle = body;  c.fill();
+  c.restore();
+
+  // gold frame
+  c.lineJoin = "miter";
+  plate(0);  c.lineWidth = 6;  c.strokeStyle = gold;  c.stroke();
+
+  // gem sitting on the top edge
+  diamond(mid, 22, 16, 18);  c.fillStyle = "#ff6a2a";  c.fill();
+  c.lineWidth = 3.5;  c.strokeStyle = gold;  c.stroke();
+
+  // "BOUNTY" with a thin line on each side
+  c.textAlign = "center";  c.textBaseline = "middle";
+  c.font = "800 26px " + font;
+  c.fillStyle = "#ffb978";
+  const word = "B O U N T Y";
+  c.fillText(word, mid, 56);
+  const half = c.measureText(word).width / 2 + 14;
+  c.beginPath();
+  c.moveTo(42, 56);  c.lineTo(mid - half, 56);
+  c.moveTo(mid + half, 56);  c.lineTo(W - 42, 56);
+  c.lineWidth = 3;  c.strokeStyle = "rgba(255,164,92,.7)";  c.stroke();
+
+  // the amount: shrinks to fit when the number is long
+  const txt = t.amt.toLocaleString("en-US") + " DC";
+  let size = 66;
+  do { c.font = "900 " + size + "px " + font; size -= 2; }
+  while (c.measureText(txt).width > W - 56 && size > 24);
+  c.lineJoin = "round";
+  c.lineWidth = 7;  c.strokeStyle = "#000";  c.strokeText(txt, mid, 106);
+  c.fillStyle = "#ffe784";  c.fillText(txt, mid, 106);
+
+  // thin stem down to a small point above his head
+  const beam = c.createLinearGradient(0, 146, 0, 214);
+  beam.addColorStop(0, "rgba(255,205,70,.95)");
+  beam.addColorStop(1, "rgba(255,205,70,.25)");
+  c.fillStyle = beam;
+  c.fillRect(mid - 3, 148, 6, 66);
+  c.save();
+  c.shadowColor = "#ffc93c";  c.shadowBlur = 10;
+  diamond(mid, 224, 9, 13);  c.fillStyle = "#ffe27a";  c.fill();
+  c.restore();
+
+  t.tex.update();
+}
+// if the Orbitron font arrives late, draw the labels again with it
+document.fonts?.load("900 56px Orbitron").then(() => {
+  for (const id in dcTags) if (dcTags[id].tex) drawDcTag(dcTags[id]);
+}).catch(() => {});
+function removeDcTag(id) {
+  const t = dcTags[id];
+  if (!t) return;
+  if (t.plane) t.plane.dispose(false, true);   // also frees its material and texture
+  delete dcTags[id];
+}
+function setDcTag(id, amt) {
+  if (!(amt > 0)) { removeDcTag(id); return; }
+  const t = dcTags[id] || (dcTags[id] = { amt, plane: null, tex: null });
+  t.amt = amt;
+  if (t.tex) drawDcTag(t);
+}
+// makes the label once the player's body exists, and keeps it above his head
+function syncDcTags() {
+  for (const id in dcTags) {
+    const t = dcTags[id], o = others[id];
+    if (!t.plane) {
+      if (!o || !o.group || !scene) continue;
+      t.tex = new DynamicTexture("dcTagTex" + id, { width: DC_TAG_W * DC_TAG_SHARP, height: DC_TAG_H * DC_TAG_SHARP }, scene, true);
+      t.tex.hasAlpha = true;
+      t.tex.anisotropicFilteringLevel = 8;
+      const mat = new StandardMaterial("dcTagMat" + id, scene);
+      mat.diffuseTexture = t.tex;
+      mat.useAlphaFromDiffuseTexture = true;
+      mat.emissiveColor = new Color3(1, 1, 1);
+      mat.disableLighting = true;
+      mat.backFaceCulling = false;
+      t.plane = MeshBuilder.CreatePlane("dcTag" + id, { width: DC_TAG_WIDTH, height: DC_TAG_HEIGHT_M }, scene);
+      t.plane.material = mat;
+      t.plane.billboardMode = 7;        // always faces the camera
+      t.plane.isPickable = false;
+      t.plane.applyFog = false;         // Doom's haze doesn't fade the label
+      drawDcTag(t);
+    }
+    if (!o || !o.group) { t.plane.setEnabled(false); continue; }
+    t.plane.setEnabled(o.group.isEnabled());
+    const gp = o.group.position;
+    // follow his head, so the label moves down when he crouches or lies down
+    const head = o.loaded ? o.charNodes["head"] : null;
+    const hp = head ? head.getAbsolutePosition() : null;
+    const x = hp ? hp.x : gp.x;
+    const z = hp ? hp.z : gp.z;
+    const tipY = hp ? hp.y + DC_TAG_GAP : gp.y + C.PLAYER_HEIGHT + 0.2;
+    t.plane.position.set(x, tipY + DC_TAG_HEIGHT_M / 2, z);   // bottom tip stays just above his head
+  }
+}
+let netState = null;   // what we tell other players we're doing
+
+// SHARED BUILDING: messages that arrive before build.js is ready wait in a queue
+let buildReady = false;
+const buildQueue = [];
+function handleBuildMsg(msg) {
+  if (msg.type === "build_all") netLoadAll(msg.pieces);
+  else if (msg.type === "build_set") netSet(msg.piece);
+  else if (msg.type === "build_del") netDel(msg.uid);
+}
+
+socket.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+
+
+  if (msg.type === "welcome") { myId = msg.id; return; }
+  if (msg.type === "chat_history") { toSocial(msg); return; }
+  if (msg.type === "presence") { toSocial(msg); return; }   // who is online, for the friends list
+  if (msg.type === "coins") helloOk = true;   // the server only sends this after a good hello
+  if (msg.type === "dc") {                    // saved Doom Credits (from the database)
+    if (typeof msg.total === "number") {
+      const el = document.getElementById("dcredits");
+      if (el) el.textContent = msg.total.toLocaleString("en-US");
+      if (msg.amount > 0) window.HUD?.toast("+" + msg.amount + " DC BANKED");
+    }
+    return;
+  }
+  if (msg.type === "carry") { setCarry(Number(msg.amount) || 0); return; }   // what I carry right now
+  if (msg.type === "chat") {
+    console.log("chat in <-", msg.from, msg.text);
+    window.dispatchEvent(new CustomEvent("chat-in", { detail: msg }));   // index.html shows the slide-down banner
+  toSocial(msg);
+}
+  if (msg.type === "build_all" || msg.type === "build_set" || msg.type === "build_del") {
+    if (buildReady) handleBuildMsg(msg);
+    else buildQueue.push(msg);
+    return;
+  }
+
+if (msg.type === "profile") {
+  const pick = window.selectedCharacter;                      // what they chose on the select screen
+  if (!msg.character && pick) {                               // brand-new account: save the choice
+    socket.send(JSON.stringify({ type: "choose_character", id: pick }));
+    return;
+  }
+  window.selectedCharacter = msg.character;                   // existing account: server is the truth
+  window.myStats = msg;
+  statSpeed = msg.speedMult;
+  window.HUD?.setPlayer({ level: msg.level });                // only if setPlayer accepts level
+  window.mySkillInfo = msg.skill;                             // name, description, duration, cooldown for the HUD
+  window.dispatchEvent(new CustomEvent("profile-ready", { detail: msg }));
+  return;
+}
+// skill state from the server: ready / active / cooldown
+if (msg.type === "skill") {
+  mySkill = msg;
+  // Kaito: the server sends fx.speedBoost only while the skill is active, so it resets to 1 on its own
+  skillMult = (msg.state === "active" && msg.fx && msg.fx.speedBoost) ? msg.fx.speedBoost : 1;
+  console.log("skill:", msg.state, "speed x" + skillMult);   // open the browser console to see this
+  if (msg.state === "active" && msg.fx && msg.fx.boosts) skyBoostReq = true;   // Maeto: Skybreak
+  // per-character effects are added here one by one
+  window.dispatchEvent(new CustomEvent("skill-state", { detail: msg }));   // HUD button listens for this
+  return;
+}
+  if (!scene) return;
+
+  if (msg.type === "state") {
+    let o = others[msg.id];
+    if (!o) {
+      o = new Character(scene, "other" + msg.id);
+      others[msg.id] = o;
+      o.load(false);
+    }
+    o.applyNet(msg);
+    otherNet[msg.id] = msg;   // kept so we can draw their Velocity effects
+  }
+
+  if (msg.type === "dc_tag") { setDcTag(msg.id, msg.amount); return; }
+  if (msg.type === "portal_open") { showRemotePortal(msg); return; }
+  if (msg.type === "portal_close") { removeRemotePortal(msg.id); return; }
+
+  if (msg.type === "leave") { removeDcTag(msg.id); removeRemotePortal(msg.id); }
+  if (msg.type === "leave" && others[msg.id]) {
+    others[msg.id].dispose();
+    delete others[msg.id];
+  }
+
+  if (msg.type === "hit" && msg.id === myId) {
+    window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) });   // always a percent
+    if (msg.hp <= 0 && !dead) {
+      dead = true;
+      firing = false;
+      sprintOn = false;
+      window.HUD?.toast("YOU DIED");
+    }
+  }
+
+if (msg.type === "kill") {
+  if (msg.victim === myId) Player.group.setEnabled(false);
+  else others[msg.victim]?.group.setEnabled(false);
+}
+
+if (msg.type === "loot") {
+  spawnLoot(msg.coins);
+}
+
+if (msg.type === "claim") {
+  msg.ids.forEach((id, i) => {
+    const c = lootCoins.get(id);
+    if (c) { c.state = "wait"; c.by = msg.by; c.wait = i * 0.04; c.speed = 8; }
+  });
+}
+
+if (msg.type === "coin_gone") {
+  msg.ids.forEach(id => {
+    const c = lootCoins.get(id);
+    if (c) { c.m.dispose(); lootCoins.delete(id); }
+  });
+}
+if (msg.type === "coins") {
+  // the server sends the player's saved total, so the HUD always matches the database
+  if (typeof msg.total === "number") {
+    window.HUD?.setPlayer({ money: msg.total });
+    const moneyEl = document.getElementById("money");
+    if (moneyEl) moneyEl.textContent = msg.total.toLocaleString("en-US");
+  }
+}
+
+if (msg.type === "respawn") {
+  if (msg.id === myId) {
+    dead = false;
+    Player.group.setEnabled(true);
+    playerShown = true;
+    window.HUD?.setPlayer({ health: 100 });
+    spawn.x = (Math.random() - 0.5) * 16;
+    spawn.z = (Math.random() - 0.5) * 16;
+    startDrop();
+  } else if (others[msg.id]) {
+    others[msg.id].group.setEnabled(true);
+    others[msg.id].placed = false;
+  }
+}
+};
+let lastMove = "";
+setInterval(() => {
+  if (socket.readyState !== WebSocket.OPEN || !Player.group || !ready) return;
+  const p = Player.group.position;
+  const out = JSON.stringify({ type: "move", x: p.x, y: p.y, z: p.z, ...netState });
+  if (out === lastMove) return;   // nothing changed, save bandwidth
+  lastMove = out;
+  socket.send(out);
+}, 100);
+
+
+
+
+// DOM ELEMENT
+const game = document.getElementById("game");
+
+let engine, scene, camera;
+let ready = false;
+const mapBox = { min: new Vector3(), max: new Vector3() };
+const spawn = new Vector3();
+
+
+const DROP_HEIGHT = 350;
+const FALL_MAX = 12;       // was 32
+const GLIDE_SPEED = 5;
+const BRAKE_H = 35;
+const GLIDE_STEER = 14;    // how fast she can move sideways while falling (m/s)
+let glideGrace = 0;
+let gliding = false;
+let myId = null;
+let dead = false;
+
+// character stats + skill (filled in by the server's profile and skill messages)
+let statSpeed = 1;                 // passive speed stat multiplier
+let skillMult = 1;                 // active skill speed multiplier (Kaito's Velocity will use this)
+const slowNow = () => 1;           // slow from enemy skills (Yuki's Time Lock will use this)
+let mySkill = { state: "ready", activeMs: 0, cooldownMs: 0, fx: {} };
+
+// Maeto's Skybreak: the server says "boost now", then the next frame applies the upward push
+let skyBoostReq = false;
+let boostCount = 0;        // goes up on every boost, other players use it to draw the burst on us
+const SKY_BOOST = 3.2;     // push strength compared to a normal jump (bigger = higher)
+const SKY_RISE_TIME = 0.35;    // fast rise, seconds
+const SKY_RISE_ACCEL = 1.5;    // how hard she is pushed up during the rise (x gravity)
+const SKY_HANG_TIME = 0.25;    // brief hang at the top, seconds
+const SKY_HANG_MULT = 0.15;    // gravity during the hang (smaller = floatier)
+const SKY_FALL_MULT = 2.2;     // gravity after the hang (bigger = faster drop)
+const SKY_FORWARD = 5;         // sideways speed in the direction she faces during the thrust
+let skyActive = false, skyAge = 0;   // Skybreak: is it running, and how long ago it fired
+
+function useSkill() {
+  if (dead || socket.readyState !== WebSocket.OPEN) return;
+  // Skybreak only works in mid-air, so don't waste the cooldown on the ground or during the sky drop
+  if (window.selectedCharacter === "maeto" && (grounded || gliding)) {
+    window.HUD?.toast("SKYBREAK: MID-AIR ONLY");
+    return;
+  }
+  socket.send(JSON.stringify({ type: "skill" }));
+}
+
+function startDrop() {
+  setupDropFx();
+  dropBaseY = spawn.y;
+  Physics.teleport(spawn.x, spawn.y + DROP_HEIGHT, spawn.z);
+  Player.group.position.set(spawn.x, spawn.y + DROP_HEIGHT, spawn.z);
+  vy = 0;
+  gliding = true;
+  glideGrace = 0.5;
+}
+
+let dropBaseY = 0;
+const FOG_COLOR = new Color3(0.72, 0.84, 0.96);    // matches your sky's horizon color
+const CLOUD_COLOR = new Color3(0.95, 0.96, 0.98);
+const CLOUD_H = 110;       // height above the ground of the cloud layer
+const CLOUD_THICK = 30;    // how thick it is, in meters
+
+function updateDropFog() {
+  if (!gliding) {
+    if (scene.fogMode !== Scene.FOGMODE_NONE) scene.fogMode = Scene.FOGMODE_NONE;
+    return;
+  }
+  const h = Player.group.position.y - dropBaseY;
+  const t = Math.min(1, Math.max(0, h / DROP_HEIGHT));
+
+  // thick fog up high, clearing as she gets close to the ground
+  let start = 15;
+  let end = 160 + 2840 * Math.pow(1 - t, 3);
+
+  // passing through the cloud layer: very thick white fog for a moment
+  let c = Math.max(0, 1 - Math.abs(h - CLOUD_H) / CLOUD_THICK);
+  c = c * c * (3 - 2 * c);
+  start = start * (1 - c);
+  end = end * (1 - c) + 25 * c;
+
+  scene.fogMode = Scene.FOGMODE_LINEAR;
+  scene.fogStart = start;
+  scene.fogEnd = end;
+  scene.fogColor = Color3.Lerp(FOG_COLOR, CLOUD_COLOR, c);
+}
+
+let smoke = null, wind = null, fallFx = 0;
+let turbo = 0;   // 0..1, turns on while Kaito runs with Velocity (wind streaks, wider view, shake)
+const fxPos = new Vector3();
+
+function makeSoftTexture() {
+  const t = new DynamicTexture("softDot", 64, scene, false);
+  const ctx = t.getContext();
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  t.update();
+  t.hasAlpha = true;
+  return t;
+}
+
+function setupDropFx() {
+  if (smoke) return;
+  const tex = makeSoftTexture();
+
+  // smoke trail: puffs stay in the air where she was
+  smoke = new ParticleSystem("fallSmoke", 400, scene);
+  smoke.particleTexture = tex;
+  smoke.emitter = fxPos;
+  smoke.minEmitBox = new Vector3(-0.25, -0.3, -0.25);
+  smoke.maxEmitBox = new Vector3(0.25, 0.9, 0.25);
+  smoke.color1 = new Color4(1, 1, 1, 0.5);
+  smoke.color2 = new Color4(0.85, 0.9, 1, 0.35);
+  smoke.colorDead = new Color4(1, 1, 1, 0);
+  smoke.minSize = 0.4; smoke.maxSize = 1.1;
+  smoke.minLifeTime = 0.8; smoke.maxLifeTime = 1.6;
+  smoke.direction1 = new Vector3(-0.3, 0.5, -0.3);
+  smoke.direction2 = new Vector3(0.3, 1.5, 0.3);
+  smoke.minEmitPower = 0.5; smoke.maxEmitPower = 1.5;
+  smoke.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+  smoke.emitRate = 0;
+  smoke.start();
+
+  // wind streaks: thin lines rushing upward past her
+  wind = new ParticleSystem("fallWind", 300, scene);
+  wind.particleTexture = tex;
+  wind.emitter = fxPos;
+  wind.minEmitBox = new Vector3(-2.5, -4, -2.5);
+  wind.maxEmitBox = new Vector3(2.5, 1, 2.5);
+  wind.color1 = new Color4(1, 1, 1, 0.55);
+  wind.color2 = new Color4(0.9, 0.95, 1, 0.35);
+  wind.colorDead = new Color4(1, 1, 1, 0);
+  wind.minSize = 0.04; wind.maxSize = 0.1;
+  wind.minScaleY = 12; wind.maxScaleY = 22;        // long thin streaks
+  wind.minLifeTime = 0.35; wind.maxLifeTime = 0.6;
+  wind.direction1 = new Vector3(0, 1, 0);
+  wind.direction2 = new Vector3(0, 1, 0);
+  wind.minEmitPower = 30; wind.maxEmitPower = 45;
+  wind.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
+  wind.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+  wind.emitRate = 0;
+  wind.start();
+}
+
+function updateDropFx() {
+  if (!smoke) return;
+  const p = Player.group.position;
+  fxPos.set(p.x, p.y + 0.8, p.z);
+  const f = gliding ? Math.min(1, Math.max(0, -vy / FALL_MAX)) : 0;
+  smoke.emitRate = 90 * f;
+  wind.emitRate = 160 * f * f;       // streaks only show up at real speed
+}
+
+// ---------------------------------------------------------------
+//  TURBO FX: Flash-style (yellow + red) effects for Kaito's Velocity.
+//  Every player who has Velocity on gets a set of these, so everyone sees them.
+// ---------------------------------------------------------------
+let turboTex = null;
+let speedLines = null;          // full-screen speed lines (only you see these)
+const turboFx = {};             // "me" or a player id -> particle systems
+const otherNet = {};            // player id -> their last "state" message
+const otherK = {};              // player id -> 0..1 fade of their turbo
+const T_YEL = new Color4(1, 0.85, 0.1, 0.9);
+const T_RED = new Color4(1, 0.25, 0.05, 0.7);
+const T_OUT = new Color4(1, 0.2, 0, 0);
+
+function turboSystem(name, cap, emitter) {
+  const s = new ParticleSystem(name, cap, scene);
+  s.particleTexture = turboTex;
+  s.emitter = emitter;
+  s.emitRate = 0;
+  s.direction1 = new Vector3(); s.direction2 = new Vector3();
+  return s;
+}
+
+function makeTurboFx() {
+  if (!turboTex) turboTex = makeSoftTexture();
+  const fx = { wp: new Vector3(), sp: new Vector3(), dp: new Vector3(), tp: new Vector3() };
+
+  // wind streaks: long thin lines rushing back past the runner
+  const w = fx.wind = turboSystem("tWind", 200, fx.wp);
+  w.minEmitBox = new Vector3(-1.5, -0.8, -1.5); w.maxEmitBox = new Vector3(1.5, 1.8, 1.5);
+  w.color1 = T_YEL; w.color2 = T_RED; w.colorDead = T_OUT;
+  w.minSize = 0.04; w.maxSize = 0.09; w.minScaleY = 10; w.maxScaleY = 18;
+  w.minLifeTime = 0.3; w.maxLifeTime = 0.5;
+  w.minEmitPower = 25; w.maxEmitPower = 35;
+  w.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
+  w.blendMode = ParticleSystem.BLENDMODE_ADD;
+
+  // lightning sparks: kept in the code but switched off (emit rate 0 in stepTurbo)
+  const s = fx.sparks = turboSystem("tSpark", 120, fx.sp);
+  s.minEmitBox = new Vector3(-0.4, 0, -0.4); s.maxEmitBox = new Vector3(0.4, 1.8, 0.4);
+  s.direction1.set(-1, -1, -1); s.direction2.set(1, 1, 1);
+  s.color1 = new Color4(1, 1, 0.6, 1); s.color2 = new Color4(1, 0.8, 0.1, 1); s.colorDead = T_OUT;
+  s.minSize = 0.03; s.maxSize = 0.06; s.minScaleY = 3; s.maxScaleY = 7;
+  s.minLifeTime = 0.1; s.maxLifeTime = 0.22;
+  s.minEmitPower = 3; s.maxEmitPower = 6;
+  s.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
+  s.blendMode = ParticleSystem.BLENDMODE_ADD;
+
+  // dust kicked up at the feet
+  const d = fx.dust = turboSystem("tDust", 150, fx.dp);
+  d.minEmitBox = new Vector3(-0.3, 0, -0.3); d.maxEmitBox = new Vector3(0.3, 0.1, 0.3);
+  d.color1 = new Color4(0.75, 0.65, 0.5, 0.35); d.color2 = new Color4(0.6, 0.55, 0.45, 0.25);
+  d.colorDead = new Color4(0.6, 0.55, 0.45, 0);
+  d.minSize = 0.3; d.maxSize = 0.7;
+  d.minLifeTime = 0.5; d.maxLifeTime = 0.9;
+  d.minEmitPower = 1; d.maxEmitPower = 2;
+  d.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+
+  // glow trail: soft light blobs that stay behind where he ran
+  const t = fx.trail = turboSystem("tTrail", 150, fx.tp);
+  t.minEmitBox = new Vector3(-0.15, -0.7, -0.15); t.maxEmitBox = new Vector3(0.15, 0.7, 0.15);
+  t.color1 = new Color4(1, 0.8, 0.1, 0.35); t.color2 = new Color4(1, 0.3, 0.05, 0.25); t.colorDead = T_OUT;
+  t.minSize = 0.5; t.maxSize = 0.8;
+  t.minLifeTime = 0.25; t.maxLifeTime = 0.4;
+  t.minEmitPower = 0; t.maxEmitPower = 0;
+  t.blendMode = ParticleSystem.BLENDMODE_ADD;
+
+  [w, s, d, t].forEach(x => x.start());
+  return fx;
+}
+
+// one runner: p = feet position, (dx, dz) = direction of travel, k = 0..1 strength
+function stepTurbo(key, p, dx, dz, k, onGround) {
+  let fx = turboFx[key];
+  if (!fx) {
+    if (k < 0.05) return;            // nothing to show yet, don't build anything
+    fx = turboFx[key] = makeTurboFx();
+  }
+  fx.wp.set(p.x + dx * 2, p.y + 1, p.z + dz * 2);
+  fx.wind.direction1.set(-dx, 0, -dz); fx.wind.direction2.set(-dx, 0.05, -dz);
+  fx.wind.emitRate = 120 * k;
+  fx.sp.set(p.x, p.y, p.z);
+  fx.sparks.emitRate = 0;
+  fx.dp.set(p.x - dx * 0.3, p.y + 0.05, p.z - dz * 0.3);
+  fx.dust.direction1.set(-dx - 0.3, 0.3, -dz - 0.3); fx.dust.direction2.set(-dx + 0.3, 0.8, -dz + 0.3);
+  fx.dust.emitRate = onGround ? 45 * k : 0;
+  fx.tp.set(p.x, p.y + 1, p.z);
+  fx.trail.emitRate = 70 * k;
+}
+
+// Skybreak: a sharp jet of streaks shooting down + a fast ring of smoke at the feet
+// (used for you and for other players)
+function skyBurst(x, y, z) {
+  if (!turboTex) turboTex = makeSoftTexture();
+
+  // smoke: grey puffs that shoot out along the ground, then fade slowly
+  const smoke = new ParticleSystem("skySmoke", 80, scene);
+  smoke.particleTexture = turboTex;
+  smoke.emitter = new Vector3(x, y + 0.1, z);
+  smoke.minEmitBox = new Vector3(-0.2, 0, -0.2); smoke.maxEmitBox = new Vector3(0.2, 0.1, 0.2);
+  smoke.direction1 = new Vector3(-1, 0.1, -1); smoke.direction2 = new Vector3(1, 0.5, 1);
+  smoke.color1 = new Color4(0.9, 0.9, 0.92, 0.7); smoke.color2 = new Color4(0.55, 0.58, 0.62, 0.55);
+  smoke.colorDead = new Color4(0.5, 0.5, 0.55, 0);
+  smoke.minSize = 0.6; smoke.maxSize = 1.5;
+  smoke.minLifeTime = 0.6; smoke.maxLifeTime = 1.1;
+  smoke.minEmitPower = 5; smoke.maxEmitPower = 10;
+  smoke.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+  smoke.emitRate = 0;
+  smoke.manualEmitCount = 45;
+  smoke.start();
+
+  // jet: thin bright streaks that blast downward past the feet (the "sharp" part)
+  const jet = new ParticleSystem("skyJet", 40, scene);
+  jet.particleTexture = turboTex;
+  jet.emitter = new Vector3(x, y + 0.9, z);
+  jet.minEmitBox = new Vector3(-0.25, 0, -0.25); jet.maxEmitBox = new Vector3(0.25, 0.1, 0.25);
+  jet.direction1 = new Vector3(-0.15, -1, -0.15); jet.direction2 = new Vector3(0.15, -1, 0.15);
+  jet.color1 = new Color4(1, 1, 1, 0.9); jet.color2 = new Color4(0.7, 0.9, 1, 0.7);
+  jet.colorDead = new Color4(1, 1, 1, 0);
+  jet.minSize = 0.05; jet.maxSize = 0.12; jet.minScaleY = 8; jet.maxScaleY = 14;
+  jet.minLifeTime = 0.15; jet.maxLifeTime = 0.3;
+  jet.minEmitPower = 12; jet.maxEmitPower = 20;
+  jet.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
+  jet.blendMode = ParticleSystem.BLENDMODE_ADD;
+  jet.emitRate = 0;
+  jet.manualEmitCount = 30;
+  jet.start();
+
+  setTimeout(() => { smoke.dispose(); jet.dispose(); }, 2000);
+}
+const lastBoostN = {};   // player id -> last boost count we saw
+
+function updateTurboAll(dt) {
+  if (!scene) return;
+  // you
+  const a = facing - C.FACING_OFFSET;
+  stepTurbo("me", Player.group.position, Math.sin(a), Math.cos(a), turbo, grounded);
+  if (speedLines) {
+    const show = turbo > 0.02;
+    speedLines.style.display = show ? "block" : "none";
+    if (show) speedLines.style.opacity = (turbo * 0.6).toFixed(2);
+  }
+  // the other players
+  for (const id in others) {
+    const m = otherNet[id];
+    const on = m && m.turbo && m.moving ? 1 : 0;
+    otherK[id] = (otherK[id] || 0) + (on - (otherK[id] || 0)) * Math.min(1, dt * 6);
+    if (!m) continue;
+    // Skybreak: the count went up, so they just boosted
+    const bn = m.boostN || 0;
+    if (lastBoostN[id] !== undefined && bn !== lastBoostN[id]) {
+      const gp = others[id].group.position;
+      skyBurst(gp.x, gp.y, gp.z);
+    }
+    lastBoostN[id] = bn;
+    const a2 = m.facing - C.FACING_OFFSET;
+    stepTurbo(id, others[id].group.position, Math.sin(a2), Math.cos(a2), otherK[id], !!m.grounded);
+  }
+  // players who left: remove their effects
+  for (const key in turboFx) {
+    if (key === "me" || others[key]) continue;
+    const fx = turboFx[key];
+    [fx.wind, fx.sparks, fx.dust, fx.trail].forEach(x => x.dispose());
+    delete turboFx[key]; delete otherNet[key]; delete otherK[key];
+  }
+}
+
+const lootCoins = new Map();   // id -> coin
+let coinBase = null;
+
+function makeCoinBase() {
+  const mat = new StandardMaterial("coinMat", scene);
+  mat.diffuseColor = new Color3(1, 0.8, 0.1);
+  mat.emissiveColor = new Color3(0.9, 0.6, 0.05);
+  coinBase = MeshBuilder.CreateCylinder("coinBase", { height: 0.06, diameter: 0.3, tessellation: 20 }, scene);
+  coinBase.bakeTransformIntoVertices(Matrix.RotationX(Math.PI / 2));   // stands upright like a real coin
+  coinBase.material = mat;
+  coinBase.isPickable = false;
+  coinBase.isVisible = false;
+}
+
+
+function spawnLoot(list) {
+  if (!coinBase) makeCoinBase();
+  for (const c of list) {
+    const m = coinBase.createInstance("coin" + c.id);
+    m.position.set(c.x, c.y + 1, c.z);
+    m.rotation.y = Math.random() * Math.PI * 2;
+    lootCoins.set(c.id, {
+      m, state: "toss", t: 0, by: null, speed: 0, wait: 0,
+      delay: Math.random() * 0.25,
+      dur: 0.55 + Math.random() * 0.3,
+      sx: c.x, sy: c.y + 1, sz: c.z, rx: c.rx, rz: c.rz, ry: c.y + 0.2 + c.h,
+      hop: 1.5 + Math.random() * 1.5,
+      flips: (Math.random() < 0.5 ? -1 : 1) * (2 + Math.floor(Math.random() * 3)),
+      tilt: (Math.random() - 0.5) * 2.4,                 // each coin rests at its own angle
+      spinY: (2 + Math.random() * 3) * (Math.random() < 0.5 ? -1 : 1)
+    });
+  }
+}
+
+function updateLoot(dt) {
+  for (const [id, c] of lootCoins) {
+    const m = c.m;
+    if (c.state === "toss") {
+      c.t += dt;
+      const u = Math.min(1, Math.max(0, (c.t - c.delay) / c.dur));
+      m.position.x = c.sx + (c.rx - c.sx) * u;
+      m.position.z = c.sz + (c.rz - c.sz) * u;
+      m.position.y = c.sy + (c.ry - c.sy) * u + 4 * c.hop * u * (1 - u);
+      m.rotation.x = c.flips * Math.PI * 2 * u + c.tilt * u;
+      m.rotation.y += c.spinY * dt;
+      if (u >= 1) c.state = "rest";
+    } else if (c.state === "rest") {
+      m.rotation.x = c.tilt;
+      m.rotation.y += c.spinY * dt * 0.2;                // slow sparkle in the pile
+    } else if (c.state === "wait") {
+      c.wait -= dt;                                      // coins leave one after another
+      if (c.wait <= 0) c.state = "fly";
+    } else {
+      const tp = c.by === myId ? Player.group.position : others[c.by]?.group.position;
+      if (!tp) { m.dispose(); lootCoins.delete(id); continue; }
+      c.speed += dt * 40;
+      m.rotation.y += 20 * dt;
+      const dx = tp.x - m.position.x, dy = tp.y + 1 - m.position.y, dz = tp.z - m.position.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 0.6) { m.dispose(); lootCoins.delete(id); continue; }
+      const s = Math.min(d, c.speed * dt) / d;
+      m.position.x += dx * s; m.position.y += dy * s; m.position.z += dz * s;
+    }
+  }
+}
+
+
+
+let facing = 0, vy = 0, grounded = false;
+let stance = "stand";            // "stand" | "crouch" | "lay"
+let sprintOn = false;
+const eyeEl = document.getElementById("btnEye");
+const reloadBtn = document.getElementById("btnReload");
+const SHOOT_MOVE_SPEED = 7.5;   // m/s she travels while the shoot clip plays
+const RELOAD_MOVE_SPEED = C.WALK_SPEED * 2.0;   // m/s she travels while the reload clip plays
+let eyeShown = false;
+function showEye(on) {
+  if (on === eyeShown) return;                        // only touch the DOM when it changes
+  eyeShown = on;
+  if (eyeEl) eyeEl.classList.toggle("run", on);
+}
+const inventory = [];
+const worldNodes = {};   // id -> the Babylon node for that object
+let nearby = null;       // the interactable she is currently close to
+// ---------------------------------------------------------------
+//  GRAPHICS: presets, saved in localStorage, cycled by the GRAPHICS button
+// ---------------------------------------------------------------
+const GFX_LEVELS = [
+  { name: "LOW",    maxPixels: 640 * 360 },
+  { name: "MEDIUM", maxPixels: 1280 * 720 },
+  { name: "HIGH",   maxPixels: 1920 * 1080 }
+];
+
+let gfxIndex = parseInt(localStorage.getItem("gfx"), 10);
+const isPhone = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+if (isNaN(gfxIndex) || gfxIndex < 0 || gfxIndex >= GFX_LEVELS.length) gfxIndex = isPhone ? 0 : 1;
+
+// keeps the render size within the chosen preset, so fullscreen doesn't overload the GPU
+function applyResolution() {
+  if (!engine) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pixels = game.clientWidth * game.clientHeight * dpr * dpr;
+  // divided by dpr: the engine counts in screen (CSS) pixels, so without this phones render far below the preset
+  const level = Math.max(1, Math.sqrt(pixels / GFX_LEVELS[gfxIndex].maxPixels)) / dpr;
+  engine.setHardwareScalingLevel(level);
+   console.log("graphics:", GFX_LEVELS[gfxIndex].name,
+    "scale", level.toFixed(2),
+    "render size", engine.getRenderWidth(), "x", engine.getRenderHeight());
+}
+
+function cycleGraphics() {
+  gfxIndex = (gfxIndex + 1) % GFX_LEVELS.length;
+  localStorage.setItem("gfx", gfxIndex);
+  const btn = document.getElementById("gfxBtn");
+  if (btn) btn.textContent = GFX_LEVELS[gfxIndex].name;
+  applyResolution();
+}
+
+
+// ---------------------------------------------------------------
+//  INPUT: joystick (left), camera drag, buttons (right), keyboard (testing)
+// ---------------------------------------------------------------
+let joyX = 0, joyY = 0, jumpReq = false;
+const keys = {};
+let yaw = 0, pitch = 0.10;
+let freeLook = false, lockYaw = 0, returning = false;   // free look: movement stays relative to the camera angle at the moment you pressed the eye
+
+const SAVE_KEY = "reborn_inventory";
+
+function loadSavedInventory() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVE_KEY)) || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveInventory() {
+  localStorage.setItem(SAVE_KEY, JSON.stringify(inventory));
+}
+
+// what the HUD shows for each pickup
+const ITEM_DATA = {
+  bag: { code: "BAG", name: "COFFEE BAG", type: "misc", description: "A sealed bag of coffee beans. Heavy, but worth something." }
+};
+// hides the object and puts it in the inventory
+function pickUp(def) {
+  const node = worldNodes[def.id];
+  if (!node) return;
+  node.setEnabled(false);
+  inventory.push(def.id);
+  saveInventory();
+  if (ITEM_DATA[def.id] && window.HUD) HUD.addItem({ ...ITEM_DATA[def.id], amount: 1 });
+  nearby = null;
+  if (window.HUD) HUD.toast("PICKED UP " + def.label);
+  console.log("inventory:", inventory);
+}
+// COMBAT //
+// ---------------- SHOOTING ----------------
+const GUNS = {
+  primary:   { mag: 30, reserve: 210, size: 30, delay: 0.10, reloadTime: 2.0 },
+  secondary: { mag: 12, reserve: 48,  size: 12, delay: 0.25, reloadTime: 1.5 }
+};
+let gunSlot = "primary", firing = false, fireCd = 0, reloadT = 0;
+const fireDir = new Vector3(), fireOrigin = new Vector3();
+let hitMat = null;
+window.addEventListener("weapon-select", e => { gunSlot = e.detail; cancelReload(); Sfx.stopReload(); Sfx.setGun(gunSlot); });
+
+function syncAmmo() {
+  window.setAmmo?.(gunSlot, GUNS[gunSlot].mag, GUNS[gunSlot].reserve);
+}
+
+function startReload() {
+  const g = GUNS[gunSlot];
+  if (reloadT > 0 || g.mag === g.size || g.reserve === 0) return;
+  reloadT = g.reloadTime;
+  Player.playReload(g.reloadTime);
+  Sfx.playReload();
+  reloadBtn?.style.setProperty("--p", "0deg");
+}
+
+function cancelReload() {
+  reloadT = 0;
+  Player.stopReload();
+  reloadBtn?.style.setProperty("--p", "0deg");
+}
+
+function finishReload() {
+  const g = GUNS[gunSlot];
+  const take = Math.min(g.size - g.mag, g.reserve);
+  g.mag += take; g.reserve -= take;
+  syncAmmo();
+  cancelReload();
+}
+
+let hitBase = null;
+
+function spawnHit(pos) {
+  if (!hitBase) {
+    hitMat = new StandardMaterial("hitMat", scene);
+    hitMat.emissiveColor = new Color3(1, 0.6, 0.1);
+    hitMat.disableLighting = true;
+    hitBase = MeshBuilder.CreateSphere("hitBase", { diameter: 0.15, segments: 4 }, scene);
+    hitBase.material = hitMat;
+    hitBase.isPickable = false;
+    hitBase.isVisible = false;
+  }
+  const s = hitBase.createInstance("hit");
+  s.position.copyFrom(pos);
+  setTimeout(() => s.dispose(), 300);
+}
+function shoot() {
+  if (dead || gliding) return;   // no shooting during the sky drop
+  const g = GUNS[gunSlot];
+  if (g.mag <= 0) {
+    if (g.reserve > 0) startReload();
+    else { Sfx.playEmpty(); fireCd = 0.4; }
+    return;
+  }
+  g.mag--; fireCd = g.delay; syncAmmo();
+  crosshairSpread = Math.min(1, crosshairSpread + CROSSHAIR_KICK);
+  Player.playShoot(g.delay + 0.1);
+  // ray goes where the camera looks, starting just in front of the player
+  fireDir.copyFrom(camera.getForwardRay(1).direction);
+  fireOrigin.copyFrom(camera.position).addInPlace(fireDir.scale(camDistNow + 0.5));
+  const d = Physics.raycast(fireOrigin.x, fireOrigin.y, fireOrigin.z,
+                            fireDir.x, fireDir.y, fireDir.z, 300);
+  if (socket.readyState === WebSocket.OPEN) {
+  socket.send(JSON.stringify({
+    type: "shoot",
+    ox: fireOrigin.x, oy: fireOrigin.y, oz: fireOrigin.z,
+    dx: fireDir.x, dy: fireDir.y, dz: fireDir.z,
+    dist: d >= 0 ? d : 300     // a wall in the way shortens the shot
+  }));
+}
+  if (d >= 0) spawnHit(fireOrigin.add(fireDir.scale(d)));
+}
+
+
+// hides every ".battle-only" element (buttons, minimap, compass, weapon bar) while she falls from the sky
+const dropHudStyle = document.createElement("style");
+dropHudStyle.textContent = "body.sky-drop .battle-only { display: none !important; }";
+document.head.appendChild(dropHudStyle);
+let dropHudOn = false;
+
+// crosshair ring: 0 = resting, 1 = widest. Each shot widens it, then it settles back
+let crosshairEl = null, crosshairSpread = 0;
+const CROSSHAIR_KICK = 0.35;    // how much each shot widens the ring
+const CROSSHAIR_SETTLE = 8;     // how fast it closes again (bigger = faster)
+
+function updateFire(dt) {
+  fireCd -= dt;
+  if (!crosshairEl) crosshairEl = document.getElementById("crosshair");
+  if (crosshairEl) {
+    crosshairSpread *= Math.max(0, 1 - dt * CROSSHAIR_SETTLE);
+    crosshairEl.style.setProperty("--spread", crosshairSpread.toFixed(3));
+  }
+  if (gliding !== dropHudOn) {
+    dropHudOn = gliding;
+    document.body.classList.toggle("sky-drop", gliding);
+  }
+  if (gliding) {                       // sky drop: stop shooting, reloading and the gun sound
+    firing = false;
+    if (reloadT > 0) { cancelReload(); Sfx.stopReload(); }
+    Sfx.shootLoop(false);
+    return;
+  }
+ if (reloadT > 0) {
+  reloadT -= dt;
+  const p = Math.min(1, Math.max(0, 1 - reloadT / GUNS[gunSlot].reloadTime));
+  reloadBtn?.style.setProperty("--p", (p * 360) + "deg");
+  if (reloadT <= 0) finishReload();
+  return;
+}
+  if (firing && fireCd <= 0 && document.body.dataset.hud === "battle") shoot();
+  Sfx.shootLoop(firing && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
+}
+
+
+
+
+function setupInput(canvas) {
+  const stickEl = document.getElementById("joystick");
+  const knobEl = document.getElementById("knob");
+  let stickId = null;
+
+  function stickUpdate(e) {
+    const r = stickEl.getBoundingClientRect();
+    const R = r.width / 2;
+    const max = R * 0.6;
+    let dx = e.clientX - (r.left + R);
+    let dy = e.clientY - (r.top + R);
+    const len = Math.hypot(dx, dy);
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    joyX = dx / max;
+    joyY = dy / max;
+    if (C.MOVE_KNOB) knobEl.style.transform = "translate(" + dx + "px," + dy + "px)";
+  }
+  function stickEnd(e) {
+    if (e.pointerId !== stickId) return;
+    stickId = null; joyX = joyY = 0;
+    if (C.MOVE_KNOB) knobEl.style.transform = "";
+  }
+  if (stickEl) {
+    stickEl.addEventListener("pointerdown", e => { stickId = e.pointerId; stickEl.setPointerCapture(e.pointerId); cancelAutoRun(); stickUpdate(e); });
+    stickEl.addEventListener("pointermove", e => { if (e.pointerId === stickId) stickUpdate(e); });
+    stickEl.addEventListener("pointerup", stickEnd);
+    stickEl.addEventListener("pointercancel", stickEnd);
+  }
+
+  // drag anywhere on the game to turn the camera.
+  // one finger (or mouse) turns the view, two fingers turn it by their midpoint
+  const pointers = new Map();          // pointerId -> { x, y }
+  let lookId = null, lx = 0, ly = 0;
+  let pinchPrev = null;                // midpoint of the two fingers last frame
+
+  const midpoint = () => {
+    let x = 0, y = 0;
+    for (const p of pointers.values()) { x += p.x; y += p.y; }
+    return { x: x / pointers.size, y: y / pointers.size };
+  };
+  const turn = (dx, dy, k = 1) => {
+    yaw -= dx * 0.006 * k;
+    pitch = Math.max(gliding ? -1.3 : -0.5, Math.min(1.2, pitch + dy * 0.005 * k));
+  };
+
+  canvas.addEventListener("pointerdown", e => {
+    if (returning) { returning = false, freeLook = false; }   // <-- add this line
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture(e.pointerId);
+    if (pointers.size === 1) {
+      lookId = e.pointerId;
+      lx = e.clientX; ly = e.clientY;
+      window.multiTouch = false;
+    } else {
+      window.multiTouch = true;
+      window.cameraLocked = false;
+      lookId = null;
+      pinchPrev = midpoint();
+    }
+  });
+
+  canvas.addEventListener("pointermove", e => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+
+    if (pointers.size >= 2) {
+      const m = midpoint();
+      if (pinchPrev) turn(m.x - pinchPrev.x, m.y - pinchPrev.y);
+      pinchPrev = m;
+      return;
+    }
+
+    if (e.pointerId !== lookId) return;
+    if (window.cameraLocked) { lx = e.clientX; ly = e.clientY; return; }
+    turn(e.clientX - lx, e.clientY - ly, 1);   // 1 = normal, lower = slower, higher = faster
+    lx = e.clientX; ly = e.clientY;
+  });
+
+  const pointerEnd = e => {
+    pointers.delete(e.pointerId);
+    pinchPrev = null;
+    if (pointers.size === 0) {
+      lookId = null;
+      window.multiTouch = false;
+    } else if (pointers.size === 1) {
+      // one finger left: carry on turning with it
+      const [id, p] = pointers.entries().next().value;
+      lookId = id;
+      lx = p.x; ly = p.y;
+      window.multiTouch = false;
+    }
+  };
+  canvas.addEventListener("pointerup", pointerEnd);
+  canvas.addEventListener("pointercancel", pointerEnd);
+  // action buttons
+  function bindButton(id, fn) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); fn(); });
+  }
+  bindButton("btnJump", pressJump);
+  bindButton("btnSprint", pressSprint);
+  bindButton("btnCrouch", () => setStance(stance === "crouch" ? "stand" : "crouch"));
+  bindButton("btnLay", () => setStance(stance === "lay" ? "stand" : "lay"));
+  bindButton("gfxBtn", cycleGraphics);
+  bindButton("btnSlide", () => Player.requestSlide());
+  bindButton("btnPick", () => { if (nearby) pickUp(nearby); });
+  bindButton("btnPortal", () => portalFrame.classList.add("show"));
+  bindButton("btnSkill", useSkill);
+
+
+bindButton("btnReload", startReload);
+const shootBtn = document.getElementById("btnShoot");
+if (shootBtn) {
+  const knob = document.getElementById("shootKnob");
+  let shootId = null, sx = 0, sy = 0, ox = 0, oy = 0;
+  const nudgeShoot = (dx, dy) => {
+    const lim = shootBtn.getBoundingClientRect().width * 0.5;   // how far it can leave the circle
+    const len = Math.hypot(dx, dy) || 1, m = Math.min(len, lim);
+    knob.style.transform = "translate(" + (dx / len * m) + "px," + (dy / len * m) + "px)";
+  };
+  shootBtn.addEventListener("pointerdown", e => {
+    if (document.body.classList.contains("hud-editing")) return;
+    e.preventDefault(); e.stopPropagation();
+    shootId = e.pointerId; sx = ox = e.clientX; sy = oy = e.clientY;
+    shootBtn.setPointerCapture(e.pointerId);
+    firing = true;
+  });
+  shootBtn.addEventListener("pointermove", e => {
+    if (e.pointerId !== shootId) return;
+    turn(e.clientX - sx, e.clientY - sy);
+    nudgeShoot(e.clientX - ox, e.clientY - oy);
+    sx = e.clientX; sy = e.clientY;
+  });
+  const stopFire = e => {
+    if (e.pointerId !== shootId) return;
+    shootId = null; firing = false;
+    knob.style.transform = "";
+  };
+  shootBtn.addEventListener("pointerup", stopFire);
+  shootBtn.addEventListener("pointercancel", stopFire);
+}
+
+  // EYE: press and drag on the button to look around (free look)
+  const eyeBtn = document.getElementById("btnEye");
+  if (eyeBtn) {
+    let eyeId = null, ex = 0, ey = 0, ox = 0, oy = 0;
+    const nudge = (dx, dy) => {                       // icon follows the finger, clamped like the joystick knob
+      const lim = eyeBtn.getBoundingClientRect().width * 0.1;
+      const len = Math.hypot(dx, dy) || 1, m = Math.min(len, lim);
+      eyeBtn.style.setProperty("--ix", (dx / len * m) + "px");
+      eyeBtn.style.setProperty("--iy", (dy / len * m) + "px");
+    };
+    eyeBtn.addEventListener("pointerdown", e => {
+      if (document.body.classList.contains("hud-editing")) return;
+      e.preventDefault(); e.stopPropagation();
+      eyeId = e.pointerId; ex = ox = e.clientX; ey = oy = e.clientY;   // ox/oy = where the press started
+      eyeBtn.setPointerCapture(e.pointerId);
+      eyeBtn.classList.add("on");
+      if (!freeLook) lockYaw = yaw;
+      freeLook = true;
+      returning = false;
+    });
+    eyeBtn.addEventListener("pointermove", e => {
+      if (e.pointerId !== eyeId) return;
+      turn(e.clientX - ex, e.clientY - ey, 3.5);           // camera uses the movement since last frame
+      nudge(e.clientX - ox, e.clientY - oy);           // icon uses the distance from the press point
+      ex = e.clientX; ey = e.clientY;
+    });
+    const eyeEnd = e => {
+      if (e.pointerId !== eyeId) return;
+      eyeId = null;
+      returning = true;
+      eyeBtn.classList.remove("on");
+      eyeBtn.style.setProperty("--ix", "0px");
+      eyeBtn.style.setProperty("--iy", "0px");
+    };
+    eyeBtn.addEventListener("pointerup", eyeEnd);
+    eyeBtn.addEventListener("pointercancel", eyeEnd);
+  }
+  // keyboard (for testing on a computer): WASD, Space, Shift (hold), C crouch, Z lay
+  window.addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (e.repeat) return;
+    if (e.code === "Space") pressJump();
+    if (e.code === "KeyC") setStance(stance === "crouch" ? "stand" : "crouch");
+    if (e.code === "KeyZ") setStance(stance === "lay" ? "stand" : "lay");
+    if (e.code === "KeyQ") useSkill();
+  });
+  window.addEventListener("keyup", e => { keys[e.code] = false; });
+}
+
+function pressJump() {
+  if (stance !== "stand") setStance("stand");     // jump button also gets her up
+  else jumpReq = true;
+}
+
+function pressSprint() {
+  if (!sprintOn && stance !== "stand") setStance("stand");
+  if (stance === "stand") sprintOn = !sprintOn;
+  syncButtons();
+}
+
+// touching the joystick cancels auto-run, like a stick in a shooter
+function cancelAutoRun() {
+  if (sprintOn) {
+    sprintOn = false;
+    syncButtons();
+  }
+}
+
+function setStance(next) {
+  if (!ready || next === stance) return;
+  const h = C.STANCE_HEIGHT[next];
+  if (h > C.STANCE_HEIGHT[stance] && !Physics.hasRoom(h)) {      // standing up needs space above
+    if (window.HUD) HUD.toast("NO ROOM TO STAND");
+    return;
+  }
+  Physics.setHeight(h);
+  stance = next;
+  if (stance !== "stand") sprintOn = false;
+  syncButtons();
+}
+
+// lights up the buttons that are ON
+function syncButtons() {
+  const set = (id, on) => { const el = document.getElementById(id); if (el) el.classList.toggle("on", on); };
+  set("btnSprint", sprintOn);
+  set("btnCrouch", stance === "crouch");
+  set("btnLay", stance === "lay");
+}
+
+
+// ---------------------------------------------------------------
+//  WORLD (map + character + physics)
+// ---------------------------------------------------------------
+function respawn() {
+  Physics.teleport(spawn.x, spawn.y, spawn.z);
+  Player.group.position.copyFrom(spawn);
+  vy = 0;
+}
+
+// recalculates the world position of a node and everything under it (parents first)
+function updateTree(node) {
+  node.computeWorldMatrix(true);
+  const kids = node.getChildren();
+  for (let i = 0; i < kids.length; i++) updateTree(kids[i]);
+}
+
+// "models/buildings/lobby/map.glb" -> loads folder + file name
+function loadModel(url) {
+  const i = url.lastIndexOf("/");
+  return SceneLoader.ImportMeshAsync("", url.slice(0, i + 1), url.slice(i + 1), scene);
+}
+
+
+// works out what a building part is from its name, since the exporter doesn't keep custom data
+const MOVABLE = ["coffeeTable", "armchair", "floorLamp", "plant", "nightstand", "kitchen_table", "kitchen_stool"];
+
+function partInfo(name) {
+  const p = name.split("_").slice(1).join("_");   // "front_door", "living_window_L", ...
+  if (p.includes("door"))            return { kind: "door", openAngle: 90 };
+  if (p.includes("window"))          return { kind: "window", openAngle: 80 };
+  if (p.endsWith("switch"))          return { kind: "switch" };
+  if (p.endsWith("lampGlow"))        return { kind: "lampGlow" };
+  if (p.endsWith("ceilingLight"))    return { kind: "lampFixture" };
+  if (p.endsWith("lightPoint"))      return { kind: "lightPoint" };
+  if (p.includes("tvUnit"))          return { kind: "tv" };
+  if (p.includes("mirror"))          return { kind: "mirror" };
+  if (p === "porch_lamp")            return { kind: "lamp" };
+  const movable = MOVABLE.some(m => p.includes(m));
+  return { kind: "furniture", movable: movable ? 1 : 0 };
+}
+async function loadWorld() {
+  const [mapRes] = await Promise.all([
+    loadModel(C.MAP_URL),
+    Physics.initPhysics(),
+    Player.loadCharacter(scene)
+  ]);
+
+  mapRes.animationGroups.forEach(g => g.stop());      // the map should not play any animation
+  updateTree(mapRes.meshes[0]);
+  // pickups are not part of the walkable map: they would leave an invisible wall behind after pickup
+  const pickupNames = new Set(INTERACTABLES.map(d => d.node));
+  const skip = new Set();
+  for (const m of mapRes.meshes) {
+    if (pickupNames.has(m.name)) {
+      skip.add(m);
+      m.getChildMeshes(false).forEach(c => skip.add(c));
+    }
+  }
+  Physics.addStaticMap(mapRes.meshes.filter(m => !skip.has(m)));
+  initBuild(scene, {
+    getPos: () => Player.group.position,
+    getFacing: () => facing,
+    send: msg => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); }
+  });
+  buildReady = true;                                   // build.js can take messages now
+  buildQueue.splice(0).forEach(handleBuildMsg);        // play back what arrived early
+   zones.start(scene, {
+    addStaticMap: meshes => Physics.addStaticMap(meshes),
+    removeStaticMap: col => Physics.removeStaticMap(col),
+    cityRoot: mapRes.meshes[0],
+    getPos: () => Player.group.position,
+    teleport: (x, z) => { spawn.set(x, spawn.y, z); respawn(); },
+    onArrive: () => startArrival()
+});
+  // await placeHouses(scene);
+    
+
+  for (const def of INTERACTABLES) {
+    const node = scene.getNodeByName(def.node);
+    if (node) {
+      worldNodes[def.id] = node;
+      console.log("interactable found:", def.node);
+    } else {
+      console.warn("interactable NOT found:", def.node);
+    }
+  }
+
+  // restore pickups from the last session: hide the objects and refill the inventory
+  const saved = loadSavedInventory();
+  for (const id of saved) {
+    if (worldNodes[id]) worldNodes[id].setEnabled(false);
+    inventory.push(id);
+    if (ITEM_DATA[id]) HUD.addItem({ ...ITEM_DATA[id], amount: 1 });
+  }
+  // size of the map
+  const min = new Vector3(Infinity, Infinity, Infinity);
+  const max = new Vector3(-Infinity, -Infinity, -Infinity);
+  for (const m of mapRes.meshes) {
+    if (!m.getTotalVertices || m.getTotalVertices() === 0) continue;
+    const b = m.getBoundingInfo().boundingBox;
+    min.minimizeInPlace(b.minimumWorld);
+    max.maximizeInPlace(b.maximumWorld);
+    m.freezeWorldMatrix();                            // the map never moves: saves work every frame
+  }
+  mapBox.min.copyFrom(min);
+  mapBox.max.copyFrom(max);
+  console.log("min", min, "max", max);
+
+  // start on open ground, in front of the middle of the map
+    // offset forward by a fraction of the map's depth, so it works for small and big maps
+  const sx = (Math.random() - 0.5) * 16, sz = (Math.random() - 0.5) * 16;
+  const gy = Physics.groundBelow(sx, mapBox.min.y + 2, sz);
+  spawn.set(sx, gy === null ? 0 : gy + 0.1, sz);
+  Physics.createPlayer(spawn.x, spawn.y, spawn.z);
+  respawn();
+  startDrop();
+  
+  // wait until Babylon has compiled the shaders, then announce ready
+  await scene.whenReadyAsync();
+
+   const hudEl = document.querySelector("[data-hud]");
+  if (hudEl) {
+    new MutationObserver(() => {
+      if (hudEl.dataset.hud === "battle") leaveBuild();
+    }).observe(hudEl, { attributes: true, attributeFilter: ["data-hud"] });
+  }
+  ready = true;
+  window.gameReady = true;
+  window.dispatchEvent(new Event("game-ready"));
+}
+
+
+// ---------------------------------------------------------------
+//  EACH FRAME
+// ---------------------------------------------------------------
+function update(dt) {
+  dt = Math.min(dt, 0.05);
+  updateLoot(dt);
+  for (const id in others) others[id].tick(dt);
+  syncDcTags();
+  tickRemotePortals();
+  if (!gliding && pitch < -0.5) pitch += (-0.5 - pitch) * Math.min(1, dt * 4);
+  // free look release: ease the camera back to the angle she was running toward
+  if (returning) {
+    let diff = lockYaw - yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) < 0.01) {
+      yaw = lockYaw;
+      returning = false;
+      freeLook = false;                  // controls go back to normal here
+    } else {
+      yaw += diff * Math.min(1, dt * 8);
+    }
+  }
+  // input: joystick + keyboard
+  const ix = joyX + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
+  const iz = joyY + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
+  const my = freeLook ? lockYaw : yaw;
+  let mx = ix * Math.cos(my) + iz * Math.sin(my);
+  let mz = -ix * Math.sin(my) + iz * Math.cos(my);
+  let len = Math.hypot(mx, mz);
+  let wantsMove = len > 0.15;
+  if (dead) wantsMove = false;
+  // auto-run: sprint is on and the joystick is untouched, so run where the camera looks
+  if (sprintOn && stance === "stand" && !wantsMove) {
+    mx = -Math.sin(my);
+    mz = -Math.cos(my);
+    len = 1;
+    wantsMove = true;
+  }
+
+  // moving while laying down gets her up; sprint button switches off when you stop
+  if (wantsMove && stance === "lay") setStance("stand");
+  // if (!wantsMove && sprintOn) { sprintOn = false; syncButtons(); }
+
+  const sprinting = stance === "stand" && (sprintOn || keys.ShiftLeft);
+const reloadingNow = Player.isReloading() && stance === "stand";
+const shootingNow = Player.isShooting() && stance === "stand";
+const baseTop = stance === "lay" ? 0
+    : stance === "crouch" ? C.CROUCH_SPEED
+    : reloadingNow ? RELOAD_MOVE_SPEED
+    : shootingNow ? SHOOT_MOVE_SPEED
+    : sprinting ? C.SPRINT_SPEED : C.WALK_SPEED;
+  const topSpeed = baseTop * skillMult * slowNow() * statSpeed;
+  const moving = wantsMove && topSpeed > 0;
+  showEye(moving || freeLook);                        // stays visible while you hold it, even if you stop
+  const turboWant = (skillMult > 1 && moving && stance === "stand" && grounded) ? 1 : 0;   // Velocity + running
+  turbo += (turboWant - turbo) * Math.min(1, dt * 6);
+  let hx = 0, hz = 0, speed = 0;
+  if (moving) {
+    const amount = Math.min(len, 1);
+    speed = topSpeed * amount;
+    hx = (mx / len) * speed * dt;
+    hz = (mz / len) * speed * dt;
+
+    // turn toward the walking direction
+    const target = Math.atan2(mx, mz) + C.FACING_OFFSET;
+    let diff = target - facing;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    facing += diff * Math.min(1, dt * 12);
+    Player.group.rotation.y = facing;
+  }
+
+  if (firing && stance !== "lay" && !Player.isSliding()) {
+  const aim = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)) + C.FACING_OFFSET;
+  let d = aim - facing;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  facing += d * Math.min(1, dt * 20);
+  Player.group.rotation.y = facing;
+}
+    // slide push: adds forward speed while the slide clip is playing
+  const slidePush = Player.slideVelocity();
+  if (slidePush) {
+    hx = slidePush.x * dt;
+    hz = slidePush.z * dt;
+  }
+
+  // arrival: she is pushed straight out of the portal, ignoring the controls
+  if (emerging) {
+    facing = emerging.f;
+    Player.group.rotation.y = facing;
+    hx = Math.sin(facing) * EMERGE_SPEED * dt;
+    hz = Math.cos(facing) * EMERGE_SPEED * dt;
+  }
+  // gravity + jumping, then let Rapier move the capsule (walls, stairs, slopes)
+  if (jumpReq && grounded && stance === "stand") vy = C.JUMP_SPEED * Math.sqrt(C.K);
+  if (skyBoostReq) {                                   // Maeto's Skybreak
+    skyBoostReq = false;
+    vy = C.JUMP_SPEED * Math.sqrt(C.K) * SKY_BOOST;
+    skyActive = true; skyAge = 0;
+    boostCount++;
+    skyBurst(Player.group.position.x, Player.group.position.y, Player.group.position.z);
+  }
+  jumpReq = false;
+  if (skyActive) {
+    skyAge += dt;
+    if (grounded && skyAge > 0.1) skyActive = false;          // landed: back to normal
+    else if (skyAge < SKY_RISE_TIME) {                         // 1. fast rise
+      vy += C.GRAVITY * SKY_RISE_ACCEL * dt;
+      hx += Math.sin(facing) * SKY_FORWARD * dt;
+      hz += Math.cos(facing) * SKY_FORWARD * dt;
+    } else if (skyAge < SKY_RISE_TIME + SKY_HANG_TIME) {       // 2. brief hang at the top
+      vy += C.GRAVITY * (1 - SKY_HANG_MULT) * dt;
+      hx += Math.sin(facing) * SKY_FORWARD * dt;
+      hz += Math.cos(facing) * SKY_FORWARD * dt;
+    } else {                                                    // 3. fast drop
+      vy -= C.GRAVITY * (SKY_FALL_MULT - 1) * dt;
+    }
+  }
+  vy = Math.max(vy - C.GRAVITY * dt, -40);
+if (gliding) {
+  const h = Player.group.position.y - dropBaseY;
+  const s = Math.min(1, Math.max(0, h / BRAKE_H));
+  const limit = GLIDE_SPEED + (FALL_MAX - GLIDE_SPEED) * s * s * (3 - 2 * s);
+  if (vy < -limit) vy += (-limit - vy) * Math.min(1, dt * 3);   // brakes smoothly
+}
+  const vyNow = vy;
+
+  const res = Physics.move(hx, vy * dt, hz);
+  grounded = res.grounded;
+if (glideGrace > 0) glideGrace -= dt;
+if (grounded && glideGrace <= 0) gliding = false;
+  updateDropFog();
+  updateDropFx();
+  if (grounded && vy < 0) vy = 0;                                   // standing on something
+  else if (vy > 0 && res.dy < vy * dt * 0.5) vy = 0;                // bumped her head
+
+  Player.group.position.copyFrom(Physics.getFeet());
+  Physics.step(dt);
+  updateBuildColliders(dt, Player.group.position.x, Player.group.position.z);
+  if (Player.group.position.y < mapBox.min.y - 50) respawn();       // fell off the map
+
+  Player.update(dt, { grounded, vy: vyNow, speed, moving, stance, sprint: sprinting, facing, dropping: gliding });
+netState = {
+  facing, stance, moving, sprint: !!sprinting, grounded, speed,
+  vy: vyNow,
+  turbo: turbo > 0.3,   // other players read this to draw Velocity effects on us
+  boostN: boostCount,   // other players read this to draw the Skybreak burst on us
+  sliding: Player.isSliding(),
+  shooting: Player.isShooting(),
+  reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0
+};
+  const slidingNow = Player.isSliding();
+if (slidingNow && !wasSliding) Sfx.playSlide();
+if (!slidingNow && wasSliding) Sfx.stopSlide();
+wasSliding = slidingNow;
+Sfx.runLoop(moving && grounded && sprinting && !shopOpen && !firing && !shootingNow && !reloadingNow && !Player.isSliding());
+}
+
+const camHead = new Vector3(), camWant = new Vector3(), camDir = new Vector3();
+const CAM_MARGIN = 0.4;    // how far the camera stays away from walls and objects
+let camDistNow = C.CAM_DIST;
+let camHeightNow = C.CAM_HEIGHT.stand;
+let camZoomNow = 1;
+let playerShown = true;
+
+let aimBlend = 0;
+const AIM_SHIFT = 0.65;  // battle mode: she stands this many meters to the LEFT of the crosshair (bigger = further apart, negative = right side)
+const AIM_RISE = 0.4;    // battle mode: crosshair sits this many meters higher than her head (bigger = she appears lower on screen)
+let recoil = 0;
+let wasSliding = false;
+
+function updateCamera(dt) {
+  // shoulder view: slide the camera sideways in battle mode only (no zoom, no shake)
+  const inBattle = document.body.dataset.hud === "battle";
+  aimBlend += ((inBattle ? 1 : 0) - aimBlend) * Math.min(1, dt * 8);
+fallFx += ((gliding ? Math.min(1, -vy / FALL_MAX) : 0) - fallFx) * Math.min(1, dt * 4);
+camera.fov = (45 + 14 * fallFx + 10 * turbo) * Math.PI / 180;   // wider view at speed
+  const sliding = Player.isSliding();
+  const wantH = sliding ? C.CAM_HEIGHT.crouch : C.CAM_HEIGHT[stance];
+  camHeightNow += (wantH - camHeightNow) * Math.min(1, dt * 6);
+  camZoomNow += ((sliding ? 1.0 : 1) - camZoomNow) * Math.min(1, dt * 6);
+
+  const t = Player.group.position;
+  camHead.set(t.x, t.y + camHeightNow, t.z);
+  camHead.x += Math.cos(yaw) * AIM_SHIFT * aimBlend;
+  camHead.z -= Math.sin(yaw) * AIM_SHIFT * aimBlend;
+  camHead.y += AIM_RISE * aimBlend;
+  const pr = pitch;
+  camWant.set(
+    camHead.x + Math.sin(yaw) * Math.cos(pr) * C.CAM_DIST * camZoomNow,
+    camHead.y + Math.sin(pr) * C.CAM_DIST * camZoomNow,
+    camHead.z + Math.cos(yaw) * Math.cos(pr) * C.CAM_DIST * camZoomNow
+  );
+
+  // is something between the player and where the camera wants to be?
+  camDir.copyFrom(camWant).subtractInPlace(camHead);
+  const dist = camDir.length();
+  camDir.normalize();
+  const hit = Physics.raycast(camHead.x, camHead.y, camHead.z, camDir.x, camDir.y, camDir.z, dist + CAM_MARGIN);
+
+  let target = dist;
+  if (hit >= 0) target = Math.min(dist, Math.max(0.15, hit - CAM_MARGIN));   // stop in front of it
+
+  // move in instantly when blocked, ease back out when it is clear
+  if (target < camDistNow) camDistNow = target;
+  else camDistNow += (target - camDistNow) * Math.min(1, dt * 6);
+
+  camera.position.set(
+    camHead.x + camDir.x * camDistNow,
+    camHead.y + camDir.y * camDistNow,
+    camHead.z + camDir.z * camDistNow
+  );
+camera.position.x += (Math.random() - 0.5) * 0.05 * (fallFx + turbo * 0.4);
+camera.position.y += (Math.random() - 0.5) * 0.05 * (fallFx + turbo * 0.4);
+  // camera very close to her: hide her so we never see inside her head
+  const show = camDistNow > 0.7 * C.K;
+  if (show !== playerShown) { Player.group.setEnabled(show); playerShown = show; }
+
+  // keep the camera above the ground when looking up
+  const p = camera.position;
+  const d = Physics.raycast(p.x, p.y + 1, p.z, 0, -1, 0, 5000);
+  if (d >= 0) {
+    const cg = p.y + 1 - d;
+    if (p.y < cg + 0.4) p.y = cg + 0.4;
+  }
+
+  camera.setTarget(camHead);
+}
+
+
+
+  // shows the PICK button when she is near an interactable
+function updateInteract() {
+  nearby = null;
+  const p = Player.group.position;
+  for (const def of INTERACTABLES) {
+    const node = worldNodes[def.id];
+    if (!node || !node.isEnabled()) continue;
+    const c = node.getBoundingInfo().boundingBox.centerWorld;
+    if (Math.hypot(c.x - p.x, c.z - p.z) < INTERACT_RANGE) {
+      nearby = def;
+      break;
+    }
+  }
+  const btn = document.getElementById("btnPick");
+  if (btn) {
+    btn.style.display = nearby ? "block" : "none";
+    btn.textContent = nearby ? "PICK " + nearby.label : "";
+  }
+}
+
+
+function createWorld() {
+  
+  // canvas
+  const canvas = document.createElement("canvas");
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+  canvas.style.display = "block";
+  canvas.style.touchAction = "none";
+  game.appendChild(canvas);
+
+  engine = new Engine(canvas, true);
+  applyResolution();
+
+  scene = new Scene(engine);
+  window.scene = scene;
+  scene.useRightHandedSystem = true;     // same directions as three.js, so the movement math stays the same
+  scene.detachControl();                 // we handle touch and mouse ourselves in setupInput()
+  scene.clearColor = new Color4(0.04, 0.05, 0.08, 1);
+
+  // camera (we place it ourselves every frame in updateCamera)
+  camera = new FreeCamera("cam", new Vector3(0, 10, 10), scene);
+  camera.fov = 45 * Math.PI / 180;
+  camera.minZ = 0.1;
+  camera.maxZ = 3000;
+  scene.activeCamera = camera;
+  initMiniMap();   // green wireframe minimap (battle HUD)
+
+
+  // lights
+  const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
+  hemi.intensity = 0.7;   // slightly lower so the sun can add shape
+  hemi.groundColor = new Color3(0.35, 0.35, 0.4);
+  const sun = new DirectionalLight("sun", new Vector3(-0.4, -0.8, -0.4), scene);
+  sun.intensity = 1.4;    // was 0.6
+  initSky(scene);
+  // keep the picture right when the phone rotates or the window changes
+  const resize = () => {
+    engine.resize();
+    applyResolution();
+  };
+  window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", function () { setTimeout(resize, 200); });
+  resize();
+
+  // fullscreen changes the canvas size without always firing a normal resize in time,
+  // so re-apply the render size after the transition finishes
+  document.addEventListener("fullscreenchange", () => setTimeout(resize, 300));
+
+  setupInput(canvas);
+
+  // load map + character + physics
+  loadWorld().catch(err => {
+    console.error("World failed to load:", err);
+    const t = document.getElementById("loadText");
+    if (t) t.textContent = "LOAD FAILED";
+
+  });
+
+  engine.runRenderLoop(function () {
+     if (shopOpen) return;
+    const dt = engine.getDeltaTime() / 1000;
+    if (ready) {
+      update(dt);
+      updateFire(dt);
+      updateCamera(dt);
+      if (document.body.dataset.hud === "battle") {          // minimap: other players as dots
+        const f = camera.getForwardRay(1).direction;
+        const dots = [];
+        for (const id in others) {
+          const g = others[id].group;
+          if (g && g.isEnabled()) dots.push({ x: g.position.x, z: g.position.z, color: "#ff3b3b" });
+        }
+        const pp = Player.group.position;
+        updateMiniMap(pp.x, pp.z, Math.atan2(f.x, -f.z), dots);
+      }
+      updateFaceView();
+      updateTurboAll(dt);
+      window.setCompass?.(-yaw * 180 / Math.PI);   // compass
+      updateInteract();
+      checkFloorPortal();
+      updateArrival(dt);
+    }
+    scene.render();
+  });
+}   // <-- closes createWorld()
+
+
+
+// ---------------------------------------------------------------
+//  PORTALS: a floating rectangular portal in front of her
+// ---------------------------------------------------------------
+const portalFrame = document.getElementById("portalFrame");
+let floorPortal = null;
+
+// size and placement (meters)
+const PORTAL_IW = 1.1;     // inner half-width
+const PORTAL_IH = 1.7;     // inner half-height
+const PORTAL_T = 0.3;      // frame thickness
+const PORTAL_D = 0.35;     // frame depth
+const PORTAL_FLOAT = 0.4;  // gap between the ground and the bottom of the opening
+const PORTAL_DIST = 10;     // how far in front of her it appears
+
+Effect.ShadersStore["portalVortexVertexShader"] = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 worldViewProjection;
+varying vec2 vUV;
+void main(void) {
+  gl_Position = worldViewProjection * vec4(position, 1.0);
+  vUV = uv;
+}`;
+
+Effect.ShadersStore["portalVortexFragmentShader"] = `
+precision highp float;
+varying vec2 vUV;
+uniform float time;
+uniform vec3 colorA;
+uniform vec3 colorB;
+uniform vec3 colorC;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash(i), b = hash(i + vec2(1.0, 0.0));
+  float c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0; float amp = 0.5;
+  for (int i = 0; i < 4; i++) { v += amp * noise(p); p *= 2.0; amp *= 0.5; }
+  return v;
+}
+void main(void) {
+  vec2 p = vUV * 2.0 - 1.0;
+  float r = length(p);
+  float box = max(abs(p.x), abs(p.y));          // square edge so the vortex fills the rectangle
+  float ang = atan(p.y, p.x);
+  float swirl = ang + (1.0 - r) * 4.0 - time * 1.5;
+  vec2 q = vec2(cos(swirl), sin(swirl)) * r;
+  float n = fbm(q * 3.0 + vec2(time * 0.3, -time * 0.2));
+  vec3 col = mix(colorB, colorA, n);
+  col = mix(col, colorC, smoothstep(0.6, 0.9, n));
+  col *= smoothstep(0.15, 0.6, r);
+  float alpha = smoothstep(1.0, 0.85, box);
+  gl_FragColor = vec4(col * 2.0, alpha);
+}`;
+
+
+// builds a rectangular portal at (x, baseY, z), its front facing direction f
+function portalBaseY(groundY) {
+  return groundY + PORTAL_FLOAT + PORTAL_IH + PORTAL_T;   // puts the bottom bar PORTAL_FLOAT above the ground
+}
+
+function buildPortal(x, baseY, z, f) {
+  const root = new TransformNode("portal", scene);
+  root.position.set(x, baseY, z);
+  root.rotation.y = f;
+
+  const meshes = [];
+
+  const metal = new StandardMaterial("fpMetal", scene);
+  metal.diffuseColor = new Color3(0.05, 0.05, 0.06);
+  metal.specularColor = new Color3(0.6, 0.6, 0.6);
+  const bars = [
+    { w: 2 * (PORTAL_IW + PORTAL_T), h: PORTAL_T,       x: 0,                          y:  PORTAL_IH + PORTAL_T / 2 },
+    { w: 2 * (PORTAL_IW + PORTAL_T), h: PORTAL_T,       x: 0,                          y: -(PORTAL_IH + PORTAL_T / 2) },
+    { w: PORTAL_T,                   h: 2 * PORTAL_IH,  x: -(PORTAL_IW + PORTAL_T / 2), y: 0 },
+    { w: PORTAL_T,                   h: 2 * PORTAL_IH,  x:  (PORTAL_IW + PORTAL_T / 2), y: 0 },
+  ];
+  bars.forEach((b, i) => {
+    const m = MeshBuilder.CreateBox("fpBar" + i, { width: b.w, height: b.h, depth: PORTAL_D }, scene);
+    m.position.set(b.x, b.y, 0);
+    m.parent = root;
+    m.material = metal;
+    meshes.push(m);
+  });
+
+  const gemMat = new StandardMaterial("fpGem", scene);
+  gemMat.diffuseColor = new Color3(0.05, 0.6, 0.6);
+  gemMat.emissiveColor = new Color3(0.02, 0.2, 0.2);
+  const ox = PORTAL_IW + PORTAL_T / 2, oy = PORTAL_IH + PORTAL_T / 2;
+  [[-ox, oy], [ox, oy], [-ox, -oy], [ox, -oy], [0, oy], [0, -oy], [-ox, 0], [ox, 0]]
+    .forEach(([gx, gy2], i) => {
+      const g = MeshBuilder.CreateBox("fpGem" + i, { size: 0.22 }, scene);
+      g.position.set(gx, gy2, 0);
+      g.rotation.z = Math.PI / 4;
+      g.parent = root;
+      g.material = gemMat;
+      meshes.push(g);
+    });
+
+  const vmat = new ShaderMaterial("fpVortexMat", scene, "portalVortex", {
+    attributes: ["position", "uv"],
+    uniforms: ["worldViewProjection", "time", "colorA", "colorB", "colorC"],
+    needAlphaBlending: true
+  });
+  vmat.setColor3("colorA", new Color3(0.3, 0.8, 1.0));
+  vmat.setColor3("colorB", new Color3(0.0, 0.2, 0.9));
+  vmat.setColor3("colorC", new Color3(0.8, 1.0, 1.0));
+  vmat.backFaceCulling = false;
+  const vortex = MeshBuilder.CreatePlane("fpVortex", { width: 2 * PORTAL_IW, height: 2 * PORTAL_IH }, scene);
+  vortex.parent = root;
+  vortex.material = vmat;
+  vortex.isPickable = false;
+  meshes.push(vortex);
+
+  const obs = scene.onBeforeRenderObservable.add(() => {
+    vmat.setFloat("time", performance.now() / 1000);
+  });
+
+  return { root, obs, meshes, vmat, metal, f, baseY };
+}
+
+function disposePortal(p) {
+  scene.onBeforeRenderObservable.remove(p.obs);
+  p.meshes.forEach(m => m.dispose());
+  p.vmat.dispose();
+  if (p.metal) p.metal.dispose();
+  p.root.dispose();
+}
+
+// the portal she opens from the menu, placed PORTAL_DIST metres ahead of her
+function spawnFloorPortal(id) {
+  if (!zones.ZONES[id]) {
+    if (window.HUD) HUD.toast("LOCATION NOT READY");
+    return;
+  }
+  disposeFloorPortal();
+
+  const p = Player.group.position;
+  const f = facing;
+  const x = p.x + Math.sin(f) * PORTAL_DIST;
+  const z = p.z + Math.cos(f) * PORTAL_DIST;
+  const gy = Physics.groundBelow(x, p.y + 2, z);
+  const groundY = gy === null ? p.y : gy;
+
+  floorPortal = { ...buildPortal(x, portalBaseY(groundY), z, f), dest: id };
+  if (socket.readyState === WebSocket.OPEN)
+    socket.send(JSON.stringify({ type: "portal_open", x, baseY: floorPortal.baseY, z, f, dest: id }));
+}
+
+function disposeFloorPortal() {
+  if (!floorPortal) return;
+  disposePortal(floorPortal);
+  floorPortal = null;
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "portal_close" }));
+}
+
+// ---------------------------------------------------------------
+//  ARRIVAL: she steps out of a portal at her landing spot, then it closes
+// ---------------------------------------------------------------
+const EMERGE_TIME = 0.8;     // seconds the portal stays open
+const EMERGE_SPEED = 2.4;    // how fast she walks out (m/s)
+const EMERGE_START = 1.2;    // how far behind the portal she starts
+
+let arrivalPortal = null;
+let emerging = null;         // { f, t } while she is being pushed out
+
+// called by zones.js right after she is placed in a new location
+function startArrival() {
+  const p = Player.group.position;
+  const f = facing;
+
+  if (arrivalPortal) { disposePortal(arrivalPortal); arrivalPortal = null; }
+
+  // start her behind the portal, on the side she came from
+  const sx = p.x - Math.sin(f) * EMERGE_START;
+  const sz = p.z - Math.cos(f) * EMERGE_START;
+  const gy = Physics.groundBelow(sx, p.y + 2, sz);
+  spawn.set(sx, (gy === null ? p.y : gy) + 0.1, sz);
+  respawn();
+
+  arrivalPortal = buildPortal(p.x, portalBaseY(p.y), p.z, f);
+  emerging = { f, t: EMERGE_TIME };
+}
+
+// closes the arrival portal when its time is up
+function updateArrival(dt) {
+  if (!emerging) return;
+  emerging.t -= dt;
+  if (emerging.t <= 0) {
+    emerging = null;
+    if (arrivalPortal) { disposePortal(arrivalPortal); arrivalPortal = null; }
+  }
+}
+
+// bobs the portal, and sends her to the destination when she walks or jumps through the opening
+function checkFloorPortal() {
+  if (!floorPortal) return;
+  const fp = floorPortal;
+
+  // gentle float
+  fp.root.position.y = fp.baseY + Math.sin(performance.now() / 600) * 0.08;
+
+  const p = Player.group.position;
+  const rx = fp.root.position.x, rz = fp.root.position.z;
+  const dx = p.x - rx, dz = p.z - rz;
+
+  // portal axes: "forward" is the direction she faced, "right" runs across the opening
+  const fwdX = Math.sin(fp.f), fwdZ = Math.cos(fp.f);
+  const rightX = Math.cos(fp.f), rightZ = -Math.sin(fp.f);
+  const along = dx * fwdX + dz * fwdZ;
+  const across = dx * rightX + dz * rightZ;
+  const height = (p.y + 1) - fp.root.position.y;   // her body centre
+
+  // she must be at the plane, inside the rectangle
+  if (Math.abs(along) > 0.6) return;
+  if (Math.abs(across) > PORTAL_IW) return;
+  if (Math.abs(height) > PORTAL_IH) return;
+
+  disposeFloorPortal();
+  // tell the server which world we are in, and remove the players of the old world
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "world", name: fp.dest }));
+  for (const id in others) { others[id].dispose(); delete others[id]; }
+  for (const id in dcTags) removeDcTag(id);
+  for (const id in remotePortals) removeRemotePortal(id);
+  lastMove = "";   // makes sure our position is sent again right away
+  zones.switchTo(fp.dest);   // zones.js does the fade, the teleport and the new ground
+}
+// messages from portal.html
+window.addEventListener("message", e => {
+  if (e.data === "portal-close") portalFrame.classList.remove("show");
+  if (e.data && e.data.type === "portal-enter") {
+    portalFrame.classList.remove("show");
+    spawnFloorPortal(e.data.id);
+  }
+});
+// pause the 3D game while the shop is open
+let shopOpen = false;
+window.addEventListener("shop-open", () => {
+  shopOpen = true;
+  joyX = joyY = 0;   // stop walking
+  firing = false;    // stop shooting
+});
+window.addEventListener("shop-close", () => { shopOpen = false; });
+function startGame() {
+  showScreen("game");
+  console.log("game started");
+  createWorld();
+}
+
+// DROP from the menu: put the object back at her feet and forget it was picked up
+document.addEventListener("hud:drop", function (e) {
+  const id = Object.keys(ITEM_DATA).find(k => ITEM_DATA[k].code === e.detail.code);
+  const node = id && worldNodes[id];
+  if (!node) return;
+  const p = Player.group.position;
+
+  node.unfreezeWorldMatrix();
+  node.setEnabled(true);
+
+  // 0.5 m in front of her, measured to the bag's visible centre
+  const tx = p.x + Math.sin(facing) * 0.5;
+  const tz = p.z + Math.cos(facing) * 0.5;
+
+  // move so the centre is on the target spot
+  node.position.set(0, 0, 0);
+  node.computeWorldMatrix(true);
+  node.refreshBoundingInfo();
+  const c = node.getBoundingInfo().boundingBox.centerWorld;
+  node.position.x = tx - c.x;
+  node.position.z = tz - c.z;
+  node.computeWorldMatrix(true);
+  node.refreshBoundingInfo();
+
+  // rest the lowest point of the bag on the floor
+  const low = node.getBoundingInfo().boundingBox.minimumWorld.y;
+  node.position.y += (mapBox.min.y + 0.05) - low;
+  node.computeWorldMatrix(true);
+
+  const i = inventory.indexOf(id);
+  if (i !== -1) inventory.splice(i, 1);
+  saveInventory();
+});
+
+window.addEventListener("player-login", () => sendHello());
+window.startGame = startGame;
+// show the saved graphics level on the button
+const gfxBtnEl = document.getElementById("gfxBtn");
+if (gfxBtnEl) gfxBtnEl.textContent = GFX_LEVELS[gfxIndex].name;
+
+window.callFace = (el, id) => {
+  if (!el) { stopFaceView(); return false; }
+  const o = others[id];                  // the call partner, not just the first player
+  if (!o) return false;
+  let box = el;
+  if (el.ownerDocument !== document) {
+    // the box lives inside the social iframe, which measures from its own corner: add the iframe's position
+    const fr = document.getElementById("socialFrame")?.querySelector("iframe");
+    box = {
+      getBoundingClientRect() {
+        const r = el.getBoundingClientRect();
+        const f = fr ? fr.getBoundingClientRect() : { left: 0, top: 0 };
+        return { left: r.left + f.left, right: r.right + f.left, top: r.top + f.top, bottom: r.bottom + f.top, width: r.width, height: r.height };
+      }
+    };
+  }
+  startFaceView(scene, o, box);
+  return true;
+};
+
+const skillBtn = document.getElementById("btnSkill");
+let skillTimer = null;
+
+// SKILL LOOK: icon + color for each character (swap the svg strings for your own art later)
+const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
+const SKILL_LOOK = {
+  // Velocity: speed chevrons
+  kaito:  { color: "#ffd400", svg: SVG_OPEN + '<path d="M4 5l7 7-7 7M12 5l7 7-7 7"/></svg>' },
+  // Barrier Architect: brick wall
+  dario:  { color: "#ff8a1f", svg: SVG_OPEN + '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.3h18M3 14.6h18M9 4v5.3M15 9.3v5.3M9 14.6V20"/></svg>' },
+  // Hunter's Mark: crosshair
+  soren:  { color: "#ff4d4d", svg: SVG_OPEN + '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>' },
+  // Skybreak: boost arrow
+  maeto:  { color: "#19c8ff", svg: SVG_OPEN + '<path d="M12 20V5M6 11l6-6 6 6M7 20h10"/></svg>' },
+  // Phantom: ghost
+  remy:   { color: "#3dff9a", svg: SVG_OPEN + '<path d="M5 21V11a7 7 0 0 1 14 0v10l-3.5-2.5L12 21l-3.5-2.5z"/><circle cx="9.5" cy="11" r=".8" fill="currentColor"/><circle cx="14.5" cy="11" r=".8" fill="currentColor"/></svg>' },
+  // System Breach: broken screen
+  anika:  { color: "#ff3df0", svg: SVG_OPEN + '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8 21h8M12 17v4M6 12l3-3 3 3 3-3 3 3"/></svg>' },
+  // Phase Corridor: protective box
+  zuri:   { color: "#2f7bff", svg: SVG_OPEN + '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 3"/><rect x="9" y="9" width="6" height="6"/></svg>' },
+  // Soul Drain: drop
+  selene: { color: "#a64dff", svg: SVG_OPEN + '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg>' },
+  // Clone Shift: overlapping bodies
+  kiaa:   { color: "#ff7ab8", svg: SVG_OPEN + '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="9" r="2.5" stroke-dasharray="2 2"/><path d="M18 14.5a4 4 0 0 1 3 3.5v2" stroke-dasharray="2 2"/></svg>' },
+  // Time Lock: clock
+  yuki:   { color: "#c8d6ff", svg: SVG_OPEN + '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>' },
+};
+
+// swaps the button icon and ring color to match the chosen character
+function applySkillLook(id) {
+  const look = SKILL_LOOK[id];
+  if (!skillBtn || !look) return;
+  skillBtn.innerHTML = look.svg;
+  skillBtn.style.setProperty("--skill-color", look.color);
+}
+window.addEventListener("profile-ready", e => applySkillLook(e.detail && e.detail.character));
+if (window.selectedCharacter) applySkillLook(window.selectedCharacter);
+
+window.addEventListener("skill-state", e => {
+  if (!skillBtn) return;
+  const s = e.detail;
+  clearInterval(skillTimer);
+  skillBtn.classList.toggle("on", s.state === "active");
+  const set = deg => skillBtn.style.setProperty("--p", deg + "deg");
+
+  // animates the ring from one angle to another over `ms`
+  const run = (ms, from, to) => {
+    const start = performance.now();
+    set(from);
+    skillTimer = setInterval(() => {
+      const u = Math.min(1, (performance.now() - start) / ms);
+      set(from + (to - from) * u);
+      if (u >= 1) clearInterval(skillTimer);
+    }, 50);
+  };
+
+  if (s.state === "active" && s.activeMs > 0) run(s.activeMs, 360, 0);        // drains while the skill is on
+  else if (s.state === "cooldown" && s.cooldownMs > 0) run(s.cooldownMs, 0, 360); // fills while recharging
+  else set(360);                                                                // ready = full ring
+});

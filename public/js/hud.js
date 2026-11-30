@@ -1,0 +1,491 @@
+(function () {
+
+  // ---------------------------------------------------------------
+  //  GAME DATA  (put your own image paths in the "image" fields)
+  //  e.g. image: "img/health_pack.png"   (leave "" to show the code)
+  // ---------------------------------------------------------------
+  const player = {
+    name: null, level: 1, xp: 0,
+    health: 70, maxHealth: 100, energy: 100, maxEnergy: 100,
+    money: null, dc: null, power: "FLAME SURGE",
+    strength: 70, speed: 85, defense: 50          // base stats, gear adds on top
+  };
+
+  // type: heal | energy | xp | key | misc
+  // items are added by the game through HUD.addItem() when the player picks them up
+  const items = [];
+  const ITEM_LIMIT = 30;
+
+  // rarity: COMMON | RARE | EPIC
+  // weapons are added through HUD.setWeapons() or HUD.addItem-style calls later
+  const weapons = [];
+  const WEAPON_LIMIT = 12;
+
+  // slot: armor | accessory   bonus: strength / speed / defense
+  // gear is added through HUD.setGear() later
+  const gear = [];
+
+  const equipped = { weapon: null, armor: null, accessory: null };   // each holds a code
+
+  const settings = { sound: true, music: 70, sfx: 80, vibration: true, graphics: "MEDIUM" };
+
+  const SEGMENTS = 20;
+
+  function buildBar(barId) {
+    const bar = document.getElementById(barId);
+    for (let i = 0; i < SEGMENTS; i++) bar.appendChild(document.createElement("span"));
+  }
+
+  function fillBar(barId, value, max, count) {
+    const blocks = document.getElementById(barId).children;
+    const filled = Math.round((value / max) * count);
+    for (let i = 0; i < blocks.length; i++) blocks[i].classList.toggle("h-on", i < filled);
+  }
+
+  function formatMoney(amount) {
+    if (amount >= 1000000000) return (amount / 1000000000).toFixed(1) + "bn";
+    if (amount >= 1000000) return (amount / 1000000).toFixed(1) + "m";
+    if (amount >= 1000) return (amount / 1000).toFixed(1) + "k";
+    return amount;
+  }
+
+  function updateHud() {
+    // name and money are only written once you give them to HUD.setPlayer(), so main.js keeps control until then
+    if (player.money !== null) document.getElementById("money").textContent = formatMoney(player.money);
+    if (player.dc !== null) document.getElementById("dcredits").textContent = formatMoney(player.dc);
+    document.getElementById("playerLevel").textContent = "LV " + player.level;
+    document.getElementById("healthNum").textContent = player.health;
+    document.getElementById("energyNum").textContent = player.energy;
+
+    fillBar("healthBar", player.health, player.maxHealth, SEGMENTS);
+    fillBar("energyBar", player.energy, player.maxEnergy, SEGMENTS);
+    document.getElementById("healthBar").classList.toggle("h-low", player.health / player.maxHealth < 0.3);
+  }
+
+  buildBar("healthBar");
+  buildBar("energyBar");
+  updateHud();
+
+  const toasts = document.getElementById("toasts");
+  function showToast(text) {
+    const toast = document.createElement("div");
+    toast.className = "h-toast";
+    toast.textContent = text;
+    toasts.appendChild(toast);
+    setTimeout(function () { toast.classList.add("h-hide"); }, 1800);
+    setTimeout(function () { toast.remove(); }, 2300);
+  }
+
+
+
+  // ---------------------------------------------------------------
+  //  helpers
+  // ---------------------------------------------------------------
+  const $ = function (id) { return document.getElementById(id); };
+  function thumb(o) { return '<div class="h-thumb">' + (o.image ? '<img src="' + o.image + '" alt="">' : '<span class="h-ph">' + o.code + '</span>') + '</div>'; }
+  function findIn(list, code) { for (let i = 0; i < list.length; i++) if (list[i].code === code) return list[i]; return null; }
+  function equippedObj(slot) {
+    const code = equipped[slot];
+    if (!code) return null;
+    return slot === "weapon" ? findIn(weapons, code) : findIn(gear, code);
+  }
+  function bonusOf(stat) {
+    let total = 0;
+    const w = equippedObj("weapon");
+    if (stat === "strength" && w) total += w.damage;
+    ["armor", "accessory"].forEach(function (s) {
+      const g = equippedObj(s);
+      if (g && g.bonus[stat]) total += g.bonus[stat];
+    });
+    return total;
+  }
+  function bonusText(b) {
+    const out = [];
+    const short = { strength: "STR", speed: "SPD", defense: "DEF" };
+    for (const k in b) out.push("+" + b[k] + " " + short[k]);
+    return out.join(" ");
+  }
+
+  // ---------------------------------------------------------------
+  //  XP + level
+  // ---------------------------------------------------------------
+  const XP_SEGMENTS = 20;
+  function xpNeeded(level) { return 100 + (level - 1) * 50; }
+  function addXp(amount) {
+    player.xp += amount;
+    showToast("+" + amount + " XP");
+    while (player.xp >= xpNeeded(player.level)) {
+      player.xp -= xpNeeded(player.level);
+      player.level++;
+      player.maxHealth += 10;
+      player.health = player.maxHealth;
+      showToast("LEVEL UP! LV " + player.level);
+    }
+    updateHud();
+    fillCharacterTab();
+  }
+
+  // ---------------------------------------------------------------
+  //  overlay open / close / tabs
+  // ---------------------------------------------------------------
+  const orbScreen = $("orbScreen");
+  const tabs = document.querySelectorAll(".h-tab");
+  const panes = document.querySelectorAll(".h-pane");
+
+  function renderAll() {
+    renderItems(); renderWeapons(); renderEquip(); fillCharacterTab(); renderPreview();
+  }
+  function openOrb() { orbScreen.classList.add("h-open"); renderAll(); }
+  function closeOrb() { orbScreen.classList.remove("h-open"); }
+
+  $("orb").onclick = openOrb;
+  $("closeBtn").onclick = closeOrb;
+  orbScreen.onclick = function (e) { if (e.target === orbScreen) closeOrb(); };
+
+  tabs.forEach(function (tab) {
+    tab.onclick = function () {
+      tabs.forEach(function (t) { t.classList.remove("h-active"); });
+      panes.forEach(function (p) { p.classList.remove("h-show"); });
+      tab.classList.add("h-active");
+      $(tab.dataset.pane).classList.add("h-show");
+    };
+  });
+
+  // short screens: stretch the frame to fill instead of keeping 5:3
+  const holo = $("holo");
+  const shortScreen = window.matchMedia("(max-height: 500px)");
+  function fitFrame() { holo.setAttribute("preserveAspectRatio", shortScreen.matches ? "none" : "xMidYMid meet"); }
+  shortScreen.addEventListener("change", fitFrame);
+  fitFrame();
+
+  // ---------------------------------------------------------------
+  //  selection + centre preview
+  // ---------------------------------------------------------------
+  let selected = { kind: null, code: null };
+
+  function selectedObj() {
+    if (selected.kind === "item") return findIn(items, selected.code);
+    if (selected.kind === "weapon") return findIn(weapons, selected.code);
+    if (selected.kind === "gear") return findIn(gear, selected.code);
+    return null;
+  }
+
+  function renderPreview() {
+    const o = selectedObj();
+    const img = $("pvImg");
+    if (!o) {
+      img.innerHTML = '<span class="h-ph">&mdash;</span>';
+      $("pvName").textContent = "NOTHING SELECTED";
+      $("pvSub").textContent = "PICK AN ITEM OR WEAPON";
+      return;
+    }
+    img.innerHTML = o.image ? '<img src="' + o.image + '" alt="">' : '<span class="h-ph">' + o.code + '</span>';
+    $("pvName").textContent = o.name;
+    if (selected.kind === "weapon") $("pvSub").textContent = "WEAPON \u00B7 " + o.rarity + " \u00B7 DMG " + o.damage;
+    else if (selected.kind === "gear") $("pvSub").textContent = o.slot.toUpperCase() + " \u00B7 " + bonusText(o.bonus);
+    else $("pvSub").textContent = "ITEM \u00B7 x" + o.amount;
+  }
+
+    function select(kind, code) {
+    console.log("select:", kind, code);
+    selected = { kind: kind, code: code };
+    renderItems(); renderWeapons(); renderEquip(); renderPreview(); syncActionButtons();
+  }
+
+
+  function clearSelection() { selected = { kind: null, code: null }; }
+  function syncActionButtons() {
+    const o = selected.kind === "item" ? findIn(items, selected.code) : null;
+    useBtn.disabled = !o;
+    dropBtn.disabled = !o;
+  }
+  // ---------------------------------------------------------------
+  //  ITEMS (left)
+  // ---------------------------------------------------------------
+  const itemGrid = $("itemGrid");
+  const useBtn = $("useBtn");
+
+  function renderItems() {
+    const keep = itemGrid.scrollTop;
+    itemGrid.innerHTML = "";
+    items.forEach(function (it) {
+      const card = document.createElement("div");
+      card.className = "h-card" + (selected.kind === "item" && selected.code === it.code ? " h-selected" : "");
+      card.innerHTML = thumb(it) + '<div class="h-nm">' + it.name + '</div><span class="h-amt">x' + it.amount + '</span>';
+      card.onclick = function () { select("item", it.code); };
+            card.onclick = function () { console.log("card tap", it.code); select("item", it.code); };
+      itemGrid.appendChild(card);
+    });
+    itemGrid.scrollTop = keep;
+    $("itemCount").textContent = "ITEMS  " + items.length + " / " + ITEM_LIMIT;
+
+    const o = selected.kind === "item" ? findIn(items, selected.code) : null;
+    $("detailName").textContent = o ? o.name : "SELECT AN ITEM";
+    $("detailText").textContent = o ? o.description : "Tap an item to see what it does.";
+    useBtn.disabled = !o;
+    renderDrop();
+  }
+
+  useBtn.onclick = function () {
+    const item = findIn(items, selected.code);
+    if (!item) return;
+    if (item.type === "heal") {
+      if (player.health >= player.maxHealth) { showToast("HEALTH IS FULL"); return; }
+      player.health = Math.min(player.maxHealth, player.health + item.value);
+      showToast("+" + item.value + " HP");
+    } else if (item.type === "energy") {
+      if (player.energy >= player.maxEnergy) { showToast("ENERGY IS FULL"); return; }
+      player.energy = Math.min(player.maxEnergy, player.energy + item.value);
+      showToast("+" + item.value + " EN");
+    } else if (item.type === "xp") {
+      addXp(item.value);
+    } else {
+      showToast("CAN'T USE THIS HERE");
+      return;
+    }
+    emit("hud:use", { code: item.code, name: item.name, type: item.type, value: item.value });
+    item.amount--;
+    if (item.amount <= 0) {
+      items.splice(items.indexOf(item), 1);
+      clearSelection();
+    }
+    updateHud();
+    renderItems(); renderPreview(); 
+  };
+
+    const dropBtn = $("dropBtn");
+  function renderDrop() {
+    const o = selected.kind === "item" ? findIn(items, selected.code) : null;
+    dropBtn.disabled = !o;
+  }
+  dropBtn.onclick = function () {
+    const item = findIn(items, selected.code);
+    if (!item) return;
+    emit("hud:drop", { code: item.code });
+    items.splice(items.indexOf(item), 1);
+    clearSelection();
+    renderItems(); renderPreview(); renderDrop();    
+  };
+
+  
+  // ---------------------------------------------------------------
+  //  WEAPONS (right)
+  // ---------------------------------------------------------------
+  const weaponGrid = $("weaponGrid");
+  const equipBtn = $("equipBtn");
+
+  function renderWeapons() {
+    const keep = weaponGrid.scrollTop;
+    weaponGrid.innerHTML = "";
+    weapons.forEach(function (w) {
+      const card = document.createElement("div");
+      card.className = "h-card" + (selected.kind === "weapon" && selected.code === w.code ? " h-selected" : "");
+      card.dataset.r = w.rarity;
+      card.innerHTML = thumb(w) + '<div class="h-nm">' + w.name + '</div>' +
+                       (equipped.weapon === w.code ? '<span class="h-eq-badge">E</span>' : '');
+      card.onclick = function () { select("weapon", w.code); };
+      weaponGrid.appendChild(card);
+    });
+    weaponGrid.scrollTop = keep;
+    $("weaponCount").textContent = weapons.length + " / " + WEAPON_LIMIT;
+
+    const o = selected.kind === "weapon" ? findIn(weapons, selected.code) : null;
+    $("wName").textContent = o ? o.name : "SELECT A WEAPON";
+    $("wText").textContent = o ? o.rarity + "  \u00B7  DMG " + o.damage + "  \u00B7  " + o.description : "Tap a weapon to preview it in the circle.";
+    equipBtn.disabled = !o;
+    equipBtn.textContent = o && equipped.weapon === o.code ? "UNEQUIP" : "EQUIP";
+  }
+
+  equipBtn.onclick = function () {
+    const w = findIn(weapons, selected.code);
+    if (!w) return;
+    if (equipped.weapon === w.code) { equipped.weapon = null; showToast("UNEQUIPPED " + w.name); }
+    else { equipped.weapon = w.code; showToast("EQUIPPED " + w.name); }
+    emit("hud:equip", { slot: "weapon", code: equipped.weapon });
+    renderWeapons(); renderEquip(); fillCharacterTab();
+  };
+
+  // ---------------------------------------------------------------
+  //  EQUIPMENT tab
+  // ---------------------------------------------------------------
+  function renderEquip() {
+    const row = $("slotsRow");
+    row.innerHTML = "";
+    ["weapon", "armor", "accessory"].forEach(function (slot) {
+      const o = equippedObj(slot);
+      const el = document.createElement("div");
+      el.className = "h-eslot" + (o ? " h-filled" : "");
+      el.innerHTML = '<span class="h-eslot-label">' + slot.toUpperCase() + '</span>' +
+                     (o ? thumb(o) + '<div class="h-nm">' + o.name + '</div>' : '<div class="h-thumb"><span class="h-ph" style="opacity:.3">+</span></div><div class="h-nm" style="color:#9a96aa">EMPTY</div>');
+      el.onclick = function () {
+        if (!o) return;
+        equipped[slot] = null;
+        emit("hud:equip", { slot: slot, code: null });
+        showToast("UNEQUIPPED " + o.name);
+        renderWeapons(); renderEquip(); fillCharacterTab();
+      };
+      row.appendChild(el);
+    });
+
+    const grid = $("gearGrid");
+    const keep = grid.scrollTop;
+    grid.innerHTML = "";
+    gear.forEach(function (g) {
+      const card = document.createElement("div");
+      card.className = "h-card" + (selected.kind === "gear" && selected.code === g.code ? " h-selected" : "");
+      card.innerHTML = thumb(g) + '<div class="h-nm">' + g.name + '</div><div class="h-bonus">' + bonusText(g.bonus) + '</div>' +
+                       (equipped[g.slot] === g.code ? '<span class="h-eq-badge">E</span>' : '');
+      card.onclick = function () {
+        selected = { kind: "gear", code: g.code };
+        equipped[g.slot] = equipped[g.slot] === g.code ? null : g.code;
+        emit("hud:equip", { slot: g.slot, code: equipped[g.slot] });
+        renderWeapons(); renderEquip(); fillCharacterTab(); renderPreview();
+      };
+      grid.appendChild(card);
+    });
+    grid.scrollTop = keep;
+  }
+
+  // ---------------------------------------------------------------
+  //  CHARACTER tab
+  // ---------------------------------------------------------------
+  const xpBar = $("xpBar");
+  for (let i = 0; i < XP_SEGMENTS; i++) xpBar.appendChild(document.createElement("span"));
+
+  function fillCharacterTab() {
+    $("charTitle").textContent = player.name || $("playerName").textContent;
+    $("hCharPower").textContent = "POWER: " + player.power;
+
+    const need = xpNeeded(player.level);
+    $("xpLevel").textContent = "LV " + player.level;
+    $("xpNum").textContent = player.xp + " / " + need + " XP";
+    $("xpNext").textContent = (need - player.xp) + " XP TO LEVEL " + (player.level + 1);
+    const lit = Math.round((player.xp / need) * XP_SEGMENTS);
+    for (let i = 0; i < xpBar.children.length; i++) xpBar.children[i].classList.toggle("h-on", i < lit);
+
+    [["Strength", "strength"], ["Speed", "speed"], ["Defense", "defense"]].forEach(function (s) {
+      const base = player[s[1]], extra = bonusOf(s[1]);
+      $("stat" + s[0]).style.width = Math.min(100, base + extra) + "%";
+      $("val" + s[0]).innerHTML = base + (extra ? ' <b>+' + extra + '</b>' : "");
+    });
+  }
+
+  // ---------------------------------------------------------------
+  //  SETTINGS tab
+  // ---------------------------------------------------------------
+  function refreshSettings() {
+    $("soundBtn").textContent = settings.sound ? "ON" : "OFF";
+    $("musicRow").classList.toggle("h-off", !settings.sound);
+    $("sfxRow").classList.toggle("h-off", !settings.sound);
+    $("vibeBtn").textContent = settings.vibration ? "ON" : "OFF";
+    $("gfxBtn").textContent = settings.graphics;
+  }
+  $("soundBtn").onclick = function () { settings.sound = !settings.sound; refreshSettings(); emit("hud:setting", { key: "sound", value: settings.sound }); };
+  $("vibeBtn").onclick = function () {
+    settings.vibration = !settings.vibration;
+    if (settings.vibration && navigator.vibrate) navigator.vibrate(30);
+    refreshSettings(); emit("hud:setting", { key: "vibration", value: settings.vibration });
+  };
+  $("gfxBtn").onclick = function () {
+    const order = ["LOW", "MEDIUM", "HIGH"];
+    settings.graphics = order[(order.indexOf(settings.graphics) + 1) % order.length];
+    refreshSettings(); emit("hud:setting", { key: "graphics", value: settings.graphics });
+  };
+  $("musicVol").oninput = function () { settings.music = +this.value; $("musicVal").textContent = this.value; emit("hud:setting", { key: "music", value: settings.music }); };
+  $("sfxVol").oninput = function () { settings.sfx = +this.value; $("sfxVal").textContent = this.value; emit("hud:setting", { key: "sfx", value: settings.sfx }); };
+  refreshSettings();
+
+  // ---------------------------------------------------------------
+  //  extras: events, keyboard, and the HUD object main.js can call
+  // ---------------------------------------------------------------
+  function emit(name, detail) { document.dispatchEvent(new CustomEvent(name, { detail: detail })); }
+
+  // taps inside the menu should not reach the game underneath
+  ["pointerdown", "touchstart", "touchmove"].forEach(function (ev) {
+    orbScreen.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true });
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeOrb(); });
+
+  function replaceList(list, next) {
+    list.length = 0;
+    next.forEach(function (x) { list.push(x); });
+    if (selected.kind && !selectedObj()) clearSelection();
+    renderAll();
+  }
+
+  window.HUD = {
+    open: openOrb,
+    close: closeOrb,
+    toast: showToast,
+    addXp: addXp,
+    settings: settings,
+    // HUD.setPlayer({ name, money, level, xp, health, maxHealth, energy, maxEnergy, power, strength, speed, defense })
+    setPlayer: function (o) { Object.assign(player, o); updateHud(); fillCharacterTab(); },
+    // HUD.setLocation("EARTH \u00B7 RIVER VILLAGE", "OBJECTIVE: FIND THE SIGNAL")
+    setLocation: function (name, objective) {
+      if (name != null) document.getElementById("locationName").textContent = name;
+      if (objective != null) document.getElementById("objective").textContent = objective;
+    },
+    setItems: function (list) { replaceList(items, list); },
+    setWeapons: function (list) { replaceList(weapons, list); },
+    setGear: function (list) { replaceList(gear, list); },
+    addItem: function (item) {
+      const have = findIn(items, item.code);
+      if (have) have.amount += item.amount || 1;
+      else items.push(Object.assign({ amount: 1, image: "", type: "misc", value: 0, description: "" }, item));
+      renderAll();
+    },
+    equip: function (slot, code) { equipped[slot] = code; renderAll(); },
+    getPlayer: function () { return player; }
+  };
+
+})();
+
+
+// COMPASS: builds the number strip (every 15°) and exposes window.setCompass(deg)
+(function () {
+  const track = document.getElementById('compassTrack');
+  if (!track) return;
+  const STEP = 15, W = 48, PER = 360 / STEP;          // 24 labels per lap, 48px each
+  const NAMES = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+
+  let html = '';
+  for (let lap = 0; lap < 3; lap++) {                  // 3 laps so it wraps smoothly past 0/360
+    for (let d = 0; d < 360; d += STEP) {
+      html += NAMES[d] ? `<span class="cardinal">${NAMES[d]}</span>` : `<span>${d}</span>`;
+    }
+  }
+  track.innerHTML = html;
+
+  let last = -1;
+  window.setCompass = function (deg) {
+    deg = ((deg % 360) + 360) % 360;
+    const r = Math.round(deg);
+    if (r === last) return;                            // skip when nothing changed
+    last = r;
+    const x = (PER + deg / STEP) * W + W / 2;          // centre of the current heading in the middle lap
+    track.style.transform = `translateX(${-x}px)`;
+    const readout = document.getElementById('compassDeg');
+    if (readout) readout.textContent = r;
+  };
+  window.setCompass(0);
+})();
+
+// WEAPON BAR: tap a tab to select it; setAmmo(slot, magazine, reserve) updates the numbers
+(function () {
+  const tabs = document.querySelectorAll('.wtab');
+  tabs.forEach(t => t.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    tabs.forEach(x => x.classList.toggle('on', x === t));
+    window.dispatchEvent(new CustomEvent('weapon-select', { detail: t.dataset.slot }));
+  }));
+
+  window.setAmmo = function (slot, mag, reserve) {
+    const S = slot === 'primary' ? 'Primary' : 'Secondary';
+    const a = document.getElementById('ammo' + S);
+    const r = document.getElementById('reserve' + S);
+    if (a) a.textContent = mag;
+    if (r) r.textContent = reserve;
+  };
+})();
+

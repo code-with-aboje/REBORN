@@ -1,0 +1,1111 @@
+// src/build.js
+// Build mode. A menu button (three lines) opens one big panel split in two:
+// materials on the left, the types of the selected material on the right.
+// A tools panel (including scale) stays on the right side. The middle stays open so you can see the world.
+// Placing and editing happens in the real world with gizmos.
+import {
+  MeshBuilder, StandardMaterial, Color3, Matrix, Quaternion, Vector3,
+  GizmoManager, PointerEventTypes, DynamicTexture, SceneLoader, Mesh
+} from "@babylonjs/core";
+import "@babylonjs/loaders/glTF";   // lets Babylon read .glb files
+import * as Physics from "./physics.js";
+import * as Grass from "./grass.js";
+import * as Mud from "./mud.js";
+// ---- numbers you can change ----
+const ROT_STEP = Math.PI / 12;     // rotate in steps of 15 degrees
+const SCALE_MIN = 0.5;             // smallest size on any side
+const SCALE_MAX = 2;               // biggest size on any side
+const SCALE_STEP = 0.05;           // scale moves in steps of this much
+const GIZMO_SIZE = 1.5;            // bigger arrows are easier to grab with a finger
+const PLACE_DISTANCE = 3;          // new pieces appear this far in front of her (meters)
+const SAVE_KEY = "reborn_build";
+const KEEP_CLEAR_RADIUS = 0.8;     // a piece can't be placed this close to her or the spawn point (meters)
+const KEEP_CLEAR_HEIGHT = 2.6;     // ...up to this height above her feet
+const SNAPS = [
+  { label: "SNAP 1M", dist: 1 },
+  { label: "SNAP 0.1M", dist: 0.1 },
+  { label: "SNAP OFF", dist: 0 }
+];
+
+const CELL_SIZE = 10;        // metres per grid cell
+const ACTIVE_RADIUS = 30;    // pieces within this distance of her get colliders
+const CHECK_EVERY = 0.25;    // seconds between collider updates
+// --------------------------------
+
+// pieces she owns. size = [width, height, depth] in metres. Real models replace these later.
+// cat = the material group it is listed under in the menu.
+const CATALOG = [
+  { id: "floor", cat: "FLOORS", name: "FLOOR", pack: "Sci-fi pack", size: [2, 0.2, 2], color: [0.55, 0.6, 0.7], model: "/models/build/floors/japan_floor_small.glb",thumb: "/images/build/thumb/japan_floor.png" },
+  { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6] },
+  { id: "door",   cat: "WALLS",     name: "DOOR",   pack: "Neon set",    size: [1.6, 2.4, 0.15], color: [0.35, 0.25, 0.18] },
+  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95] },
+  { id: "roof",   cat: "ROOFS",     name: "ROOF",   pack: "Roof pack",   size: [2, 0.2, 2],      color: [0.25, 0.27, 0.3] },
+  { id: "pillar", cat: "STRUCTURE", name: "PILLAR", pack: "Roof pack",   size: [0.5, 3, 0.5],    color: [0.8, 0.8, 0.82] },
+  { id: "stairs", cat: "STRUCTURE", name: "STAIRS", pack: "Stair kit",   size: [2, 3, 2],        color: [0.6, 0.6, 0.62] },
+  { id: "crate",  cat: "PROPS",     name: "CRATE",  pack: "Free",        size: [1, 1, 1],        color: [0.55, 0.4, 0.25] },
+  { id: "bench",  cat: "PROPS",     name: "BENCH",  pack: "Free",        size: [2, 0.5, 0.6],    color: [0.5, 0.35, 0.2] },
+  { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7] }
+];
+
+// the material list in the menu, built from CATALOG: [{ name, defs: [...] }]
+const MATERIALS = [];
+for (const def of CATALOG) {
+  let m = MATERIALS.find(x => x.name === def.cat);
+  if (!m) { m = { name: def.cat, defs: [] }; MATERIALS.push(m); }
+  m.defs.push(def);
+}
+
+// grass and terrain tools sit in the menu too. They are not pieces, so they have no size
+MATERIALS.push({
+  name: "GRASS",
+  defs: [
+    { id: "grass_paint", name: "PAINT", tool: "paint", kind: "grass", color: [0.35, 0.6, 0.2] },
+    { id: "grass_erase", name: "ERASE", tool: "erase", kind: "grass", color: [0.45, 0.45, 0.45] }
+  ]
+});
+MATERIALS.push({
+  name: "TERRAIN",
+  defs: [
+    { id: "mud_paint", name: "MUD", tool: "paint", kind: "mud", color: [0.42, 0.28, 0.18] },
+    { id: "mud_erase", name: "CLEAR MUD", tool: "erase", kind: "mud", color: [0.5, 0.5, 0.5] }
+  ]
+});
+
+let scene = null, getPos = null, getFacing = null, getSpawn = null, gm = null;
+let building = false;
+let buildOn = true;   // false in zones where building is off (Doom)
+let paintMode = false;     // PAINT GRASS tool is on
+let eraseMode = false;     // ERASE GRASS tool is on
+let brushKind = "grass";   // "grass" or "mud": what the paint and erase tools work on
+let grassWarned = false;   // shows the "too close" message once per stroke
+let grassDown = false;     // finger or mouse is held down while painting
+let editing = null;          // { piece, isNew, proxy } while one piece is being edited
+let currentMode = "move";
+let snapIndex = 2;           // 0 = 1 m steps, 1 = 0.1 m steps, 2 = smooth
+let matIndex = 0;            // which material is selected in the menu
+let menuOpen = false;
+let send = null;             // sends a message to the server (given by game.js)
+const pieces = [];           // every placed piece: { uid, id, x, y, z, q, sx, sy, sz, col }
+
+// a unique id for each piece. Random, so two players can never make the same one
+function newUid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+const types = {};            // piece id -> { def, master, order: [uid, ...] }
+
+// would this mesh's box trap a person standing at "feet"? thin floors she can step onto are allowed
+function overlapsStandingAt(m, feet) {
+  if (!feet) return false;
+  m.computeWorldMatrix(true);
+  m.refreshBoundingInfo();
+  const b = m.getBoundingInfo().boundingBox;
+  const r = KEEP_CLEAR_RADIUS;
+  return b.maximumWorld.x > feet.x - r && b.minimumWorld.x < feet.x + r &&
+         b.maximumWorld.z > feet.z - r && b.minimumWorld.z < feet.z + r &&
+         b.maximumWorld.y > feet.y + 0.3 && b.minimumWorld.y < feet.y + KEEP_CLEAR_HEIGHT;
+}
+
+// the lowest point of a mesh in the world (keeps pieces from sinking into the ground)
+function lowestY(m) {
+  m.computeWorldMatrix(true);
+  m.refreshBoundingInfo();
+  return m.getBoundingInfo().boundingBox.minimumWorld.y;
+}
+
+// ---------------------------------------------------------------
+//  pieces: drawing (thin instances) and colliders
+// ---------------------------------------------------------------
+function makeBoxMaster(def) {
+  const master = MeshBuilder.CreateBox("buildMaster_" + def.id,
+    { width: def.size[0], height: def.size[1], depth: def.size[2] }, scene);
+  const mat = new StandardMaterial("buildMat_" + def.id, scene);
+  mat.diffuseColor = new Color3(def.color[0], def.color[1], def.color[2]);
+  mat.specularColor = new Color3(0.05, 0.05, 0.05);
+  master.material = mat;
+  return master;
+}
+
+// sets the master mesh up for picking and thin instances
+function setMaster(def, master) {
+  master.name = "buildMaster_" + def.id;
+  master.isPickable = true;
+  master.thinInstanceEnablePicking = true;
+  master.alwaysSelectAsActiveMesh = true;
+  master.setEnabled(false);
+  types[def.id].master = master;
+  rebuild(def.id);
+}
+
+function makeTypes() {
+  for (const def of CATALOG) {
+    types[def.id] = { def, master: null, order: [] };
+    if (def.model) loadModel(def);
+    else setMaster(def, makeBoxMaster(def));
+  }
+}
+
+// loads the .glb, scales it to fit the piece's size, and uses it as the master mesh
+async function loadModel(def) {
+  const url = def.model;
+  const cut = url.lastIndexOf("/") + 1;
+  try {
+    const res = await SceneLoader.ImportMeshAsync("", url.slice(0, cut), url.slice(cut), scene);
+
+    // merge all the parts into one mesh (thin instances need exactly one mesh)
+    const parts = res.meshes.filter(m => m.getTotalVertices() > 0);
+    if (parts.length === 0) throw new Error("no geometry in " + url);
+    const master = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
+
+    // remove the leftover loader nodes
+    res.meshes.forEach(m => { if (m !== master && !m.isDisposed()) m.dispose(); });
+    res.transformNodes.forEach(n => n.dispose());
+
+    // scale to the CATALOG size, and move the centre to (0,0,0) like the box
+    master.computeWorldMatrix(true);
+    master.refreshBoundingInfo();
+    const bb = master.getBoundingInfo().boundingBox;
+    const ext = bb.extendSize.scale(2);
+    const s = new Vector3(def.size[0] / ext.x, def.size[1] / ext.y, def.size[2] / ext.z);
+    master.scaling = s;
+    master.position = bb.center.multiply(s).negate();
+    master.bakeCurrentTransformIntoVertices();
+
+    setMaster(def, master);
+    console.log("build: loaded", url);
+  } catch (err) {
+    console.error("build: could not load", url, err);
+    setMaster(def, makeBoxMaster(def));   // fall back to the box so nothing breaks
+  }
+}
+
+function pieceMatrix(p) {
+  return Matrix.Compose(new Vector3(p.sx, p.sy, p.sz), p.q, new Vector3(p.x, p.y, p.z));
+}
+
+// redraws every piece of one type (skipUid = a piece being edited right now)
+function rebuild(typeId, skipUid) {
+  const t = types[typeId];
+  const list = pieces.filter(p => p.id === typeId && p.uid !== skipUid);
+  t.order = list.map(p => p.uid);
+  if (!t.master) return;   // NEW: model still loading
+  if (list.length === 0 || !buildOn) { t.master.setEnabled(false); return; }
+  const buf = new Float32Array(list.length * 16);
+  list.forEach((p, i) => pieceMatrix(p).copyToArray(buf, i * 16));
+  t.master.setEnabled(true);
+  t.master.thinInstanceSetBuffer("matrix", buf, 16, false);
+  t.master.thinInstanceRefreshBoundingInfo(true);
+}
+
+function addCollider(p) {
+  const d = types[p.id].def.size;
+  p.col = Physics.addBox(p.x, p.y, p.z, d[0] * p.sx / 2, d[1] * p.sy / 2, d[2] * p.sz / 2,
+    p.q.x, p.q.y, p.q.z, p.q.w);
+}
+
+function dropCollider(p) {
+  if (p.col) { Physics.removeBox(p.col); p.col = null; }
+}
+
+// ---------------------------------------------------------------
+//  spatial grid: pieces are stored by the 10 m cell they sit in
+// ---------------------------------------------------------------
+const grid = new Map();      // "cx,cz" -> Set of pieces
+const activePieces = new Set();
+let colliderTimer = 0;
+
+function cellKey(x, z) {
+  return Math.floor(x / CELL_SIZE) + "," + Math.floor(z / CELL_SIZE);
+}
+
+function gridAdd(p) {
+  const k = cellKey(p.x, p.z);
+  if (!grid.has(k)) grid.set(k, new Set());
+  grid.get(k).add(p);
+  p.cellKey = k;
+}
+
+function gridRemove(p) {
+  const set = grid.get(p.cellKey);
+  if (set) {
+    set.delete(p);
+    if (set.size === 0) grid.delete(p.cellKey);
+  }
+  p.cellKey = null;
+}
+
+// every piece in the cells around a point, within ACTIVE_RADIUS
+function piecesNear(x, z) {
+  const found = [];
+  const reach = Math.ceil(ACTIVE_RADIUS / CELL_SIZE);
+  const cx = Math.floor(x / CELL_SIZE), cz = Math.floor(z / CELL_SIZE);
+  const r2 = ACTIVE_RADIUS * ACTIVE_RADIUS;
+
+  for (let i = -reach; i <= reach; i++) {
+    for (let j = -reach; j <= reach; j++) {
+      const set = grid.get((cx + i) + "," + (cz + j));
+      if (!set) continue;
+      for (const p of set) {
+        const dx = p.x - x, dz = p.z - z;
+        if (dx * dx + dz * dz < r2) found.push(p);
+      }
+    }
+  }
+  return found;
+}
+
+// gives colliders to pieces near her, takes them away from pieces that are far
+function updateColliders(dt, px, pz) {
+  if (!buildOn) return;
+  colliderTimer -= dt;
+  if (colliderTimer > 0) return;
+  colliderTimer = CHECK_EVERY;
+
+  const nowNear = new Set(piecesNear(px, pz));
+
+  // pieces that just left the radius
+  for (const p of activePieces) {
+    if (!nowNear.has(p)) {
+      dropCollider(p);
+      activePieces.delete(p);
+    }
+  }
+  // pieces that just came into the radius
+  for (const p of nowNear) {
+    if (!activePieces.has(p)) {
+      addCollider(p);
+      activePieces.add(p);
+    }
+  }
+}
+// ---------------------------------------------------------------
+//  shared building: the server keeps the pieces, everyone sees the same ones
+// ---------------------------------------------------------------
+function pieceData(p) {
+  return {
+    uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z,
+    q: [p.q.x, p.q.y, p.q.z, p.q.w], sx: p.sx, sy: p.sy, sz: p.sz
+  };
+}
+
+function pieceFromData(d) {
+  return {
+    uid: d.uid, id: d.id, x: d.x, y: d.y, z: d.z,
+    q: new Quaternion(d.q[0], d.q[1], d.q[2], d.q[3]),
+    sx: d.sx, sy: d.sy, sz: d.sz, col: null
+  };
+}
+
+// redraws one type, but keeps hiding the piece she is editing right now
+function rebuildKeep(typeId) {
+  const skip = editing && !editing.isNew && editing.piece.id === typeId ? editing.piece.uid : undefined;
+  rebuild(typeId, skip);
+}
+
+// takes a piece out of the world (drawing, collider, grid, list) without redrawing
+function removePiece(p) {
+  dropCollider(p);
+  activePieces.delete(p);
+  if (p.cellKey) gridRemove(p);
+  pieces.splice(pieces.indexOf(p), 1);
+}
+
+// the whole list from the server (sent when you join)
+export function netLoadAll(list) {
+  if (editing) finishEdit(false);
+  while (pieces.length) removePiece(pieces[0]);
+  for (const d of list) {
+    if (!types[d.id]) continue;
+    const p = pieceFromData(d);
+    pieces.push(p);
+    gridAdd(p);
+  }
+  Object.keys(types).forEach(id => rebuild(id));
+  refreshUi();
+  if (list.length === 0) uploadOldLocalSave();
+}
+
+// another player placed or changed a piece
+export function netSet(d) {
+  if (!types[d.id]) return;
+  const old = pieces.find(x => x.uid === d.uid);
+  if (old) {
+    if (editing && editing.piece === old) return;   // she is editing this one right now, her version wins
+    removePiece(old);
+  }
+  const p = pieceFromData(d);
+  pieces.push(p);
+  gridAdd(p);
+  rebuildKeep(p.id);
+  refreshUi();
+}
+
+// another player deleted a piece
+export function netDel(uid) {
+  const p = pieces.find(x => x.uid === uid);
+  if (!p) return;
+  if (editing && editing.piece === p) {              // it vanished while she was editing it
+    gm.attachToMesh(null);
+    removeProxy(editing.proxy);
+    editing = null;
+    window.cameraLocked = false;
+    if (window.HUD) HUD.toast("SOMEONE DELETED THAT PIECE");
+  }
+  removePiece(p);
+  rebuildKeep(p.id);
+  refreshUi();
+}
+
+// pieces saved on this device before building was shared: if the server is empty, send them up once
+function uploadOldLocalSave() {
+  let data = [];
+  try { data = JSON.parse(localStorage.getItem(SAVE_KEY)) || []; } catch (e) {}
+  if (!data.length || !send) return;
+  for (const d of data) {
+    if (!types[d.id]) continue;
+    const old = d.s || 1;
+    const q = Array.isArray(d.q) ? d.q : (() => {
+      const e = Quaternion.FromEulerAngles(0, d.rot || 0, 0);
+      return [e.x, e.y, e.z, e.w];
+    })();
+    const piece = {
+      uid: newUid(), id: d.id, x: d.x, y: d.y, z: d.z, q,
+      sx: d.sx || old, sy: d.sy || old, sz: d.sz || old
+    };
+    send({ type: "build_set", piece });
+    netSet(piece);
+  }
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+}
+// ---------------------------------------------------------------
+//  editing one piece: a see-through copy ("proxy") carries the gizmo
+// ---------------------------------------------------------------
+function makeProxy(p) {
+  const def = types[p.id].def;
+  const m = MeshBuilder.CreateBox("buildProxy",
+    { width: def.size[0], height: def.size[1], depth: def.size[2] }, scene);
+  const mat = new StandardMaterial("buildProxyMat", scene);
+  mat.diffuseColor = new Color3(0.2, 0.9, 0.5);
+  mat.emissiveColor = new Color3(0.05, 0.3, 0.15);
+  mat.alpha = 0.6;
+  m.material = mat;
+  m.isPickable = false;
+  m.position.set(p.x, p.y, p.z);
+  m.rotationQuaternion = p.q.clone();
+  m.scaling.set(p.sx, p.sy, p.sz);
+  return m;
+}
+
+function readProxy(p, m) {
+  p.x = m.position.x;
+  p.y = m.position.y;
+  p.z = m.position.z;
+  p.q = m.rotationQuaternion.clone();
+  p.q.normalize();
+  const step = v => Math.round(v / SCALE_STEP) * SCALE_STEP;
+  p.sx = step(m.scaling.x);
+  p.sy = step(m.scaling.y);
+  p.sz = step(m.scaling.z);
+}
+
+function removeProxy(m) {
+  if (m.material) m.material.dispose();
+  m.dispose();
+}
+
+function startEdit(p, isNew) {
+  if (editing) return;
+  if (!isNew) {
+    dropCollider(p);
+    activePieces.delete(p);
+    gridRemove(p);
+    rebuild(p.id, p.uid);
+  }
+  const proxy = makeProxy(p);
+  editing = { piece: p, isNew, proxy };
+  gm.attachToMesh(proxy);
+  setMode("move");
+  refreshUi();
+}
+
+function finishEdit(commit) {
+  if (!editing) return false;
+  const { piece: p, isNew, proxy } = editing;
+  if (commit) {
+    // never place a piece on top of her or on top of the spawn point: she would get trapped inside it
+    const blocked = overlapsStandingAt(proxy, getPos()) || (getSpawn && overlapsStandingAt(proxy, getSpawn()));
+    if (blocked) {
+      if (window.HUD) HUD.toast("TOO CLOSE TO YOU. MOVE IT AWAY");
+      return false;
+    }
+  }
+  gm.attachToMesh(null);
+  if (commit) {
+    readProxy(p, proxy);
+    if (isNew) pieces.push(p);
+  }
+  removeProxy(proxy);
+  editing = null;
+  window.cameraLocked = false;
+  if (commit || !isNew) gridAdd(p);     // back in the grid; colliders come from updateColliders
+  rebuild(p.id);
+  if (commit && send) send({ type: "build_set", piece: pieceData(p) });
+  refreshUi();
+  return true;
+}
+
+function deleteEdit() {
+  if (!editing) return;
+  const { piece: p, isNew, proxy } = editing;
+  gm.attachToMesh(null);
+  removeProxy(proxy);
+  editing = null;
+  window.cameraLocked = false;
+  if (!isNew) {
+    pieces.splice(pieces.indexOf(p), 1);
+    if (send) send({ type: "build_del", uid: p.uid });
+  }
+  rebuild(p.id);
+  refreshUi();
+}
+
+function placeNew(def) {
+  if (!building) return;
+  if (editing) finishEdit(false);
+  const pos = getPos();
+  const f = getFacing();
+  const s = 1;
+  const base = Math.round(pos.y * 10) / 10;
+  const p = {
+    uid: newUid(), id: def.id, sx: s, sy: s, sz: s,
+    x: Math.round(pos.x + Math.sin(f) * PLACE_DISTANCE),
+    y: base + def.size[1] * s / 2,
+    z: Math.round(pos.z + Math.cos(f) * PLACE_DISTANCE),
+    q: Quaternion.Identity(), col: null
+  };
+  startEdit(p, true);
+}
+
+// DUPLICATE: the piece being edited is placed where it is, and a copy of it
+// appears right beside it (one piece-width along its own length), ready to move.
+// Tap DUPLICATE again and again to build a long wall or a big floor.
+function duplicateEdit() {
+  if (!editing) return;
+  const src = editing.piece;
+  if (!finishEdit(true)) return;                         // the original stays where it is
+  const def = types[src.id].def;
+  const side = new Vector3(1, 0, 0);
+  side.rotateByQuaternionToRef(src.q, side);   // which way is "along its length"
+  const gap = def.size[0] * src.sx;            // one piece-width, so the copy sits end to end
+  const copy = {
+    uid: newUid(), id: src.id,
+    x: src.x + side.x * gap,
+    y: src.y + side.y * gap,
+    z: src.z + side.z * gap,
+    q: src.q.clone(), sx: src.sx, sy: src.sy, sz: src.sz, col: null
+  };
+  startEdit(copy, true);
+  const low = lowestY(editing.proxy);          // never start under the ground
+  if (low < 0) editing.proxy.position.y -= low;
+  updateFoot();
+}
+
+// ---------------------------------------------------------------
+//  gizmos (the draggable arrows, rings and boxes in the real world)
+// ---------------------------------------------------------------
+function setupGizmos() {
+  gm = new GizmoManager(scene);
+  gm.usePointerToAttachGizmos = false;
+  gm.positionGizmoEnabled = true;
+  gm.rotationGizmoEnabled = true;
+  gm.scaleGizmoEnabled = true;
+
+  const pg = gm.gizmos.positionGizmo;
+  const rg = gm.gizmos.rotationGizmo;
+  const sg = gm.gizmos.scaleGizmo;
+  if (!pg || !rg || !sg) { console.warn("build: gizmos could not be created"); return; }
+
+  pg.snapDistance = SNAPS[snapIndex].dist;
+  pg.scaleRatio = GIZMO_SIZE;
+  pg.updateGizmoRotationToMatchAttachedMesh = false;
+
+  rg.snapDistance = ROT_STEP;
+  rg.scaleRatio = GIZMO_SIZE;
+  rg.updateGizmoRotationToMatchAttachedMesh = false;
+
+  sg.snapDistance = SCALE_STEP;
+  sg.scaleRatio = GIZMO_SIZE;
+
+  [pg, rg, sg].forEach(g => {
+    g.onDragStartObservable.add(() => { window.cameraLocked = true; });
+    g.onDragEndObservable.add(() => { window.cameraLocked = false; });
+  });
+
+  let lowBefore = 0;
+  sg.onDragStartObservable.add(() => {
+    if (!editing) return;
+    lowBefore = lowestY(editing.proxy);
+  });
+  sg.onDragEndObservable.add(() => {
+    if (!editing) return;
+    const sc = editing.proxy.scaling;
+    const fix = v => Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, v)) / SCALE_STEP) * SCALE_STEP;
+    sc.set(fix(sc.x), fix(sc.y), fix(sc.z));
+    editing.proxy.position.y += lowBefore - lowestY(editing.proxy);
+    updateFoot();
+  });
+
+  const keepAboveGround = () => {
+    if (!editing) return;
+    const low = lowestY(editing.proxy);
+    if (low < 0) editing.proxy.position.y -= low;
+    updateFoot();
+  };
+  pg.onDragEndObservable.add(keepAboveGround);
+  rg.onDragEndObservable.add(keepAboveGround);
+
+  gm.positionGizmoEnabled = false;
+  gm.rotationGizmoEnabled = false;
+  gm.scaleGizmoEnabled = false;
+
+  // keep the info strip in step with the piece being edited (throttled)
+  let lastFoot = 0;
+  scene.onBeforeRenderObservable.add(() => {
+    if (!editing) return;
+    const now = performance.now();
+    if (now - lastFoot < 150) return;
+    lastFoot = now;
+    updateFoot();
+  });
+}
+
+function cycleSnap() {
+  snapIndex = (snapIndex + 1) % SNAPS.length;
+  const g = gm && gm.gizmos.positionGizmo;
+  if (g) g.snapDistance = SNAPS[snapIndex].dist;
+  refreshUi();
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  gm.positionGizmoEnabled = mode === "move";
+  gm.rotationGizmoEnabled = mode === "rotate";
+  gm.scaleGizmoEnabled = mode === "scale";
+  refreshUi();
+}
+
+// tap a placed piece to edit it
+function setupTapping() {
+  scene.onPointerObservable.add(info => {
+    if (!building || editing || paintMode || eraseMode) return;
+    if (info.type !== PointerEventTypes.POINTERTAP) return;
+    const pick = scene.pick(scene.pointerX, scene.pointerY, m => m.name.indexOf("buildMaster_") === 0);
+    if (!pick || !pick.hit || pick.thinInstanceIndex === undefined || pick.thinInstanceIndex < 0) return;
+    for (const id in types) {
+      const t = types[id];
+      if (pick.pickedMesh !== t.master) continue;
+      const uid = t.order[pick.thinInstanceIndex];
+      const p = pieces.find(x => x.uid === uid);
+      if (p) startEdit(p, false);
+      return;
+    }
+  });
+}
+// how far around her feet (in metres) grass is not allowed to start
+const NO_GRASS_RADIUS = 2.5;
+
+// the ground point under the finger, or null if it isn't a flat floor surface.
+// walls are skipped, and so are the piece previews and the placed pieces
+function groundPoint() {
+  const pick = scene.pick(scene.pointerX, scene.pointerY, m =>
+    m.isPickable && m.isEnabled() &&
+    m.name !== "buildProxy" &&
+    m.name.indexOf("buildMaster_") !== 0);
+  if (!pick || !pick.hit) return null;
+
+  // only surfaces that face upward count as floor
+  const n = pick.getNormal(true, false);
+  if (!n || n.y < 0.6) return null;
+
+  return pick.pickedPoint;
+}
+
+// true if a point on the ground is inside the clear circle around her feet
+function tooCloseToHer(p) {
+  const feet = getPos();
+  if (!feet) return false;
+  const dx = p.x - feet.x, dz = p.z - feet.z;
+  return dx * dx + dz * dz < NO_GRASS_RADIUS * NO_GRASS_RADIUS;
+}
+// drag to paint or erase grass or mud while the tool is on.
+// the camera only locks when the press starts on a spot that can be painted
+function setupGrassPaint() {
+  scene.onPointerObservable.add(info => {
+    if (!building || editing || !(paintMode || eraseMode)) return;
+    const mud = brushKind === "mud";
+    const t = info.type;
+    // a second finger is turning the camera: end any stroke and do nothing
+    if (window.multiTouch) {
+      if (grassDown) (mud ? Mud.saveMud() : Grass.saveGrass());
+      grassDown = false;
+      window.cameraLocked = false;
+      return;
+    }
+    if (t === PointerEventTypes.POINTERDOWN) {
+      grassWarned = false;
+      const p = groundPoint();
+      const canPaint = !!p && (eraseMode || !tooCloseToHer(p));
+      grassDown = canPaint;
+      window.cameraLocked = canPaint;
+      if (p && !canPaint && paintMode && window.HUD && !grassWarned) {
+        HUD.toast("TOO CLOSE TO YOU. PAINT FARTHER AWAY");
+        grassWarned = true;
+      }
+      return;
+    }
+
+    if (t === PointerEventTypes.POINTERUP) {
+      if (grassDown) (mud ? Mud.saveMud() : Grass.saveGrass());
+      grassDown = false;
+      window.cameraLocked = false;
+      return;
+    }
+
+    if (t !== PointerEventTypes.POINTERMOVE || !grassDown) return;
+    const p = groundPoint();
+    if (!p) return;
+
+    if (paintMode) {
+      if (tooCloseToHer(p)) return;
+      if (mud) Mud.paintMud(p.x, p.y, p.z);
+      else Grass.paintAt(p.x, p.y, p.z, (x, z) => tooCloseToHer({ x, z }));
+    } else {
+      if (mud) Mud.eraseMud(p.x, p.y, p.z);
+      else Grass.eraseAt(p.x, p.y, p.z);
+    }
+  });
+}
+
+// ---------------------------------------------------------------
+//  grass brush cursor: a soft ring on the ground that follows the finger or mouse
+// ---------------------------------------------------------------
+const CURSOR_COLORS = {
+  paint: [0.45, 0.95, 0.35],    // green while painting
+  erase: [0.95, 0.95, 0.95],    // white while erasing
+  blocked: [1.0, 0.35, 0.3],     // red when too close to her
+  mud: [0.55, 0.38, 0.22],      // brown while painting mud
+};
+let cursorMesh = null;
+const cursorMats = {};
+let cursorState = "";
+let cursorLast = 0;
+
+// a soft disc: bright in the middle, fading out at the edge
+function makeSoftTexture(rgb) {
+  const size = 128;
+  const dt = new DynamicTexture("softCursor", size, scene, false);
+  dt.hasAlpha = true;
+  const ctx = dt.getContext();
+  const c = rgb.map(v => Math.round(v * 255));
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0.0,  `rgba(${c[0]},${c[1]},${c[2]},0.45)`);
+  g.addColorStop(0.7,  `rgba(${c[0]},${c[1]},${c[2]},0.35)`);
+  g.addColorStop(0.9,  `rgba(${c[0]},${c[1]},${c[2]},0.18)`);
+  g.addColorStop(1.0,  `rgba(${c[0]},${c[1]},${c[2]},0.0)`);
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  dt.update();
+  return dt;
+}
+
+function makeCursorMat(rgb) {
+  const m = new StandardMaterial("cursorMat", scene);
+  const dt = makeSoftTexture(rgb);
+  m.disableLighting = true;
+  m.emissiveTexture = dt;
+  m.emissiveColor = new Color3(1, 1, 1);
+  m.diffuseColor = new Color3(0, 0, 0);
+  m.opacityTexture = dt;
+  m.backFaceCulling = false;
+  m.disableDepthWrite = true;
+  return m;
+}
+
+function setupBrushCursor() {
+  cursorMats.paint = makeCursorMat(CURSOR_COLORS.paint);
+  cursorMats.erase = makeCursorMat(CURSOR_COLORS.erase);
+  cursorMats.blocked = makeCursorMat(CURSOR_COLORS.blocked);
+  cursorMats.mud = makeCursorMat(CURSOR_COLORS.mud);
+
+  cursorMesh = MeshBuilder.CreateDisc("grassCursor",
+    { radius: Grass.BRUSH_RADIUS, tessellation: 40 }, scene);
+  cursorMesh.rotation.x = Math.PI / 2;   // lay the disc flat on the ground
+  cursorMesh.isPickable = false;
+  cursorMesh.material = cursorMats.paint;
+  cursorMesh.setEnabled(false);
+
+  scene.onBeforeRenderObservable.add(updateBrushCursor);
+}
+
+// runs every frame, but only picks the ground about 30 times a second
+function updateBrushCursor() {
+  if (!cursorMesh) return;
+  const on = building && !editing && !menuOpen && (paintMode || eraseMode);
+  if (!on) {
+    cursorMesh.setEnabled(false);
+    return;
+  }
+
+  const now = performance.now();
+  if (now - cursorLast < 30) return;
+  cursorLast = now;
+
+  const p = groundPoint();
+  if (!p) {
+    cursorMesh.setEnabled(false);
+    return;
+  }
+
+  cursorMesh.position.set(p.x, p.y + 0.03, p.z);   // slightly above the ground so it doesn't flicker
+
+  let state = paintMode ? (brushKind === "mud" ? "mud" : "paint") : "erase";
+  if (paintMode && tooCloseToHer(p)) state = "blocked";
+  if (state !== cursorState) {
+    cursorMesh.material = cursorMats[state];
+    cursorState = state;
+  }
+  cursorMesh.setEnabled(true);
+}
+// switches the paint or erase tool on or off for grass or mud.
+// tapping the same tool for the same kind again turns it off
+function setPaint(which, kind = "grass") {
+  if (editing) finishEdit(false);
+  const wasOn = (which === "paint" ? paintMode : eraseMode) && brushKind === kind;
+  paintMode = which === "paint" && !wasOn;
+  eraseMode = which === "erase" && !wasOn;
+  brushKind = kind;
+  if (window.HUD && (paintMode || eraseMode)) {
+    const what = kind === "mud" ? "MUD" : "GRASS";
+    HUD.toast(paintMode ? "DRAG ON THE GROUND TO PAINT " + what : "DRAG OVER " + what + " TO ERASE");
+  }
+  refreshUi();
+}
+// ---------------------------------------------------------------
+//  build UI: menu button -> one big panel (materials | types), tools panel on the right
+// ---------------------------------------------------------------
+const CSS = `
+#bdRoot{position:absolute;top:0;left:0;right:0;bottom:0;z-index:15;pointer-events:none;font-family:'Orbitron',sans-serif}
+#bdOpen{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);pointer-events:auto}
+#bdRoot.building #bdOpen{display:none}
+
+#bdMenu{position:absolute;top:0;left:0;width:40px;height:40px;padding:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;border:1px solid #1fb6ef;background:rgba(6,12,22,.94);cursor:pointer;pointer-events:auto;touch-action:manipulation}
+#bdMenu span{display:block;width:18px;height:2px;background:#7fdcff}
+#bdRoot.building #bdMenu{display:flex}
+#bdMenu.on{background:#1f6fd0}
+#bdMenu.on span{background:#fff}
+
+#bdBig{position:absolute;top:0;left:40px;right:118px;bottom:var(--bd-bottom,34%);display:none;grid-template-columns:130px 1fr;grid-template-rows:minmax(0,1fr);box-sizing:border-box;background:rgba(10,18,32,.95);border:1px solid #1fb6ef;color:#cfeeff;pointer-events:auto}
+#bdRoot.building.menu #bdBig{display:grid}
+.bd-lcol{display:flex;flex-direction:column;min-height:0;border-right:1px solid rgba(31,182,239,.35)}
+.bd-rcol{display:flex;flex-direction:column;min-height:0;min-width:0}
+.bd-h{font-size:10px;letter-spacing:.2em;color:#7fdcff;padding:8px 10px;border-bottom:1px solid rgba(31,182,239,.35);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bd-mlist{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px}
+.bd-mat{flex:none;display:flex;align-items:center;gap:8px;padding:9px 8px;border:1px solid rgba(31,182,239,.4);background:rgba(31,111,208,.1);font-size:10px;letter-spacing:.06em;color:#cfeeff;cursor:pointer}
+.bd-mat.sel{background:#1f6fd0;border-color:#1f6fd0;color:#fff}
+.bd-sw{flex:none;width:12px;height:12px;border:1px solid rgba(255,255,255,.5)}
+.bd-tgrid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;padding:8px;align-content:start}
+.bd-tile{aspect-ratio:1/1;box-sizing:border-box;border:1px solid rgba(31,182,239,.5);background:rgba(31,111,208,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;color:#fff;cursor:pointer;padding:4px;text-align:center;overflow:hidden;touch-action:manipulation}
+.bd-tile small{font-size:8px;color:#8fb7d6;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-tile.sel{background:#1f6fd0;border-color:#5ec8ff}
+.bd-sub{flex:none;padding:6px 8px;font-size:9px;color:#8fb7d6;border-top:1px solid rgba(31,182,239,.35)}
+
+#bdRight{position:absolute;top:0;right:0;bottom:var(--bd-bottom,34%);width:118px;display:none;flex-direction:column;gap:6px;padding:8px;box-sizing:border-box;background:rgba(6,12,22,.94);border:1px solid #1fb6ef;color:#cfeeff;pointer-events:auto}
+#bdRoot.building #bdRight{display:flex}
+.bd-head{display:flex;justify-content:space-between;align-items:center;gap:4px;padding-bottom:6px;border-bottom:1px solid rgba(31,182,239,.35);font-size:10px;letter-spacing:.2em;color:#7fdcff;flex:none}
+.bd-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.bd-tool,.bd-btn{box-sizing:border-box;border:1px solid rgba(31,182,239,.5);background:transparent;color:#cfeeff;font:inherit;font-size:10px;letter-spacing:.06em;cursor:pointer;touch-action:manipulation}
+.bd-btn{padding:4px 8px;background:rgba(31,111,208,.15)}
+.bd-tool{height:40px;flex:none}
+.bd-tool.on,.bd-btn.on{background:#1f6fd0;border-color:#1f6fd0;color:#fff}
+.bd-tool.red{border-color:rgba(255,110,110,.7);color:#ff8a8a}
+.bd-tool.green{border-color:rgba(125,255,176,.8);color:#7dffb0}
+.bd-tool:disabled{opacity:.35;cursor:default}
+.bd-foot{display:flex;flex-direction:column;gap:2px;font-size:9px;border:1px solid rgba(31,182,239,.35);padding:6px;flex:none}
+.bd-foot .lbl{color:#7fdcff;letter-spacing:.1em}
+.bd-foot .dim{color:#8fb7d6}
+.bd-thumb{width:100%;height:70%;object-fit:contain;flex:none;pointer-events:none}
+`;
+
+let root = null, openBtn = null, menuBtn = null, countEl = null;
+let matListEl = null, tgridEl = null, rhEl = null;
+let snapBtn = null, dupBtn = null, deleteBtn = null, cancelBtn = null, doneBtn = null;
+let paintBtn = null, eraseBtn = null;
+const modeBtns = {};
+const tileEls = {};
+let footName = null, footPos = null, footScl = null;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// buttons react on pointerdown and stop the press reaching the game underneath
+function btn(text, cls, onPress) {
+  const b = el("button", cls, text);
+  b.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); if (!b.disabled) onPress(b); });
+  return b;
+}
+
+// a plain element that reacts on pointerdown
+function press(node, onPress) {
+  node.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); onPress(); });
+  return node;
+}
+
+function fmtSize(def) {
+  if (def.tool) return "TOOL · DRAG TO USE";
+  const f = v => String(Math.round(v * 100) / 100);
+  return f(def.size[0]) + " x " + f(def.size[1]) + " x " + f(def.size[2]) + " m";
+}
+
+// draws the material list (left) and the types of the selected material (right)
+function renderMenu() {
+  matListEl.innerHTML = "";
+  MATERIALS.forEach((m, i) => {
+    const row = el("div", "bd-mat" + (i === matIndex ? " sel" : ""));
+    const sw = el("span", "bd-sw");
+    const c = m.defs[0].color;
+    sw.style.background = "rgb(" + c.map(v => Math.round(v * 255)).join(",") + ")";
+    row.appendChild(sw);
+    row.appendChild(el("span", "", m.name));
+    press(row, () => { matIndex = i; renderMenu(); });
+    matListEl.appendChild(row);
+  });
+
+  const m = MATERIALS[matIndex];
+  rhEl.textContent = m.name + " · " + m.defs.length + (m.defs.length === 1 ? " TYPE" : " TYPES");
+  tgridEl.innerHTML = "";
+  for (const k in tileEls) delete tileEls[k];
+  m.defs.forEach(def => {
+    const tile = el("div", "bd-tile");
+  if (def.thumb) {
+    const img = el("img", "bd-thumb");
+    img.src = def.thumb;
+    img.alt = def.name;
+    tile.appendChild(img);
+  } else {
+    tile.appendChild(el("span", "", def.name));
+  }
+    tile.appendChild(el("small", "", fmtSize(def)));
+    const on = !!def.tool && (def.tool === "paint" ? paintMode : eraseMode) && brushKind === def.kind;
+    if (on) tile.classList.add("sel");
+    press(tile, () => {
+      if (def.tool) {
+        setPaint(def.tool, def.kind);   // turns the tool on or off
+        setMenu(false);
+        return;
+      }
+      selectTile(def.id);
+      placeNew(def);
+      setMenu(false);                // close the panel so you can see the piece in the world
+    });
+    tileEls[def.id] = tile;
+    tgridEl.appendChild(tile);
+  });
+}
+
+function setMenu(open) {
+  menuOpen = open;
+  if (!root) return;
+  root.classList.toggle("menu", menuOpen);
+  menuBtn.classList.toggle("on", menuOpen);
+  if (open) renderMenu();
+}
+
+function buildUi() {
+  const style = el("style");
+  style.textContent = CSS;
+  document.head.appendChild(style);
+
+  root = el("div"); root.id = "bdRoot";
+
+  openBtn = btn("BUILD", "bd-btn", () => enterBuild());
+  openBtn.id = "bdOpen";
+  root.appendChild(openBtn);
+
+  // menu button (three lines): opens and closes the big panel
+  menuBtn = btn("", "", () => setMenu(!menuOpen));
+  menuBtn.id = "bdMenu";
+  for (let i = 0; i < 3; i++) menuBtn.appendChild(el("span"));
+  root.appendChild(menuBtn);
+
+  // BIG panel, split in two: materials (left) | types of the selected material (right)
+  const big = el("div"); big.id = "bdBig";
+
+  const lcol = el("div", "bd-lcol");
+  lcol.appendChild(el("div", "bd-h", "MATERIALS"));
+  matListEl = el("div", "bd-mlist");
+  lcol.appendChild(matListEl);
+  countEl = el("div", "bd-sub", "0 PLACED");
+  lcol.appendChild(countEl);
+  big.appendChild(lcol);
+
+  const rcol = el("div", "bd-rcol");
+  rhEl = el("div", "bd-h", "TYPES");
+  rcol.appendChild(rhEl);
+  tgridEl = el("div", "bd-tgrid");
+  rcol.appendChild(tgridEl);
+  big.appendChild(rcol);
+
+  root.appendChild(big);
+
+  // RIGHT panel: tools (scrollable) and the selected piece's readout
+  const right = el("div"); right.id = "bdRight";
+  const rhead = el("div", "bd-head");
+  // EXIT works on click (not pointerdown): the panel hides after the tap, so the tap can't fall through to the shop + button
+  const exitBtn = el("button", "bd-btn", "EXIT");
+  exitBtn.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); });
+  exitBtn.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); exitBuild(); 
+      paintMode = false;
+      eraseMode = false;
+  });
+  rhead.appendChild(exitBtn);
+  rhead.appendChild(el("span", "", "TOOLS"));
+  right.appendChild(rhead);
+
+  const tools = el("div", "bd-list");
+  modeBtns.move = btn("MOVE", "bd-tool", () => setMode("move"));
+  modeBtns.rotate = btn("ROTATE", "bd-tool", () => setMode("rotate"));
+  modeBtns.scale = btn("SCALE", "bd-tool", () => setMode("scale"));
+  dupBtn = btn("DUPLICATE", "bd-tool", () => duplicateEdit());
+  snapBtn = btn(SNAPS[snapIndex].label, "bd-tool", () => cycleSnap());
+  deleteBtn = btn("DELETE", "bd-tool red", () => deleteEdit());
+  cancelBtn = btn("CANCEL", "bd-tool red", () => finishEdit(false));
+  doneBtn = btn("DONE", "bd-tool green", () => finishEdit(true));
+  paintBtn = btn("PAINT GRASS", "bd-tool", () => setPaint("paint"));
+  eraseBtn = btn("ERASE GRASS", "bd-tool", () => setPaint("erase"));
+  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, paintBtn, eraseBtn]
+    .forEach(b => tools.appendChild(b));
+  right.appendChild(tools);
+
+  const foot = el("div", "bd-foot");
+  footName = el("span", "lbl", "NOTHING SELECTED");
+  footPos = el("span", "dim", "");
+  footScl = el("span", "dim", "");
+  foot.appendChild(footName);
+  foot.appendChild(footPos);
+  foot.appendChild(footScl);
+  right.appendChild(foot);
+
+  root.appendChild(right);
+  document.getElementById("game").appendChild(root);
+
+  renderMenu();
+}
+
+function selectTile(id) {
+  for (const k in tileEls) tileEls[k].classList.toggle("sel", k === id);
+}
+
+function updateFoot() {
+  if (!footName) return;
+  if (editing) {
+    const m = editing.proxy;
+    footName.textContent = types[editing.piece.id].def.name;
+    footPos.textContent = "X " + m.position.x.toFixed(1) + " · Y " + m.position.y.toFixed(1) + " · Z " + m.position.z.toFixed(1);
+    footScl.textContent = "SCALE " + m.scaling.x.toFixed(2) + " x " + m.scaling.y.toFixed(2) + " x " + m.scaling.z.toFixed(2);
+  } else {
+    footName.textContent = "NOTHING SELECTED";
+    footPos.textContent = "";
+    footScl.textContent = "";
+  }
+}
+
+function refreshUi() {
+  if (!root) return;
+  root.classList.toggle("building", building);
+  countEl.textContent = pieces.length + " PLACED";
+  for (const k in modeBtns) {
+    modeBtns[k].classList.toggle("on", k === currentMode);
+    modeBtns[k].disabled = !editing;
+  }
+  snapBtn.textContent = SNAPS[snapIndex].label;
+  dupBtn.disabled = !editing;
+  deleteBtn.disabled = !editing;
+  cancelBtn.disabled = !editing;
+  doneBtn.disabled = !editing;
+  if (!editing) for (const k in tileEls) tileEls[k].classList.toggle("sel", false);
+  updateFoot();
+
+  if (paintBtn) {
+  paintBtn.classList.toggle("on", paintMode);
+  eraseBtn.classList.toggle("on", eraseMode);
+}
+}
+
+function enterBuild() {
+  if (building) return;
+  building = true;
+  scene.attachControl();
+  refreshUi();
+}
+
+function exitBuild() {
+  if (editing) finishEdit(false);
+  building = false;
+  setMenu(false);
+  scene.detachControl();
+  window.cameraLocked = false;
+  refreshUi();
+}
+
+// ---------------------------------------------------------------
+//  start everything (called once from game.js)
+// ---------------------------------------------------------------
+// building can be switched off for a zone (for example a battle planet):
+// the build buttons and every placed piece disappear, and their colliders are removed.
+// Switching it back on brings everything back.
+export function setBuildEnabled(on) {
+  if (!scene) return;
+  buildOn = on;
+  if (!on && building) exitBuild();
+  if (root) root.style.display = on ? "" : "none";
+  Grass.setGrassVisible(on);
+  Mud.setMudVisible(on);
+  if (!on) {
+    for (const p of activePieces) dropCollider(p);
+    activePieces.clear();
+  }
+  for (const id in types) {
+    if (on) rebuild(id);
+    else if (types[id].master) types[id].master.setEnabled(false);
+  }
+}
+
+export function leaveBuild() {
+  if (building) exitBuild();
+}
+
+export function initBuild(sceneArg, opts) {
+  if (scene) return;
+  scene = sceneArg;
+  getPos = opts.getPos;
+  getFacing = opts.getFacing;
+  getSpawn = opts.getSpawn || null;
+  send = opts.send || null;
+  makeTypes();
+  setupGizmos();
+  setupTapping();
+  buildUi();
+  refreshUi();                // the pieces arrive from the server (see netLoadAll)
+  Grass.initGrass(scene);
+  Mud.initMud(scene);
+  setupGrassPaint();
+  setupBrushCursor();
+}
+export function updateBuildColliders(dt, px, pz) {
+  if (!scene) return;
+  updateColliders(dt, px, pz);
+}

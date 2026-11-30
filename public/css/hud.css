@@ -1,0 +1,358 @@
+/* ===== ACTION BUTTONS: arc around the orb ===== */
+#actions {
+  position: absolute; inset: 0;          /* full screen so buttons can be dragged anywhere */
+  --ox: calc(100% - 7% - 32px);          /* orb center */
+  --oy: calc(100% - 9% - 32px);
+  --ab: clamp(50px, 14vh, 64px);         /* button size */
+  --r1: calc(var(--ab) * 1.9);           /* inner arc */
+  --r2: calc(var(--ab) * 3.1);           /* outer arc (battle) */
+}
+.act {
+  --r: var(--r1);
+  position: absolute;
+  width: var(--ab); height: var(--ab);
+  margin: calc(var(--ab) / -2) 0 0 calc(var(--ab) / -2);
+  left: calc(var(--ox) + cos(var(--a)) * var(--r));
+  top:  calc(var(--oy) + sin(var(--a)) * var(--r));
+  padding: 0; display: flex; align-items: center; justify-content: center;
+  color: #fff; background: rgba(10, 12, 18, .55);
+  border: 1px solid rgba(255,255,255,.45); border-radius: 50%;
+  opacity: var(--hud-op, .6);
+  touch-action: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.act svg, .act img { width: 58%; height: 58%; pointer-events: none; }
+/* PERF: removed mix-blend-mode: screen (blending against the live WebGL canvas forces a
+   full-screen readback/composite every frame). Static invert filter is rasterised once. */
+.act img { filter: invert(1); }
+.act:active, .act.on { opacity: 1; }
+.act.on { color: var(--orange); border-color: var(--orange); background: #2a1100; box-shadow: 0 0 12px rgba(255,106,0,.7); }
+.act:active { transform: scale(.92); }
+
+/* inner arc */
+#btnSprint { --a: 170deg; }
+#btnJump   { --a: 205deg; }
+#btnCrouch { --a: 240deg; }
+#btnLay    { --a: 275deg; }
+/* outer arc (battle only) */
+#btnSlide  { --a: 185deg; --r: var(--r2); }
+#btnShoot  { --a: 225deg; --r: var(--r2); }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  #actions { --ox: calc(100% - 5% - 26px); --oy: calc(100% - 8% - 26px); --ab: clamp(44px, 13vh, 52px); }
+}
+
+/* ===== HUD MODES ===== */
+.battle-only { display: none; }
+[data-hud="battle"] .battle-only { display: flex; }
+
+#hudSwitch { position: absolute; top: 62px; right: 16px; display: flex; align-items: center; gap: 6px; }
+#hudOptions { display: none; gap: 6px; }
+#hudOptions.open { display: flex; }
+
+/* PERF: merged the duplicate .hex rules and removed the opacity transition */
+.hex {
+  position: relative; isolation: isolate; width: 42px; height: 48px; padding: 0; border: 0;
+  font: inherit; font-size: 13px; font-weight: 900; color: #fff; cursor: pointer;
+  background: rgba(255,255,255,.6);
+  opacity: var(--hud-op, .6);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.hex::before {
+  content: ""; position: absolute; inset: 2px; z-index: -1; background: rgba(6, 8, 14, .35);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.hex:active, .hex.active { opacity: 1; }
+.hex.active { background: var(--orange); }
+.hex.active::before { background: rgba(42, 17, 0, .6); }
+
+
+/* ===== SETTINGS SCREEN ===== */
+#settingsScreen {
+  --orange: #ff6a00; --gold: #f5a623; --gold-soft: rgba(245,166,35,.45); --text-dim: #9a96aa;
+  --fs-s: clamp(9px, 1.6vh, 12px);
+  position: absolute; inset: 0; z-index: 9; display: none; flex-direction: column;
+  background: rgba(4,3,1,.92); color: #fff; font-family: 'Orbitron', Arial, sans-serif;
+  padding: env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+}
+#settingsScreen.st-open { display: flex; }
+#settingsScreen * { box-sizing: border-box; }
+
+#stTop { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; border-bottom: 1px solid var(--gold-soft); }
+#stTitle { font-size: 14px; letter-spacing: .3em; color: var(--gold); text-shadow: 0 0 8px rgba(245,166,35,.6); }
+#stClose { width: 34px; height: 34px; padding: 0; font: inherit; font-size: 20px; color: #fff; background: transparent; border: 1px solid var(--gold-soft); cursor: pointer; }
+
+#stBody { flex: 1; min-height: 0; display: flex; }
+#stTabs { width: clamp(130px, 22vw, 220px); display: flex; flex-direction: column; padding: 10px 0; border-right: 1px solid var(--gold-soft); }
+.st-tab {
+  padding: 14px 16px; text-align: left; font: inherit; font-size: var(--fs-s); letter-spacing: .15em;
+  color: var(--text-dim); background: transparent; border: 0; border-left: 3px solid transparent; cursor: pointer;
+}
+.st-tab.st-active { color: #fff; background: rgba(245,166,35,.12); border-left-color: var(--gold); }
+
+#stPages { flex: 1; min-width: 0; padding: 14px 24px; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+.st-page { display: none; max-width: 560px; }
+.st-page.st-show { display: block; }
+
+
+/* ===== HUD EDIT MODE ===== */
+#hudEditBar {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 9;
+  display: none; align-items: center; gap: 8px; padding: 6px 10px;
+  background: rgba(6,8,14,.85); border: 1px solid rgba(255,255,255,.5);
+  font-family: 'Orbitron', Arial, sans-serif; font-size: 10px; letter-spacing: .15em; color: #fff;
+}
+#hudEditBar.show { display: flex; }
+#hudEditBar button { padding: 8px 12px; font: inherit; color: #fff; background: #2c2838; border: 0; cursor: pointer; }
+#hudEditBar #hudSave { background: var(--orange); }
+#hudSize { width: 90px; accent-color: var(--orange); }
+
+body.hud-editing #hud { background: rgba(0,0,0,.35); }
+body.hud-editing #joystick, body.hud-editing #orb, body.hud-editing .act {
+  outline: 2px dashed rgba(255,255,255,.7); outline-offset: 3px; opacity: 1; touch-action: none; cursor: move;
+}
+body.hud-editing .hud-sel { outline-color: var(--orange) !important; }
+body.hud-editing #hudSwitch, body.hud-editing #addMoneyBtn { pointer-events: none; opacity: .3; }
+
+#fullScreenBtn {
+  position: absolute;
+  top: 20px;
+  right: 181px;
+  font-size: 0;              /* hides the "fullscreen" text */
+  pointer-events: auto;
+}
+#fsBtn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: 50%;
+  background: rgba(10, 12, 18, .55);
+  color: #fff;
+  font: 900 11px 'Orbitron', Arial, sans-serif;
+  opacity: var(--hud-op, .6);
+  cursor: pointer;
+}
+#fsBtn:active { opacity: 1; transform: scale(.92); }
+/* MIC */
+#micBtn {
+  position: absolute;
+  top: 170px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: 50%;
+  background: rgba(10, 12, 18, .55);
+  color: #fff;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+#micBtn svg { width: 100%; height: 100%; display: block; }
+#micBtn.mic-on    { color: #7dff9b; }
+#micBtn.mic-muted { color: #ff4d4d; }
+#micBtn.mic-off   { color: #6b6779; }
+
+/* PICK button
+   PERF: replaced the layered gradient + box-shadow + text-shadow with flat colours
+   (fewer paint layers over the 3D scene) */
+#btnPick {
+  position: absolute;
+  right: 340px;
+  bottom: 210px;
+  width: auto;
+  height: 40px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .2em;
+  color: #fff;
+  background: rgba(10, 12, 18, .6);
+  border: 1px solid rgba(255, 255, 255, .55);
+  border-radius: 12px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#btnPick:active {
+  background: rgba(255, 106, 0, .45);
+  border-color: var(--orange);
+}
+
+#bagBtn {
+  position: absolute;
+  top: 118px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  pointer-events: auto;
+}
+
+
+body.hud-editing #btnPick {
+  display: block !important;
+  min-width: 84px;
+}
+body.hud-editing #micBtn {
+  outline: 2px dashed rgba(255, 255, 255, .7);
+  outline-offset: 3px;
+}
+#micBtn.hud-sel {
+  outline: 2px solid #f5a623;
+  outline-offset: 4px;
+}
+
+/* editing: stop the phone from taking over the drag as a scroll */
+body.hud-editing #micBtn,
+body.hud-editing #btnPick {
+  touch-action: none;
+  cursor: move;
+}
+body.hud-editing #bagBtn,
+body.hud-editing #socialBtn,
+body.hud-editing #fsBtn{
+  outline: 2px dashed rgba(255,255,255,.7);
+  outline-offset: 3px;
+  touch-action: none;
+  cursor: move;
+}
+
+body.hud-editing #fpsCard {
+ outline: 2px dashed rgba(255,255,255,.7);
+  outline-offset: 3px;
+  touch-action: none;
+  cursor: move;
+  pointer-events: auto;
+}
+#fpsCard { 
+  position: absolute; 
+  top: 20px; 
+  left: 25%; 
+  width:auto;
+  height: auto;
+  font-size: 0.7rem;
+}
+
+.fps-label{
+  color: white;
+  opacity: 1;
+}
+/* SOCIALS
+   PERF: a hidden iframe (display:none) still runs its page. In JS, set iframe.src only when
+   opening and set it back to "about:blank" when closing. */
+#socialFrame { position:absolute; inset:0; z-index:25; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); }
+#socialFrame.show { display:flex; }
+#socialFrame iframe { width:min(92vw,160vh); aspect-ratio:1.8; border:0; }
+#socialClose { position:absolute; top:10px; right:10px; width:30px; height:30px; background:transparent; border:1px solid #19c8ff; color:#7fe6ff; font-size:18px; cursor:pointer; }
+
+
+#socialBtn {
+  position: absolute;
+  top: 84px;
+  left: 16px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: 50%;
+  background: rgba(10, 12, 18, .55);
+  color: #fff;
+  pointer-events: auto;
+  box-sizing: border-box;
+}
+#socialBtn svg { width: 100%; height: 100%; display: block; }
+
+
+
+/* on the action arc, after Lay down */
+#btnPortal { 
+  --a: 310deg; 
+  position: absolute;
+  left: 25%;
+  top: 50%;
+}
+
+#btnEye{
+  position: absolute;
+  left: 90%;
+  top: 25%;
+}
+
+#portalFrame { position:absolute; inset:0; z-index:25; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); }
+#portalFrame.show { display:flex; }
+#portalFrame iframe { width:min(92vw,160vh); aspect-ratio:1.8; border:0; }
+
+
+
+#btnEye svg {
+  transition: transform .15s ease-out;   /* smooth return */
+}
+#btnEye.on svg {
+  transition: none;                      /* no delay while dragging */
+}
+
+
+#miniCall{position:fixed;top:max(.8em,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9999;
+font-size:clamp(10px,1.5vw,15px);font-family:"Segoe UI",system-ui,sans-serif;color:#7fe6ff;
+filter:drop-shadow(0 0 4px rgba(25,200,255,.6))}
+#miniCall[hidden]{display:none}
+.mc-box{--cut:.6em;position:relative;display:flex;flex-direction:column;align-items:center;gap:.8em;width:13em;padding:1em;background:#19c8ff;
+clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)),0 var(--cut));
+animation:mcIn .3s ease-out;touch-action:none;cursor:grab}
+.mc-box::before{--cut:.5em;content:"";position:absolute;inset:.12em;background:linear-gradient(#06283d,#021826);
+clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)),0 var(--cut))}
+.mc-box>*{position:relative}
+.mc-av{width:100%;aspect-ratio:1;flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid #19c8ff;background:rgba(25,200,255,.12);box-shadow:0 0 8px rgba(25,200,255,.5),inset 0 0 8px rgba(25,200,255,.25)}
+.mc-av img{width:100%;height:100%;object-fit:cover;display:block}
+.mc-av svg{width:70%;height:70%;fill:none;stroke:#7fe6ff;stroke-width:3.5}
+.mc-info{width:100%;display:flex;flex-direction:column;align-items:center;gap:.7em;cursor:pointer;text-align:center}
+.mc-bar{display:flex;flex-direction:column;align-items:center;gap:.7em;width:100%;padding-top:.7em;border-top:1px solid rgba(25,200,255,.35)}
+.mc-name{max-width:100%;font-size:1.3em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-time{font-size:.85em;opacity:.7}
+.mc-end{flex:none;width:100%;padding:.55em 1em;font:inherit;font-size:.9em;color:#ff9aa5;background:rgba(2,24,38,.7);border:1px solid #ff5a6a;cursor:pointer;touch-action:manipulation}
+.mc-end:active{background:#ff5a6a;color:#2a0006}
+@keyframes mcIn{from{transform:translateY(-1.5em);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.mc-box{animation:none}}
+
+
+
+#moneyBox .cur{display:flex;align-items:center;gap:6px}
+#moneyBox .cur img{width:22px;height:22px;object-fit:contain}
+
+#profileBtn{
+  border: none;
+  outline: none;
+  display: flex;
+  align-items: center;
+}
+
+/* BANK: same pattern as socials, but a small card instead of a wide frame */
+#bankFrame { position:absolute; inset:0; z-index:25; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); }
+#bankFrame.show { display:flex; }
+#bankFrame iframe { width:min(94vw,420px); height:min(94vh,560px); border:0; background:transparent; }
+
+#bankBtn {
+  position: absolute; top: 136px; left: 16px;   /* adjust to where you want it */
+  width: 44px; height: 44px; padding: 0;
+  border: 1px solid rgba(255,255,255,.45); border-radius: 50%;
+  background: rgba(10,12,18,.55); color: #fff; font: inherit; font-weight: 900;
+  pointer-events: auto;
+}
+body.hud-editing #bankBtn { outline: 2px dashed rgba(255,255,255,.7); outline-offset: 3px; touch-action: none; cursor: move; }
+#bankBtn { top: 188px; left: 16px; }
+
+/* SKILL: same ring style as reload, placed on the arc */
+#btnSkill {
+  --a: 205deg; --r: var(--r2); --p: 360deg;
+  --skill-color: #19c8ff;                 /* game.js sets this per character */
+  color: var(--skill-color);              /* icon uses the same color */
+  box-sizing: border-box;
+  border: 5px solid transparent;
+  background:
+    linear-gradient(rgba(20, 28, 40, .9), rgba(20, 28, 40, .9)) padding-box,
+    conic-gradient(var(--skill-color) var(--p), rgba(255, 255, 255, .35) 0) border-box;
+}
+#btnSkill.on { color: var(--skill-color); box-shadow: none; filter: drop-shadow(0 0 8px var(--skill-color)); }
+#btnSkill svg { width: 55%; height: 55%; }
