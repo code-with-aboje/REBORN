@@ -21,7 +21,12 @@ import { startFaceView, stopFaceView, updateFaceView } from "./faceview.js";
 import { initMiniMap, updateMiniMap } from "./minimap.js";
 
 // SERVER CONNECTIVITY
-const socket = new WebSocket("ws://" + location.hostname + ":8080");
+// ---- server address ----
+// Online (Vercel etc.) the game connects to PROD_SERVER. Put your Railway https domain here, written with wss://
+// (not a ":port" TCP-proxy address: browsers block plain ws:// from an https page)
+const PROD_SERVER = "wss://reborn-production-b99f19ef.up.railway.app";
+const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname) || location.hostname.startsWith("192.168.");
+const socket = new WebSocket(isLocal ? "ws://" + location.hostname + ":8080" : PROD_SERVER);
 // tells the server who we are. The login token proves it (the server checks it with Supabase)
 let helloOk = false;   // becomes true when the server confirms who we are
 async function sendHello(attempt = 0) {
@@ -245,6 +250,77 @@ function syncDcTags() {
     t.plane.position.set(x, tipY + DC_TAG_HEIGHT_M / 2, z);   // bottom tip stays just above his head
   }
 }
+// ---- player name tags: the username floats above every other player's head ----
+const nameTags = {};   // player id -> { name, plane, tex }
+const NAME_TAG_GAP = 0.22;     // metres from his head bone to the bottom of the name. Raise it to lift the name
+const NAME_TAG_WIDTH = 1.0;    // name width in metres (smaller = smaller name)
+const NAME_TAG_W = 256, NAME_TAG_H = 64, NAME_TAG_SHARP = 2;
+const NAME_TAG_HEIGHT_M = NAME_TAG_WIDTH * NAME_TAG_H / NAME_TAG_W;
+
+function drawNameTag(t) {
+  const c = t.tex.getContext();
+  c.setTransform(NAME_TAG_SHARP, 0, 0, NAME_TAG_SHARP, 0, 0);
+  c.clearRect(0, 0, NAME_TAG_W, NAME_TAG_H);
+  c.textAlign = "center";  c.textBaseline = "middle";
+  // long names shrink to fit
+  let size = 30;
+  do { c.font = "700 " + size + "px Orbitron, sans-serif"; size -= 2; }
+  while (c.measureText(t.name).width > NAME_TAG_W - 28 && size > 14);
+  c.lineJoin = "round";
+  c.lineWidth = 7;  c.strokeStyle = "rgba(0,0,0,.85)";  c.strokeText(t.name, NAME_TAG_W / 2, NAME_TAG_H / 2);
+  c.fillStyle = "#ffffff";  c.fillText(t.name, NAME_TAG_W / 2, NAME_TAG_H / 2);
+  t.tex.update();
+}
+function removeNameTag(id) {
+  const t = nameTags[id];
+  if (!t) return;
+  if (t.plane) t.plane.dispose(false, true);   // also frees its material and texture
+  delete nameTags[id];
+}
+function setNameTag(id, name) {
+  if (!name) { removeNameTag(id); return; }
+  const t = nameTags[id];
+  if (t && t.name === name) return;            // same name, nothing to redraw
+  if (t) { t.name = name; if (t.tex) drawNameTag(t); }
+  else nameTags[id] = { name, plane: null, tex: null };
+}
+// makes the name once the player's body exists, and keeps it above his head
+function syncNameTags() {
+  for (const id in nameTags) {
+    const t = nameTags[id], o = others[id];
+    if (!t.plane) {
+      if (!o || !o.group || !scene) continue;
+      t.tex = new DynamicTexture("nameTagTex" + id, { width: NAME_TAG_W * NAME_TAG_SHARP, height: NAME_TAG_H * NAME_TAG_SHARP }, scene, true);
+      t.tex.hasAlpha = true;
+      const mat = new StandardMaterial("nameTagMat" + id, scene);
+      mat.diffuseTexture = t.tex;
+      mat.useAlphaFromDiffuseTexture = true;
+      mat.emissiveColor = new Color3(1, 1, 1);
+      mat.disableLighting = true;
+      mat.backFaceCulling = false;
+      t.plane = MeshBuilder.CreatePlane("nameTag" + id, { width: NAME_TAG_WIDTH, height: NAME_TAG_HEIGHT_M }, scene);
+      t.plane.material = mat;
+      t.plane.billboardMode = 7;        // always faces the camera
+      t.plane.isPickable = false;
+      t.plane.applyFog = false;
+      drawNameTag(t);
+    }
+    if (!o || !o.group) { t.plane.setEnabled(false); continue; }
+    t.plane.setEnabled(o.group.isEnabled());
+    const gp = o.group.position;
+    const head = o.loaded ? o.charNodes["head"] : null;
+    const hp = head ? head.getAbsolutePosition() : null;
+    const x = hp ? hp.x : gp.x;
+    const z = hp ? hp.z : gp.z;
+    const tipY = hp ? hp.y + NAME_TAG_GAP : gp.y + C.PLAYER_HEIGHT + 0.1;
+    t.plane.position.set(x, tipY + NAME_TAG_HEIGHT_M / 2, z);
+  }
+}
+// if the Orbitron font arrives late, draw the names again with it
+document.fonts?.load("700 30px Orbitron").then(() => {
+  for (const id in nameTags) if (nameTags[id].tex) drawNameTag(nameTags[id]);
+}).catch(() => {});
+
 let netState = null;   // what we tell other players we're doing
 
 // SHARED BUILDING: messages that arrive before build.js is ready wait in a queue
@@ -320,13 +396,14 @@ if (msg.type === "skill") {
     }
     o.applyNet(msg);
     otherNet[msg.id] = msg;   // kept so we can draw their Velocity effects
+    if (msg.name) setNameTag(msg.id, msg.name);
   }
 
   if (msg.type === "dc_tag") { setDcTag(msg.id, msg.amount); return; }
   if (msg.type === "portal_open") { showRemotePortal(msg); return; }
   if (msg.type === "portal_close") { removeRemotePortal(msg.id); return; }
 
-  if (msg.type === "leave") { removeDcTag(msg.id); removeRemotePortal(msg.id); }
+  if (msg.type === "leave") { removeDcTag(msg.id); removeNameTag(msg.id); removeRemotePortal(msg.id); }
   if (msg.type === "leave" && others[msg.id]) {
     others[msg.id].dispose();
     delete others[msg.id];
@@ -1378,6 +1455,7 @@ function update(dt) {
   updateLoot(dt);
   for (const id in others) others[id].tick(dt);
   syncDcTags();
+  syncNameTags();
   tickRemotePortals();
   if (!gliding && pitch < -0.5) pitch += (-0.5 - pitch) * Math.min(1, dt * 4);
   // free look release: ease the camera back to the angle she was running toward
@@ -1940,6 +2018,7 @@ function checkFloorPortal() {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "world", name: fp.dest }));
   for (const id in others) { others[id].dispose(); delete others[id]; }
   for (const id in dcTags) removeDcTag(id);
+  for (const id in nameTags) removeNameTag(id);
   for (const id in remotePortals) removeRemotePortal(id);
   lastMove = "";   // makes sure our position is sent again right away
   zones.switchTo(fp.dest);   // zones.js does the fade, the teleport and the new ground

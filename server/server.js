@@ -197,7 +197,7 @@ async function onHello(socket, msg) {
   }
 }
 
-const wss = new WebSocketServer({ port: 8080 });
+const wss = new WebSocketServer({ port: process.env.PORT || 8080 });
 // ---------------------------------------------------------------
 //  CALLS: routes ring / accept / decline / hang up between two players
 // ---------------------------------------------------------------
@@ -272,7 +272,7 @@ let nextId = 1;
 // ---------------------------------------------------------------
 //  BUILDING: every placed piece lives here, so all players see the same world
 // ---------------------------------------------------------------
-const BUILD_FILE = "builds.json";   // pieces are saved here, so they survive a server restart
+const BUILD_FILE = process.env.BUILD_FILE || "builds.json";   // pieces are saved here, so they survive a server restart
 const MAX_PIECES = 100000;
 const builds = new Map();           // uid -> piece
 
@@ -307,6 +307,35 @@ const DAMAGE = 100;
 const HIT_RADIUS = 0.6;   // how fat a player is for hit tests
 const HIT_CENTER = 0.9;   // meters above her feet
 const RESPAWN_MS = 3000;  // how long a dead player waits before coming back
+
+// re-shows a player's bounty label to someone who just saw him come into range (Doom only)
+function bountyTo(viewer, who) {
+  if (who.world === DOOM_WORLD && (who.pendingDc || 0) >= DC_SHOW_MIN)
+    viewer.send(JSON.stringify({ type: "dc_tag", id: who.id, amount: who.pendingDc }));
+  if (who.portal) viewer.send(JSON.stringify({ type: "portal_open", id: who.id, ...who.portal }));   // his open portal too
+}
+// ---- range filter: a player's movement only goes to players who are near him ----
+const VIEW_RANGE = 120;                 // metres. Raise it to see farther, lower it to save bandwidth
+const VIEW2 = VIEW_RANGE * VIEW_RANGE;
+function sendState(state, from) {
+  const out = JSON.stringify(state);
+  for (const c of wss.clients) {
+    if (c === from || c.readyState !== 1 || c.world !== from.world || !c.pos || !c.seen) continue;
+    const dx = c.pos.x - from.pos.x, dz = c.pos.z - from.pos.z;
+    if (dx * dx + dz * dz <= VIEW2) {
+      if (!c.seen.has(from.id)) { c.seen.add(from.id); bountyTo(c, from); }   // he just came into c's view
+      c.send(out);
+      if (!from.seen.has(c.id)) {                 // a player standing still comes into view
+        from.seen.add(c.id);
+        if (c.lastState) from.send(JSON.stringify(c.lastState));
+        bountyTo(from, c);
+      }
+    } else {
+      if (c.seen.delete(from.id)) c.send(JSON.stringify({ type: "leave", id: from.id }));
+      if (from.seen.delete(c.id)) from.send(JSON.stringify({ type: "leave", id: c.id }));
+    }
+  }
+}
 
 // sends to everyone, or only to players in `world` when a world is given
 function broadcast(obj, except = null, world = null) {
@@ -496,6 +525,7 @@ wss.on("connection", (socket) => {
   applyStats(socket);      // default stats until hello loads the real character
   socket.hp = socket.maxHp;
   console.log("player connected:", socket.id);
+  socket.seen = new Set();
   socket.send(JSON.stringify({ type: "welcome", id: socket.id }));
   socket.send(JSON.stringify({ type: "build_all", pieces: [...builds.values()] }));   // everything built so far
   for (const c of wss.clients) {
@@ -509,9 +539,9 @@ wss.on("connection", (socket) => {
     if (msg.type === "move") {
       if (!num(msg.x) || !num(msg.y) || !num(msg.z)) return;   // ignore bad positions
       socket.pos = { x: msg.x, y: msg.y, z: msg.z };
-      const state = { ...msg, type: "state", id: socket.id };
+      const state = { ...msg, type: "state", id: socket.id, name: socket.name || "" };
       socket.lastState = state;   // remembered, so players arriving later can see him
-      broadcast(state, socket, socket.world);
+      sendState(state, socket);
     }
 
     // the player went through a portal into another world
@@ -526,17 +556,11 @@ wss.on("connection", (socket) => {
       socket.world = newWorld;
       socket.pos = null;
       socket.lastState = null;
-      // new world: show him everyone who is already there
+      // new world: forget who he could see. The range filter shows him the ones near him on his first move
+      socket.seen = new Set();
+      for (const c of wss.clients) if (c.seen) c.seen.delete(socket.id);
       for (const c of wss.clients) {
-        if (c !== socket && c.world === socket.world && c.lastState) send(socket, c.lastState);
         if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
-      }
-      // entering Doom: show him every bounty that is already on the field
-      if (socket.world === DOOM_WORLD) {
-        for (const c of wss.clients) {
-          if (c !== socket && c.world === DOOM_WORLD && (c.pendingDc || 0) >= DC_SHOW_MIN)
-            send(socket, { type: "dc_tag", id: c.id, amount: c.pendingDc });
-        }
       }
     }
 
