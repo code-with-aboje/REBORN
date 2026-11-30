@@ -396,6 +396,7 @@ if (msg.type === "skill") {
     }
     o.applyNet(msg);
     otherNet[msg.id] = msg;   // kept so we can draw their Velocity effects
+    console.log("name:", msg.name);
     if (msg.name) setNameTag(msg.id, msg.name);
   }
 
