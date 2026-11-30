@@ -197,7 +197,7 @@ async function onHello(socket, msg) {
   }
 }
 
-const wss = new WebSocketServer({ port: 8080 });
+const wss = new WebSocketServer({ port: process.env.PORT || 8080 });
 // ---------------------------------------------------------------
 //  CALLS: routes ring / accept / decline / hang up between two players
 // ---------------------------------------------------------------
