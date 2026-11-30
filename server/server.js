@@ -272,7 +272,7 @@ let nextId = 1;
 // ---------------------------------------------------------------
 //  BUILDING: every placed piece lives here, so all players see the same world
 // ---------------------------------------------------------------
-const BUILD_FILE = "builds.json";   // pieces are saved here, so they survive a server restart
+const BUILD_FILE = process.env.BUILD_FILE || "builds.json";   // pieces are saved here, so they survive a server restart
 const MAX_PIECES = 100000;
 const builds = new Map();           // uid -> piece
 
