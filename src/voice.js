@@ -208,10 +208,7 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
       await ctx.resume().catch(() => {});                      // this click is the user gesture browsers need
       await ensureMic();                                       // no mic is fine: you can still listen
       joined = true;
-      cfg = null;
       sendWS({ type: "voice_join" });                          // the server answers with voice_config, then voice_peers
-      // the server ignores players who are not logged in: if no answer comes, say so and go back to "off"
-      setTimeout(() => { if (joined && !cfg) { toast("LOG IN TO USE VOICE"); leave(); } }, 3000);
     } finally { joining = false; emit(); }
   }
 
@@ -261,10 +258,7 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
   });
 
   const btn = document.getElementById("micBtn");
-  if (btn) btn.addEventListener("click", () => {
-    if (document.body.classList.contains("hud-editing")) return;   // dragging the button in the HUD editor must not toggle voice
-    toggle();
-  });
+  if (btn) btn.addEventListener("click", toggle);
   emit();
 
   const api = { join, leave, toggle, setMuted, isMuted: () => muted, state };

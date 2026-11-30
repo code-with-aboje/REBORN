@@ -19,6 +19,7 @@ import * as zones from "./zones.js";
 import { INTERACTABLES, INTERACT_RANGE } from "./config.js";
 import { startFaceView, stopFaceView, updateFaceView } from "./faceview.js";
 import { initMiniMap, updateMiniMap } from "./minimap.js";
+import { initVoice } from "./voice.js";
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -396,7 +397,6 @@ if (msg.type === "skill") {
     }
     o.applyNet(msg);
     otherNet[msg.id] = msg;   // kept so we can draw their Velocity effects
-    console.log("name:", msg.name);
     if (msg.name) setNameTag(msg.id, msg.name);
   }
 
@@ -644,6 +644,19 @@ let speedLines = null;          // full-screen speed lines (only you see these)
 const turboFx = {};             // "me" or a player id -> particle systems
 const otherNet = {};            // player id -> their last "state" message
 const otherK = {};              // player id -> 0..1 fade of their turbo
+
+// PROXIMITY VOICE: the mic button joins / mutes. Range, peer cap and ICE servers come from server.js
+initVoice({
+  socket,
+  getMyId: () => myId,
+  getListener: () => {                       // where I stand and which way I look (the scene is right-handed, like Web Audio)
+    if (!Player.group || !camera) return null;
+    const p = Player.group.position, f = camera.getForwardRay(1).direction;
+    return { x: p.x, y: p.y, z: p.z, fx: f.x, fy: f.y, fz: f.z };
+  },
+  getPeerPos: id => otherNet[id] || null,    // their last movement message has x, y, z
+  toast: t => window.HUD?.toast(t)
+});
 const T_YEL = new Color4(1, 0.85, 0.1, 0.9);
 const T_RED = new Color4(1, 0.25, 0.05, 0.7);
 const T_OUT = new Color4(1, 0.2, 0, 0);
@@ -2165,4 +2178,4 @@ window.addEventListener("skill-state", e => {
   if (s.state === "active" && s.activeMs > 0) run(s.activeMs, 360, 0);        // drains while the skill is on
   else if (s.state === "cooldown" && s.cooldownMs > 0) run(s.cooldownMs, 0, 360); // fills while recharging
   else set(360);                                                                // ready = full ring
-});
+});

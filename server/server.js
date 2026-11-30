@@ -270,6 +270,96 @@ function onPresenceQuery(socket, msg) {
 let nextId = 1;
 
 // ---------------------------------------------------------------
+//  PROXIMITY VOICE: audio goes peer to peer (WebRTC). The server only decides WHO connects
+//  to WHOM (the closest players in range, a few per player) and relays the handshake.
+// ---------------------------------------------------------------
+const VOICE_RANGE = 30;        // metres. THE number to change. Voices fade smoothly and are silent at this distance
+const VOICE_MAX_PEERS = 8;     // each player connects to at most this many of the closest players (keep 6 to 8)
+const VOICE_MARGIN = 5;        // metres: an existing connection survives until RANGE + this, so walking along the edge doesn't flap
+const VOICE_STICKY = 3;        // metres: current peers count as this much closer when picking the closest N
+const VOICE_TICK_MS = 500;     // how often the matching runs
+// STUN alone fails for some players (mobile networks, strict routers). For those you need a TURN server:
+// set VOICE_ICE_SERVERS in .env to a JSON list, e.g. [{"urls":"stun:..."},{"urls":"turn:...","username":"...","credential":"..."}]
+const VOICE_ICE_SERVERS = (() => {
+  try { const v = JSON.parse(process.env.VOICE_ICE_SERVERS); if (Array.isArray(v) && v.length) return v; } catch (e) {}
+  return [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
+})();
+
+const byId = new Map();   // socket.id -> socket (for relaying handshakes)
+
+// players: sockets in ONE world that are in voice and have a position.
+// Returns Map(id -> Set of ids) = the connections each player should have.
+// A connection exists only if BOTH players have each other in their closest N, so nobody ever goes over the cap.
+function pickVoicePeers(players) {
+  const wants = new Map();
+  for (const a of players) {
+    const cand = [];
+    for (const b of players) {
+      if (a === b) continue;
+      const had = a.voice.peers.has(b.id);
+      const d = Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y, a.pos.z - b.pos.z);
+      if (d > VOICE_RANGE + (had ? VOICE_MARGIN : 0)) continue;
+      cand.push({ id: b.id, key: had ? d - VOICE_STICKY : d });
+    }
+    cand.sort((p, q) => p.key - q.key);
+    wants.set(a.id, new Set(cand.slice(0, VOICE_MAX_PEERS).map(c => c.id)));
+  }
+  const out = new Map();
+  for (const a of players) {
+    const keep = new Set();
+    for (const id of wants.get(a.id)) if (wants.get(id).has(a.id)) keep.add(id);
+    out.set(a.id, keep);
+  }
+  return out;
+}
+
+function setVoicePeers(s, next) {
+  const prev = s.voice.peers;
+  if (prev.size === next.size && [...next].every(id => prev.has(id))) return;   // nothing changed
+  s.voice.peers = next;
+  send(s, { type: "voice_peers", peers: [...next] });
+}
+
+function voiceTick() {
+  const worlds = new Map();
+  for (const c of wss.clients) {
+    if (c.readyState !== 1 || !c.voice || !c.pos) continue;
+    if (!worlds.has(c.world)) worlds.set(c.world, []);
+    worlds.get(c.world).push(c);
+  }
+  const handled = new Set();
+  for (const list of worlds.values()) {
+    const next = pickVoicePeers(list);
+    for (const s of list) { handled.add(s); setVoicePeers(s, next.get(s.id)); }
+  }
+  // voice players who dropped out of the lists above (changed world, no position yet): disconnect them
+  for (const c of wss.clients) if (c.voice && !handled.has(c) && c.voice.peers.size) setVoicePeers(c, new Set());
+}
+setInterval(voiceTick, VOICE_TICK_MS);
+
+function onVoiceJoin(s) {
+  if (!s.uid || s.voice) return;   // logged-in players only
+  s.voice = { peers: new Set() };
+  send(s, { type: "voice_config", range: VOICE_RANGE, maxPeers: VOICE_MAX_PEERS, iceServers: VOICE_ICE_SERVERS });
+}
+
+function onVoiceLeave(s) {
+  if (!s.voice) return;
+  s.voice = null;
+  voiceTick();   // the players he was connected to hear about it now
+}
+
+// relays a WebRTC handshake message, but only between two players the server matched
+function onVoiceSignal(s, msg) {
+  if (!s.voice || !num(msg.to) || !msg.data || typeof msg.data !== "object") return;
+  if (!s.voice.peers.has(msg.to)) return;
+  const t = byId.get(msg.to);
+  if (!t || t.readyState !== 1) return;
+  if (JSON.stringify(msg.data).length > 12000) return;
+  send(t, { type: "voice_signal", from: s.id, data: msg.data });
+}
+
+// ---------------------------------------------------------------
 //  BUILDING: every placed piece lives here, so all players see the same world
 // ---------------------------------------------------------------
 const BUILD_FILE = process.env.BUILD_FILE || "builds.json";   // pieces are saved here, so they survive a server restart
@@ -510,6 +600,8 @@ async function onChatHistory(socket, msg) {
 
 wss.on("connection", (socket) => {
   socket.id = nextId++;
+  byId.set(socket.id, socket);
+  socket.voice = null;     // becomes { peers } when the player joins voice
   socket.world = "city";   // every player starts in the city
   socket.pos = null;
   socket.coins = 0;
@@ -602,6 +694,9 @@ wss.on("connection", (socket) => {
     if (msg.type === "call-accept") onCallAccept(socket);
     if (msg.type === "call-decline") onCallDecline(socket);
     if (msg.type === "call-hangup") onCallHangup(socket);
+    if (msg.type === "voice_join") onVoiceJoin(socket);       // voice works even when dead, so it sits above the hp check
+    if (msg.type === "voice_leave") onVoiceLeave(socket);
+    if (msg.type === "voice_signal") onVoiceSignal(socket, msg);
     if (socket.hp <= 0) return;   // dead players can't shoot or use skills
 
     if (msg.type === "skill") { startSkill(socket); return; }
@@ -651,6 +746,8 @@ wss.on("connection", (socket) => {
 
   socket.on("close", () => {
     console.log("player disconnected:", socket.id);
+    byId.delete(socket.id);
+    socket.voice = null;   // his voice peers are told on the next voice tick
     if (socket.uid && online.get(socket.uid) === socket) online.delete(socket.uid);
     const call = calls.get(socket.id);
     if (call) endCall(call, "call-ended");   // the other player is not left stuck on "Ringing"
