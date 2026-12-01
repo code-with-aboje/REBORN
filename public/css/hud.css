@@ -356,3 +356,74 @@ body.hud-editing #bankBtn { outline: 2px dashed rgba(255,255,255,.7); outline-of
 }
 #btnSkill.on { color: var(--skill-color); box-shadow: none; filter: drop-shadow(0 0 8px var(--skill-color)); }
 #btnSkill svg { width: 55%; height: 55%; }
+
+
+/* ======================================================================
+   RESPONSIVE LAYER (hud.css)   needs --u from style.css
+   ====================================================================== */
+
+/* ---------- action buttons around the orb ---------- */
+#actions {
+  --ab: calc(64 * var(--u));                                   /* button size */
+  --ox: calc(100% - var(--sar) - 6% - var(--orbS) / 2);        /* orb centre */
+  --oy: calc(100% - var(--sab) - 8% - var(--orbS) / 2);
+}
+#btnSkill, #btnReload { border-width: max(3px, calc(5 * var(--u))); }
+
+/* ---------- top-right stack (all positions scale together) ---------- */
+#hudSwitch { top: calc(var(--sat) + 62 * var(--u)); right: calc(var(--sar) + 16 * var(--u)); gap: calc(6 * var(--u)); }
+#hudOptions { gap: calc(6 * var(--u)); }
+.hex { width: calc(42 * var(--u)); height: calc(48 * var(--u)); font-size: max(9px, calc(13 * var(--u))); }
+
+#fullScreenBtn { top: calc(var(--sat) + 20 * var(--u)); right: calc(var(--sar) + 181 * var(--u)); }
+#fsBtn { width: calc(44 * var(--u)); height: calc(44 * var(--u)); font-size: max(9px, calc(11 * var(--u))); }
+
+#bagBtn  { top: calc(var(--sat) + 118 * var(--u)); right: calc(var(--sar) + 16 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+#micBtn  { top: calc(var(--sat) + 170 * var(--u)); right: calc(var(--sar) + 16 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u)); padding: calc(10 * var(--u)); }
+
+/* ---------- left side buttons ---------- */
+#socialBtn { top: calc(var(--sat) + 84 * var(--u));  left: calc(var(--sal) + 16 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u)); padding: calc(10 * var(--u)); }
+#bankBtn   { top: calc(var(--sat) + 188 * var(--u)); left: calc(var(--sal) + 16 * var(--u)); width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+
+/* PICK button */
+#btnPick {
+  right: calc(var(--sar) + 340 * var(--u)); bottom: calc(var(--sab) + 210 * var(--u));
+  height: calc(40 * var(--u)); padding: 0 calc(16 * var(--u)); font-size: max(9px, calc(11 * var(--u)));
+}
+
+/* currency icons */
+#moneyBox .cur { gap: calc(6 * var(--u)); }
+#moneyBox .cur img { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+
+/* ---------- popup frames (socials / portal / bank): fit visible screen ---------- */
+#socialFrame iframe, #portalFrame iframe { width: min(94vw, 160vh); }
+#bankFrame iframe { width: min(94vw, 420px); height: min(94vh, 560px); }
+@supports (height: 1dvh) {
+  #socialFrame iframe, #portalFrame iframe { width: min(94vw, 160dvh); }
+  #bankFrame iframe { height: min(94dvh, 560px); }
+}
+#socialClose { top: calc(var(--sat) + 10px); right: calc(var(--sar) + 10px); width: 34px; height: 34px; }
+
+/* ---------- incoming call box ---------- */
+#miniCall { font-size: clamp(10px, calc(14 * var(--u)), 15px); }
+
+/* ---------- settings screen ---------- */
+#settingsScreen { --fs-s: clamp(9px, 1.6dvh, 13px); }
+#stTop { padding: calc(10 * var(--u)) calc(18 * var(--u)); }
+#stTitle { font-size: max(11px, calc(14 * var(--u))); }
+#stClose { width: max(30px, calc(34 * var(--u))); height: max(30px, calc(34 * var(--u))); }
+#stTabs { width: clamp(110px, 22vw, 220px); }
+.st-tab { padding: calc(14 * var(--u)) calc(14 * var(--u)); }
+#stPages { padding: calc(14 * var(--u)) calc(24 * var(--u)); }
+.st-page { max-width: min(100%, 600px); }
+
+/* ---------- HUD layout edit bar ---------- */
+#hudEditBar {
+  top: calc(var(--sat) + 8 * var(--u)); max-width: 96vw; flex-wrap: wrap; justify-content: center;
+  font-size: max(9px, calc(10 * var(--u)));
+}
+#hudEditBar button { padding: calc(8 * var(--u)) calc(12 * var(--u)); }
+#hudSize { width: calc(90 * var(--u)); }
+
+/* FPS card sits outside #topLeft in index.html, so scale its position too */
+#fpsCard { top: calc(var(--sat) + 20 * var(--u)); }

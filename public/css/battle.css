@@ -207,3 +207,37 @@ conic-gradient(#ff6a00 var(--p), rgba(255, 255, 255, .35) 0) border-box;
 }
 [data-hud="battle"] #crosshair { display: block; }
 body.hud-editing #crosshair { display: none !important; }   /* stay out of the way in HUD layout edit */
+
+
+/* ======================================================================
+   RESPONSIVE LAYER (battle.css)   needs --u from style.css
+   ====================================================================== */
+
+/* BAG button (free placement on the left) */
+#btnBag { left: calc(var(--sal) + 70 * var(--u)); top: 46%; }
+
+/* COMPASS: narrower on small screens so it never hits the side panels
+   (tick spacing stays 48px because game.js uses it) */
+#compass { top: calc(var(--sat) + 2px); width: clamp(160px, 32vw, 400px); }
+#compassTrack { font-size: max(10px, calc(12 * var(--u))); }
+#compassTrack .cardinal { font-size: max(11px, calc(14 * var(--u))); }
+
+/* location text under the compass */
+#location { top: calc(var(--sat) + 46px); }
+
+/* MINIMAP */
+#miniMap { top: calc(var(--sat) + 130 * var(--u)); width: calc(120 * var(--u)); min-width: 84px; }
+#mapTag { font-size: max(9px, calc(11 * var(--u))); }
+
+/* WEAPON BAR */
+#weaponBar { bottom: calc(var(--sab) + 26 * var(--u)); gap: calc(6 * var(--u)); }
+.wtab { width: calc(130 * var(--u)); height: calc(52 * var(--u)); }
+.wtab .wicon { right: calc(10 * var(--u)); }
+.wtab .wammo { left: calc(16 * var(--u)); font-size: max(8px, calc(10 * var(--u))); }
+.wtab .wammo b { font-size: max(13px, calc(18 * var(--u))); }
+
+/* CROSSHAIR scales with the screen too */
+#crosshair {
+  width: calc((28 + 30 * var(--spread)) * var(--u));
+  height: calc((28 + 30 * var(--spread)) * var(--u));
+}

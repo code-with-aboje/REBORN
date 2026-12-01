@@ -905,3 +905,121 @@ html, body {
   background: transparent !important;
   backdrop-filter: none !important;
 }
+
+
+/* ======================================================================
+   RESPONSIVE LAYER (style.css)
+   Everything scales from ONE unit: --u
+   --u = 1px-ish "design unit". Small phones ~0.72px, phones ~0.85px,
+   tablets/PC up to 1.15px. Change the numbers below to make the whole UI
+   bigger or smaller everywhere.
+   NOTE: add  viewport-fit=cover  to your <meta name="viewport"> so the
+   safe-area values work on iPhones with a notch.
+   ====================================================================== */
+:root {
+  --u: clamp(.72px, min(.13vw, .22vh), 1.15px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --orbS: calc(74 * var(--u));            /* orb size */
+}
+@supports (height: 1dvh) {
+  :root { --u: clamp(.72px, min(.13vw, .22dvh), 1.15px); }   /* dvh = ignores phone browser bars */
+  html, body { height: 100dvh; }
+}
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }   /* stop iOS inflating text in landscape */
+body { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+button { touch-action: manipulation; }
+
+.screen { padding: var(--sat) var(--sar) var(--sab) var(--sal); }
+
+/* ---------- sign-up ---------- */
+#auth { --cardW: calc(150 * var(--u)); --cardH: calc(170 * var(--u)); }
+#authBox { width: min(94vw, calc(640 * var(--u))); }
+.step h2 { margin: 0 0 calc(14 * var(--u)); }
+
+#accountForm { width: min(86vw, calc(340 * var(--u))); gap: calc(12 * var(--u)); }
+#accountForm input { padding: calc(14 * var(--u)); font-size: max(12px, calc(14 * var(--u))); }
+@media (pointer: coarse) {
+  /* 16px stops iOS from zooming the page when you tap an input */
+  #accountForm input { font-size: 16px; padding: calc(10 * var(--u)) calc(12 * var(--u)); }
+}
+
+.main-btn { padding: calc(14 * var(--u)) calc(28 * var(--u)); font-size: max(11px, calc(14 * var(--u))); }
+.back-btn { font-size: max(10px, calc(11 * var(--u))); }
+
+.picker { gap: calc(10 * var(--u)); margin-bottom: calc(14 * var(--u)); }
+.cards { gap: calc(16 * var(--u)); }
+.card-name { font-size: max(9px, calc(11 * var(--u))); }
+.arrow { width: calc(34 * var(--u)); height: calc(44 * var(--u)); }
+
+#summary { font-size: max(11px, calc(13 * var(--u))); margin-bottom: calc(14 * var(--u)); }
+#switch, #msg { font-size: max(10px, calc(12 * var(--u))); }
+#skip { right: calc(var(--sar) + 16px); font-size: max(10px, calc(11 * var(--u))); }
+
+/* ---------- character select ---------- */
+#charFrame { height: clamp(110px, calc(100vh - 190 * var(--u)), calc(360 * var(--u))); }
+@supports (height: 1dvh) {
+  #charFrame { height: clamp(110px, calc(100dvh - 190 * var(--u)), calc(360 * var(--u))); }
+}
+#charInfo { width: clamp(calc(130 * var(--u)), 30vw, calc(250 * var(--u))); gap: calc(8 * var(--u)); }
+#charPower { font-size: max(10px, calc(12 * var(--u))); }
+#charPowerText { font-size: max(9px, calc(11 * var(--u))); }
+.stat-label { width: max(58px, calc(72 * var(--u))); font-size: max(8px, calc(9 * var(--u))); }
+.bar { height: max(4px, calc(6 * var(--u))); }
+
+/* ---------- HUD (top left, top right, joystick, orb) ---------- */
+#topLeft { top: calc(var(--sat) + 16 * var(--u)); left: calc(var(--sal) + 16 * var(--u)); gap: calc(8 * var(--u)); }
+#playerCard { padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(9 * var(--u)) calc(16 * var(--u)); }
+#cardTop { gap: calc(14 * var(--u)); margin-bottom: calc(6 * var(--u)); }
+#playerName { font-size: max(10px, calc(13 * var(--u))); }
+#playerLevel { font-size: max(8px, calc(10 * var(--u))); }
+.h-bar-row { gap: calc(8 * var(--u)); margin-top: calc(5 * var(--u)); }
+.h-bar-label { width: calc(18 * var(--u)); font-size: max(7px, calc(8 * var(--u))); }
+.h-bar-num { width: calc(26 * var(--u)); font-size: max(8px, calc(9 * var(--u))); }
+.h-segbar { width: clamp(calc(90 * var(--u)), 20vw, calc(190 * var(--u))); }
+.h-segbar span { height: max(5px, calc(9 * var(--u))); }
+#fpsCard { min-width: calc(64 * var(--u)); padding: calc(6 * var(--u)) calc(10 * var(--u)); font-size: max(9px, calc(11 * var(--u))); }
+
+#location { top: calc(var(--sat) + 14 * var(--u)); }
+#locationName { font-size: max(9px, calc(11 * var(--u))); }
+#objective { font-size: max(8px, calc(9 * var(--u))); }
+
+#moneyBox {
+  top: calc(var(--sat) + 14 * var(--u)); right: calc(var(--sar) + 16 * var(--u));
+  gap: calc(12 * var(--u)); padding: calc(6 * var(--u)) calc(7 * var(--u)) calc(6 * var(--u)) calc(16 * var(--u));
+}
+#money { font-size: max(11px, calc(14 * var(--u))); }
+#addMoneyBtn { width: calc(30 * var(--u)); height: calc(30 * var(--u)); font-size: max(14px, calc(20 * var(--u))); }
+
+#joystick {
+  --size: clamp(84px, calc(135 * var(--u)), 175px);
+  left: calc(var(--sal) + 6%); bottom: calc(var(--sab) + 8%);
+}
+
+#orb {
+  width: var(--orbS); height: var(--orbS);
+  right: calc(var(--sar) + 6%); bottom: calc(var(--sab) + 8%);
+}
+#orb::before { inset: calc(-9 * var(--u)); }
+
+#toasts { bottom: 22%; }
+.h-toast { font-size: max(9px, calc(11 * var(--u))); padding: calc(6 * var(--u)) calc(14 * var(--u)); }
+
+/* ---------- SYSTEM menu: readable text on short (phone) screens ---------- */
+@media (max-height: 500px) {
+  #stage {
+    --fs-s: max(9px, 2.4dvh);
+    --fs-m: max(10px, 2.9dvh);
+    --fs-l: max(12px, 3.6dvh);
+  }
+  #orbScreen { padding: var(--sat) var(--sar) var(--sab) var(--sal); }
+}
+#closeBtn { width: max(28px, calc(28 * var(--u))); height: max(28px, calc(28 * var(--u))); }
+.h-action-btn { padding: calc(9 * var(--u)) calc(14 * var(--u)); min-width: calc(84 * var(--u)); }
+.h-setting-row .h-action-btn { padding: calc(7 * var(--u)) calc(10 * var(--u)); }
+
+/* ---------- loading logo ---------- */
+#loadFox { height: clamp(110px, 32vh, 230px); }
