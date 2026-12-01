@@ -11,6 +11,7 @@ import "@babylonjs/loaders/glTF";   // lets Babylon read .glb files
 import * as Physics from "./physics.js";
 import * as Grass from "./grass.js";
 import * as Mud from "./mud.js";
+import { ASSET_BASE } from "./config.js";
 // ---- numbers you can change ----
 const ROT_STEP = Math.PI / 12;     // rotate in steps of 15 degrees
 const SCALE_MIN = 0.5;             // smallest size on any side
@@ -35,7 +36,7 @@ const CHECK_EVERY = 0.25;    // seconds between collider updates
 // pieces she owns. size = [width, height, depth] in metres. Real models replace these later.
 // cat = the material group it is listed under in the menu.
 const CATALOG = [
-  { id: "floor", cat: "FLOORS", name: "FLOOR", pack: "Sci-fi pack", size: [2, 0.2, 2], color: [0.55, 0.6, 0.7], model: "/models/build/floors/japan_floor_small.glb",thumb: "/images/build/thumb/japan_floor.png" },
+  { id: "floor", cat: "FLOORS", name: "FLOOR", pack: "Sci-fi pack", size: [2, 0.2, 2], color: [0.55, 0.6, 0.7],model: ASSET_BASE + "models/build/floors/japan_floor_small.glb",thumb: ASSET_BASE + "images/build/thumb/japan_floor.png" },
   { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6] },
   { id: "door",   cat: "WALLS",     name: "DOOR",   pack: "Neon set",    size: [1.6, 2.4, 0.15], color: [0.35, 0.25, 0.18] },
   { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95] },

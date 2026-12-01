@@ -1,16 +1,17 @@
 // ---------------------------------------------------------------
 //  SETTINGS: change numbers here, nothing else needs touching
-export const MAP_URL = "models/buildings/ground_tile.glb";
+export const ASSET_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
+export const MAP_URL = ASSET_BASE + "models/buildings/ground_tile.glb";
 
 export const TILE_SIZE = 20;
 export const PORTAL_POSITIONS = [];
 export const ZONE_SIZE = 1500;
 export const HOUSE_COUNT = 10;
 export const CLEAR_RADIUS = 40;   // no houses within this distance of the centre, so she can spawn
-export const CHARACTER_URL = "models/female/first_character_optimized.glb";
+export const CHARACTER_URL = ASSET_BASE + "models/female/first_character_optimized.glb";
 
 // ---- animations: one GLB per action, all inside public/animations/ ----
-export const ANIM_DIR = "animations/";
+export const ANIM_DIR = ASSET_BASE + "animations/";
 export const ANIMS = {
   idle:        "idle.glb",
   walk:        "walking.glb",
