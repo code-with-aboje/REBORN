@@ -1751,10 +1751,10 @@ function createWorld() {
   const sun = new DirectionalLight("sun", new Vector3(-0.4, -0.8, -0.4), scene);
   sun.intensity = 1.4;    // was 0.6
   initSky(scene);
-  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(
-    "https://assets.babylonjs.com/environments/environmentSpecular.env", scene);
-  scene.environmentIntensity = 0.8;
-  scene.imageProcessingConfiguration.toneMappingEnabled = true;
+  // scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(
+  //   "https://assets.babylonjs.com/environments/environmentSpecular.env", scene);
+  // scene.environmentIntensity = 0.8;
+  // scene.imageProcessingConfiguration.toneMappingEnabled = true;
   // keep the picture right when the phone rotates or the window changes
   const resize = () => {
     engine.resize();
