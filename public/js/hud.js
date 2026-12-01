@@ -33,13 +33,17 @@
 
   function buildBar(barId) {
     const bar = document.getElementById(barId);
-    for (let i = 0; i < SEGMENTS; i++) bar.appendChild(document.createElement("span"));
+    const fill = document.createElement("div");
+    fill.className = "h-fill";
+    bar.appendChild(fill);
   }
 
-  function fillBar(barId, value, max, count) {
-    const blocks = document.getElementById(barId).children;
-    const filled = Math.round((value / max) * count);
-    for (let i = 0; i < blocks.length; i++) blocks[i].classList.toggle("h-on", i < filled);
+  // smooth fill: the bar width follows value / max
+  function fillBar(barId, value, max) {
+    const fill = document.getElementById(barId).firstElementChild;
+    if (!fill) return;
+    const pct = Math.max(0, Math.min(1, value / max)) * 100;
+    fill.style.width = pct + "%";
   }
 
   function formatMoney(amount) {
@@ -57,8 +61,8 @@
     document.getElementById("healthNum").textContent = player.health;
     document.getElementById("energyNum").textContent = player.energy;
 
-    fillBar("healthBar", player.health, player.maxHealth, SEGMENTS);
-    fillBar("energyBar", player.energy, player.maxEnergy, SEGMENTS);
+    fillBar("healthBar", player.health, player.maxHealth);
+    fillBar("energyBar", player.energy, player.maxEnergy);
     document.getElementById("healthBar").classList.toggle("h-low", player.health / player.maxHealth < 0.3);
   }
 
@@ -488,4 +492,3 @@
     if (r) r.textContent = reserve;
   };
 })();
-

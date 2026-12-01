@@ -867,7 +867,7 @@ html, body {
   top: 16px;
   left: 16px;
   display: flex;
- flex-direction: column;
+  flex-direction: row;
   align-items: flex-start;
   gap: 8px;
   width: max-content;
@@ -1067,3 +1067,32 @@ button { touch-action: manipulation; }
   #switch { margin-top: 6px; }
   #msg { margin-top: 4px; }
 }
+
+
+/* ======================================================================
+   COMPACT TOP-LEFT: player card with the FPS card under it, pinned left
+   ====================================================================== */
+#topLeft {
+  top: calc(var(--sat) + 8 * var(--u));
+  left: calc(8 * var(--u));
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(4 * var(--u));
+}
+#playerCard { padding: calc(5 * var(--u)) calc(10 * var(--u)) calc(6 * var(--u)) calc(10 * var(--u)); }
+#cardTop { margin-bottom: calc(3 * var(--u)); }
+.h-bar-row { margin-top: calc(3 * var(--u)); }
+
+/* smooth fill bars (hud.js puts one .h-fill inside each bar) */
+.h-segbar {
+  display: block;
+  position: relative;
+  width: clamp(70px, 12vw, calc(110 * var(--u)));
+  height: max(5px, calc(7 * var(--u)));
+  background: rgba(255, 255, 255, .15);
+  transform: skewX(-20deg);
+  overflow: hidden;
+}
+.h-fill { height: 100%; width: 0; background: #fff; transition: width .25s ease; }
+#energyBar .h-fill { background: var(--orange); }
+#healthBar.h-low .h-fill { background: var(--warn); }
