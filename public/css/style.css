@@ -1023,3 +1023,47 @@ button { touch-action: manipulation; }
 
 /* ---------- loading logo ---------- */
 #loadFox { height: clamp(110px, 32vh, 230px); }
+
+
+/* ======================================================================
+   FIX: sign-up screens were clipped on short phone screens
+   ====================================================================== */
+
+/* the "ACTIVE x SEC / COOLDOWN x SEC" line had no style */
+#charTimes {
+  font-size: max(8px, calc(10 * var(--u)));
+  letter-spacing: .08em;
+  line-height: 1.4;
+  color: #9a96aa;
+}
+
+/* safety net: if the content is still taller than the screen, the page scrolls
+   instead of cutting the buttons off. The ::before/::after keep it centred. */
+#auth {
+  justify-content: flex-start;
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+#auth::before, #auth::after { content: ""; flex: 1 0 0; }
+#authBox, #dots, #switch, #msg { flex: none; }
+
+/* short screens (phones in landscape): shrink the character step so it all fits */
+@media (max-height: 460px) {
+  .step { padding: 0 8px; }
+  .step h2 { margin-bottom: 4px; font-size: 13px; }
+  #charSelect { gap: 12px; }
+  #charFrame { height: clamp(100px, calc(100dvh - 150px), 220px); }
+  #charInfo { gap: 3px; width: clamp(150px, 34vw, 260px); }
+  #charName { font-size: 15px; }
+  #charPower { font-size: 9px; }
+  #charPowerText { min-height: 0; font-size: 9px; line-height: 1.3; }
+  #charTimes { font-size: 8px; }
+  .stat-label { width: 54px; font-size: 8px; }
+  .bar { height: 4px; }
+  #charInfo .main-btn { padding: 7px 14px; font-size: 11px; margin-top: 2px; }
+  .back-btn { margin-top: 2px; }
+  #dots { margin-top: 6px; }
+  #switch { margin-top: 6px; }
+  #msg { margin-top: 4px; }
+}
