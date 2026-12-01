@@ -3,7 +3,7 @@ import {
   Engine, Scene, FreeCamera, Vector3, Color3, Color4,
   HemisphericLight, DirectionalLight, SceneLoader,
   Effect, ShaderMaterial, StandardMaterial, MeshBuilder, TransformNode,
-  ParticleSystem,Matrix, DynamicTexture
+  ParticleSystem,Matrix, DynamicTexture, CubeTexture
 } from "@babylonjs/core";
 import { initSky } from "./sky.js";
 import "@babylonjs/loaders/glTF";
@@ -1751,6 +1751,10 @@ function createWorld() {
   const sun = new DirectionalLight("sun", new Vector3(-0.4, -0.8, -0.4), scene);
   sun.intensity = 1.4;    // was 0.6
   initSky(scene);
+  scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(
+    "https://assets.babylonjs.com/environments/environmentSpecular.env", scene);
+  scene.environmentIntensity = 0.8;
+  scene.imageProcessingConfiguration.toneMappingEnabled = true;
   // keep the picture right when the phone rotates or the window changes
   const resize = () => {
     engine.resize();
@@ -2178,4 +2182,4 @@ window.addEventListener("skill-state", e => {
   if (s.state === "active" && s.activeMs > 0) run(s.activeMs, 360, 0);        // drains while the skill is on
   else if (s.state === "cooldown" && s.cooldownMs > 0) run(s.cooldownMs, 0, 360); // fills while recharging
   else set(360);                                                                // ready = full ring
-});
+});
