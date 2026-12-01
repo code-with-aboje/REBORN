@@ -426,4 +426,7 @@ body.hud-editing #bankBtn { outline: 2px dashed rgba(255,255,255,.7); outline-of
 #hudSize { width: calc(90 * var(--u)); }
 
 /* FPS card sits outside #topLeft in index.html, so scale its position too */
-#fpsCard { top: calc(var(--sat) + 20 * var(--u)); }
+#fpsCard {
+  top: calc(var(--sat) + 20 * var(--u));
+  left: calc(var(--sal) + 310 * var(--u));
+}
