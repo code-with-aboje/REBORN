@@ -8,14 +8,14 @@ export const PORTAL_POSITIONS = [];
 export const ZONE_SIZE = 1500;
 export const HOUSE_COUNT = 10;
 export const CLEAR_RADIUS = 40;   // no houses within this distance of the centre, so she can spawn
-export const CHARACTER_URL = ASSET_BASE + "models/female/first_character_optimized.glb";
+export const CHARACTER_URL = ASSET_BASE + "models/male/manikin_tiny.glb";
 
 // ---- animations: one GLB per action, all inside public/animations/ ----
 export const ANIM_DIR = ASSET_BASE + "animations/";
 export const ANIMS = {
-  idle:        "idle.glb",
+  idle:        "idle2.glb",
   walk:        "walking.glb",
-  run:         "run.glb",               // or "running.glb", try both and keep the one you like
+  run:         "run4.glb",               // or "running.glb", try both and keep the one you like
   crouchIdle:  "crouch_idle.glb",
   crouchWalk:  "crouch_walk.glb",
   layIdle:     "laying_Idle.glb",

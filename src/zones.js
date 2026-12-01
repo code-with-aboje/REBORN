@@ -22,7 +22,7 @@ export const ZONES = {
     sky: "city",
     building: true,
     spawn: [0, 0],
-    physics: { gravity: 30, jump: 10.6, walk: 4.2, sprint: 10, crouch: 1.2, slide: 15, slideTime: 0.9 },
+    physics: { gravity: 30, jump: 10.6, walk: 4.2, sprint: 9, crouch: 1.2, slide: 15, slideTime: 0.9 },
     portals: []
   },
   doom: {
