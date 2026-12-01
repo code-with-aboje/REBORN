@@ -253,7 +253,7 @@ function syncDcTags() {
 }
 // ---- player name tags: the username floats above every other player's head ----
 const nameTags = {};   // player id -> { name, plane, tex }
-const NAME_TAG_GAP = 0.22;     // metres from his head bone to the bottom of the name. Raise it to lift the name
+const NAME_TAG_GAP = 0.55;     // metres from his head bone to the bottom of the name. Raise it to lift the name
 const NAME_TAG_WIDTH = 1.0;    // name width in metres (smaller = smaller name)
 const NAME_TAG_W = 256, NAME_TAG_H = 64, NAME_TAG_SHARP = 2;
 const NAME_TAG_HEIGHT_M = NAME_TAG_WIDTH * NAME_TAG_H / NAME_TAG_W;
