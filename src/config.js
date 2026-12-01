@@ -7,7 +7,7 @@ export const PORTAL_POSITIONS = [];
 export const ZONE_SIZE = 1500;
 export const HOUSE_COUNT = 10;
 export const CLEAR_RADIUS = 40;   // no houses within this distance of the centre, so she can spawn
-export const CHARACTER_URL = "models/male/test1.glb";
+export const CHARACTER_URL = "models/female/first_character_optimized.glb";
 
 // ---- animations: one GLB per action, all inside public/animations/ ----
 export const ANIM_DIR = "animations/";
