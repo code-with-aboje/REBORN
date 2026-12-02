@@ -212,7 +212,10 @@ body.hud-editing #btnPick {
 }
 body.hud-editing #bagBtn,
 body.hud-editing #socialBtn,
-body.hud-editing #fsBtn{
+body.hud-editing #profileBtn,
+body.hud-editing #shopBtn,
+body.hud-editing #fsBtn,
+body.hud-editing #btnClone{
   outline: 2px dashed rgba(255,255,255,.7);
   outline-offset: 3px;
   touch-action: none;

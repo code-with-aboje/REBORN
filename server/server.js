@@ -1,6 +1,8 @@
 import { WebSocketServer } from "ws";
 import fs from "fs";
 import { createClient } from "@supabase/supabase-js";
+import { createZuriCorridor } from "./corridor-server.js";
+import { createKiaaClones } from "./clone-server.js";
 
 // the SECRET service_role key lives only here, in .env on your computer. Never put it in public/
 if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -48,13 +50,13 @@ function applyStats(s) {
 // ---------------------------------------------------------------
 const SKILLS = {
   kaito:  { name: "Velocity",         desc: "40% increased running speed",                                  duration: 5,  ends: "timer", cooldown: 35, params: { speedBoost: 4.4 } },
-  dario:  { name: "Barrier Architect", desc: "Deploy unlimited indestructible Gloo Walls",                   duration: 10, ends: "timer", cooldown: 40, params: {} },
+  dario:  { name: "Barrier Architect", desc: "Deploy unlimited indestructible Gloo Walls",                   duration: 20, ends: "timer", cooldown: 40, params: {} },
   soren:  { name: "Hunter's Mark",    desc: "Reveals all enemies within 100m on the minimap",               duration: 5,  ends: "timer", cooldown: 40, range: 100, params: {} },
   maeto:  { name: "Skybreak",         desc: "Powerful additional upward mid-air boost",                     duration: 0,  ends: "timer", cooldown: 10, params: { boosts: 1 } },
   remy:   { name: "Phantom",          desc: "Temporary optical camouflage",                                 duration: 6,  ends: "timer", cooldown: 40, params: {} },
   anika:  { name: "System Breach",    desc: "Disrupts enemy HUD and minimap within 80m",                    duration: 5,  ends: "timer", cooldown: 40, range: 80, params: {} },
   zuri:   { name: "Phase Corridor",   desc: "Creates a moving, indestructible protective box",              duration: 8,  ends: "timer", cooldown: 40, params: {} },
-  selene: { name: "Soul Drain",       desc: "Drains 3 HP/s from every enemy within 25m",                    duration: 0,  ends: "range", cooldown: 35, range: 25, params: { dps: 3 } },
+  selene: { name: "Soul Drain",       desc: "Drains 3 HP/s from every enemy within 25m",                    duration: 10, ends: "range", cooldown: 35, range: 25, params: { dps: 3 } },
   kiaa:   { name: "Clone Shift",      desc: "Creates 5 bodies; unlimited swaps, only the real body takes damage", duration: 8, ends: "timer", cooldown: 45, params: { clones: 5 } },
   yuki:   { name: "Time Lock",        desc: "Slows enemy movement by 50% and turning/aiming by 40% within 30m", duration: 6, ends: "timer", cooldown: 45, range: 30, params: { moveSlow: 0.5, aimSlow: 0.4 } },
 };
@@ -64,9 +66,27 @@ const SKILLS = {
 //   tick(s, now, dt)   runs every 100ms while it is on
 //   end(s, now)        runs when it turns off (timer, range, or death)
 // Leave a slot out and that character's skill simply does nothing yet.
+const corridor = createZuriCorridor((msg, world) => broadcast(msg, null, world));
+const clones = createKiaaClones((msg, world, except) => broadcast(msg, except, world), (p, o, d, dist) => rayHit(p, o, d, dist));
 const SKILL_EFFECTS = {
+  kiaa: clones.effect,     // Clone Shift
+  zuri: corridor.effect,   // Phase Corridor
   // kaito:  { start(s) {}, end(s) {} },
-  // selene: { tick(s, now, dt) { ... drain enemies ... } },
+  selene: {                // Soul Drain
+    start(s) { s.drainAcc = 0; },
+    tick(s, now, dt) {
+      if (s.world !== DOOM_WORLD) { endSkill(s); return; }   // damage only exists in Planet Doom
+      const def = SKILLS.selene;
+      const victims = enemiesInRange(s, def.range);
+      broadcast({ type: "drain", id: s.id, t: victims.map(v => v.id) }, null, s.world);   // clients draw a rope to each one
+      s.drainAcc = (s.drainAcc || 0) + def.params.dps * dt;
+      const whole = Math.floor(s.drainAcc);                  // apply whole HP, so there are about 3 hit messages a second, not 10
+      if (whole < 1) return;
+      s.drainAcc -= whole;
+      for (const v of victims) damage(v, s, whole);
+    },
+    end(s) { broadcast({ type: "drain", id: s.id, t: [] }, null, s.world); }   // ropes disappear
+  },
 };
 
 // what the client is allowed to know about a skill
@@ -103,11 +123,11 @@ function startSkill(s) {
   const def = SKILLS[s.character];
   if (!def || !s.skill || s.skill.state !== "ready" || s.hp <= 0) return;
   const now = Date.now();
-  if (def.ends === "range" && enemiesInRange(s, def.range).length === 0) return;   // nothing to drain
+  if (def.ends === "range" && (s.world !== DOOM_WORLD || enemiesInRange(s, def.range).length === 0)) return;   // nothing to drain (and no damage outside Doom)
   s.skill.state = "active";
   s.skill.startedAt = now;
   s.skill.lastTick = now;
-  s.skill.endsAt = def.ends === "timer" && def.duration > 0 ? now + def.duration * 1000 : null;
+  s.skill.endsAt = def.duration > 0 ? now + def.duration * 1000 : null;   // range skills can have a time cap too
   SKILL_EFFECTS[s.character]?.start?.(s, now);
   sendSkill(s);
   if (def.ends === "timer" && def.duration === 0) endSkill(s);   // instant skills go straight to cooldown
@@ -136,7 +156,7 @@ setInterval(() => {
       const dt = (now - k.lastTick) / 1000;
       k.lastTick = now;
       SKILL_EFFECTS[s.character]?.tick?.(s, now, dt);
-      if (def.ends === "timer" && k.endsAt && now >= k.endsAt) endSkill(s);
+      if (k.endsAt && now >= k.endsAt) endSkill(s);
       else if (def.ends === "range" && enemiesInRange(s, def.range).length === 0) endSkill(s);
     } else if (k.state === "cooldown" && now >= k.readyAt) {
       k.state = "ready";
@@ -446,6 +466,31 @@ function rayHit(p, o, d, dist) {
   return closest <= HIT_RADIUS * HIT_RADIUS ? t : -1;
 }
 
+// one place for damage: shooting and Soul Drain both use it
+function damage(victim, killer, dmg) {
+  if (victim.hp <= 0) return;
+  victim.hp = Math.max(0, victim.hp - dmg);
+  broadcast({ type: "hit", id: victim.id, by: killer.id, hp: victim.hp, maxHp: victim.maxHp }, null, victim.world);
+  if (victim.hp > 0) return;
+
+  endSkill(victim);   // an active skill stops when its owner dies, cooldown starts
+  broadcast({ type: "kill", victim: victim.id, killer: killer.id,
+              x: victim.pos.x, y: victim.pos.y, z: victim.pos.z }, null, victim.world);
+  const carried = victim.pendingDc || 0;     // everything the victim was carrying
+  victim.pendingDc = 0;
+  announceCarry(victim);                     // his bounty tag disappears
+  // the kill reward goes into the pile too: nothing is carried until someone picks the pile up
+  const reward = killer.uid ? DC_PER_KILL : 0;
+  dropLoot(victim, killer, carried + reward);
+  setTimeout(() => {
+    if (victim.readyState !== 1) return;   // left while dead
+    victim.hp = victim.maxHp;
+    victim.pos = null;
+    victim.lootBlock = Date.now() + 3000;
+    broadcast({ type: "respawn", id: victim.id }, null, victim.world);
+  }, RESPAWN_MS);
+}
+
 
 // ---------------------------------------------------------------
 //  DOOM CREDITS: carried (at risk) until you leave Planet Doom
@@ -598,6 +643,50 @@ async function onChatHistory(socket, msg) {
     .eq("sender_id", otherId).eq("recipient_id", me).is("read_at", null).then(() => {});
 }
 
+// ---------------------------------------------------------------
+//  DARIO'S GLOO WALLS (server decides if a wall may be placed, then tells everyone in that world)
+// ---------------------------------------------------------------
+const GLOO_LIFE_MS = 30000;        // how long a wall lasts (keep in step with GLOO_WALL_LIFETIME in config.js)
+const GLOO_MAX_PER_PLAYER = 20;    // oldest wall goes away when a player goes over this
+const GLOO_REACH = 18;              // a wall must be placed this close to its owner (meters)
+const glooWalls = new Map();       // id -> { id, world, owner, x, y, z, f, expiresAt }
+let glooSeq = 1;
+
+const glooPublic = w => ({ type: "gloo_add", id: w.id, x: w.x, y: w.y, z: w.z, f: w.f, life: Math.max(0, w.expiresAt - Date.now()) });
+
+function removeGloo(id) {
+  const w = glooWalls.get(id);
+  if (!w) return;
+  glooWalls.delete(id);
+  broadcast({ type: "gloo_del", id }, null, w.world);
+}
+
+function placeGloo(s, msg) {
+  if (s.character !== "dario" || !s.skill || s.skill.state !== "active" || s.hp <= 0) return;   // Dario, skill on, alive
+  if (![msg.x, msg.y, msg.z, msg.f].every(num)) return;
+  const now = Date.now();
+  if (s.lastGloo && now - s.lastGloo < 200) return;                                         // no spamming
+  if (s.pos && Math.hypot(msg.x - s.pos.x, msg.z - s.pos.z) > GLOO_REACH) return;           // must be near him
+  s.lastGloo = now;
+
+  const mine = [...glooWalls.values()].filter(w => w.owner === s.id);
+  if (mine.length >= GLOO_MAX_PER_PLAYER) removeGloo(mine[0].id);
+
+  const w = { id: String(glooSeq++), world: s.world, owner: s.id, x: msg.x, y: msg.y, z: msg.z, f: msg.f, expiresAt: now + GLOO_LIFE_MS };
+  glooWalls.set(w.id, w);
+  broadcast(glooPublic(w), null, s.world);   // everyone in the world, including Dario
+}
+
+// shows the walls that already stand in the world this player is in
+function sendGlooTo(s) {
+  for (const w of glooWalls.values()) if (w.world === s.world) send(s, glooPublic(w));
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const w of [...glooWalls.values()]) if (now >= w.expiresAt) removeGloo(w.id);
+}, 1000);
+
 wss.on("connection", (socket) => {
   socket.id = nextId++;
   byId.set(socket.id, socket);
@@ -620,6 +709,7 @@ wss.on("connection", (socket) => {
   socket.seen = new Set();
   socket.send(JSON.stringify({ type: "welcome", id: socket.id }));
   socket.send(JSON.stringify({ type: "build_all", pieces: [...builds.values()] }));   // everything built so far
+  sendGlooTo(socket);
   for (const c of wss.clients) {
     if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
   }
@@ -654,6 +744,7 @@ wss.on("connection", (socket) => {
       for (const c of wss.clients) {
         if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
       }
+      sendGlooTo(socket);   // walls standing in the new world
     }
 
     // a player opened / closed his portal: everyone in his world sees it too
@@ -700,13 +791,17 @@ wss.on("connection", (socket) => {
     if (socket.hp <= 0) return;   // dead players can't shoot or use skills
 
     if (msg.type === "skill") { startSkill(socket); return; }
+    if (msg.type === "gloo") { placeGloo(socket, msg); return; }
+    if (msg.type === "clone_swap") { clones.swap(socket, msg.i); return; }
 
     if (msg.type === "shoot") {
       if (socket.world !== DOOM_WORLD) return;   // nobody can be hurt anywhere but Planet Doom
       if (![msg.ox, msg.oy, msg.oz, msg.dx, msg.dy, msg.dz, msg.dist].every(num)) return;
       const o = { x: msg.ox, y: msg.oy, z: msg.oz };
       const d = { x: msg.dx, y: msg.dy, z: msg.dz };
-      const dist = Math.min(msg.dist, 300);
+      let dist = Math.min(msg.dist, 300);
+      dist = Math.min(dist, corridor.blockDistance(socket.world, o, d));   // corridor walls stop shots
+      dist = Math.min(dist, clones.blockDistance(socket, o, d, dist));    // clones soak up shots
 
       let best = null, bestT = Infinity;
       for (const c of wss.clients) {
@@ -719,33 +814,14 @@ wss.on("connection", (socket) => {
       if (best) {
         // strength of the shooter and defense of the victim change the damage
         const dmg = Math.max(1, Math.round(DAMAGE * dealtMult(socket) * takenMult(best)));
-        best.hp = Math.max(0, best.hp - dmg);
-        broadcast({ type: "hit", id: best.id, by: socket.id, hp: best.hp, maxHp: best.maxHp }, null, socket.world);
-        if (best.hp === 0) {
-          const dead = best;
-          endSkill(dead);   // an active skill stops when its owner dies, cooldown starts
-          broadcast({ type: "kill", victim: dead.id, killer: socket.id,
-                      x: dead.pos.x, y: dead.pos.y, z: dead.pos.z }, null, dead.world);
-          const carried = dead.pendingDc || 0;     // everything the victim was carrying
-          dead.pendingDc = 0;
-          announceCarry(dead);                     // his bounty tag disappears
-          // the kill reward goes into the pile too: nothing is carried until someone picks the pile up
-          const reward = socket.uid ? DC_PER_KILL : 0;
-          dropLoot(dead, socket, carried + reward);
-          setTimeout(() => {
-            if (dead.readyState !== 1) return;   // left while dead
-            dead.hp = dead.maxHp;
-            dead.pos = null;
-            dead.lootBlock = Date.now() + 3000;
-            broadcast({ type: "respawn", id: dead.id }, null, dead.world);
-          }, RESPAWN_MS);
-        }
+        damage(best, socket, dmg);
       }
     }
   });
 
   socket.on("close", () => {
     console.log("player disconnected:", socket.id);
+    endSkill(socket);   // removes anything his skill left in the world
     byId.delete(socket.id);
     socket.voice = null;   // his voice peers are told on the next voice tick
     if (socket.uid && online.get(socket.uid) === socket) online.delete(socket.uid);

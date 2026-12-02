@@ -26,7 +26,8 @@ export const ANIMS = {
   standShoot:  "stand_shooting.glb",
   reload:      "reload.glb",
   standReload: "stand_reload.glb",
-  slide:       "slide.glb",
+  slide:       "slide.glb"
+  // throwWall:   "throw.glb",              // Dario's gloo wall throw: upload your file to animations/ and put its exact name here
 };
 // helper so main code can do: loader.load(animUrl("idle"))
 export const animUrl = (key) => ANIM_DIR + ANIMS[key];
@@ -60,6 +61,13 @@ export const INTERACT_RANGE = 1.8;     // how close she must be (meters)
 export const INTERACTABLES = [
   { id: "bag", node: "pickup_bag", type: "pickup", label: "BAG" }
 ];
+
+// ---- Dario's Gloo Wall ----
+export const GLOO_WALL_URL = ASSET_BASE + "models/skills/gloo_wall.glb";   // upload your "gloo wall.glb" here (rename it to gloo_wall.glb, no space)
+export const GLOO_WALL_HEIGHT = 3.2;       // wall height in meters (the model is scaled to this)
+export const GLOO_WALL_DIST = 2.5;         // how far in front of Dario the wall appears (meters)
+export const GLOO_WALL_LIFETIME = 30;      // seconds before a wall disappears (change GLOO_LIFE_MS on the server too)
+export const GLOO_WALL_YAW_OFFSET = 0;     // if the wall faces the wrong way, try Math.PI / 2
 
 // each location sets its own physics here (called by zones.js)
 export function setPhysics(p) {

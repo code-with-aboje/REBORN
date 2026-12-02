@@ -3,7 +3,7 @@ import {
   Engine, Scene, FreeCamera, Vector3, Color3, Color4,
   HemisphericLight, DirectionalLight, SceneLoader,
   Effect, ShaderMaterial, StandardMaterial, MeshBuilder, TransformNode,
-  ParticleSystem,Matrix, DynamicTexture, CubeTexture
+  ParticleSystem,Matrix, DynamicTexture, CubeTexture, Mesh, VertexData
 } from "@babylonjs/core";
 import { initSky } from "./sky.js";
 import "@babylonjs/loaders/glTF";
@@ -20,6 +20,9 @@ import { INTERACTABLES, INTERACT_RANGE } from "./config.js";
 import { startFaceView, stopFaceView, updateFaceView } from "./faceview.js";
 import { initMiniMap, updateMiniMap } from "./minimap.js";
 import { initVoice } from "./voice.js";
+import { onCorridor, tickCorridors, clearCorridors, corridorCamera, selfCorridor } from "./corridor.js";
+import { onClones, tickClones, swapClone, cloneDots, clearClones, makeCloneButton } from "./clone.js";
+import { onDrain, tickDrain, clearDrain } from "./drain.js";
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -386,6 +389,15 @@ if (msg.type === "skill") {
   window.dispatchEvent(new CustomEvent("skill-state", { detail: msg }));   // HUD button listens for this
   return;
 }
+// Dario's Gloo Walls: the server says where a wall stands, or that one is gone
+if (msg.type === "gloo_add") { addGlooWall(msg); return; }
+if (msg.type === "gloo_del") { removeGlooWall(msg.id); return; }
+// Kiaa's Clone Shift: where her clones stand
+if (msg.type === "clones") { if (scene) onClones(scene, msg, others[msg.id]); return; }
+// Selene's Soul Drain: who she is draining right now (the purple ropes are in drain.js)
+if (msg.type === "drain") { if (scene) onDrain(msg); return; }
+// Zuri's Phase Corridor: the server sends the pieces that should exist right now
+if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, msg); return; }   // yours is placed by selfCorridor
   if (!scene) return;
 
   if (msg.type === "state") {
@@ -902,7 +914,7 @@ let nearby = null;       // the interactable she is currently close to
 //  GRAPHICS: presets, saved in localStorage, cycled by the GRAPHICS button
 // ---------------------------------------------------------------
 const GFX_LEVELS = [
-  { name: "LOW",    maxPixels: 640 * 360 },
+  { name: "LOW", maxPixels: 960 * 550 },
   { name: "MEDIUM", maxPixels: 1280 * 720 },
   { name: "HIGH",   maxPixels: 1920 * 1080 }
 ];
@@ -924,12 +936,29 @@ function applyResolution() {
     "render size", engine.getRenderWidth(), "x", engine.getRenderHeight());
 }
 
+// PERF: image-based lighting (environment texture) and tone mapping are heavy on phones,
+// so they only run on MEDIUM and HIGH. LOW turns them off.
+let envTex = null;
+function applyLighting() {
+  if (!scene) return;
+  if (gfxIndex >= 1) {
+    if (!envTex) envTex = CubeTexture.CreateFromPrefilteredData(
+      "https://assets.babylonjs.com/environments/environmentSpecular.env", scene);
+    scene.environmentTexture = envTex;
+    scene.environmentIntensity = 0.8;
+  } else {
+    scene.environmentTexture = null;
+  }
+  scene.imageProcessingConfiguration.toneMappingEnabled = gfxIndex >= 1;
+}
+
 function cycleGraphics() {
   gfxIndex = (gfxIndex + 1) % GFX_LEVELS.length;
   localStorage.setItem("gfx", gfxIndex);
   const btn = document.getElementById("gfxBtn");
   if (btn) btn.textContent = GFX_LEVELS[gfxIndex].name;
   applyResolution();
+  applyLighting();
 }
 
 
@@ -1205,6 +1234,7 @@ function setupInput(canvas) {
   bindButton("btnPick", () => { if (nearby) pickUp(nearby); });
   bindButton("btnPortal", () => portalFrame.classList.add("show"));
   bindButton("btnSkill", useSkill);
+  // btnGloo: hold-to-aim + release-to-drop is wired in the GLOO section below
 
 
 bindButton("btnReload", startReload);
@@ -1284,6 +1314,7 @@ if (shootBtn) {
     if (e.code === "KeyC") setStance(stance === "crouch" ? "stand" : "crouch");
     if (e.code === "KeyZ") setStance(stance === "lay" ? "stand" : "lay");
     if (e.code === "KeyQ") useSkill();
+    if (e.code === "KeyG") placeGlooWall(GLOO_DEFAULT);
   });
   window.addEventListener("keyup", e => { keys[e.code] = false; });
 }
@@ -1613,6 +1644,7 @@ netState = {
   boostN: boostCount,   // other players read this to draw the Skybreak burst on us
   sliding: Player.isSliding(),
   shooting: Player.isShooting(),
+  throwing: Player.isThrowing(),
   reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0
 };
   const slidingNow = Player.isSliding();
@@ -1666,6 +1698,7 @@ camera.fov = (45 + 14 * fallFx + 10 * turbo) * Math.PI / 180;   // wider view at
 
   let target = dist;
   if (hit >= 0) target = Math.min(dist, Math.max(0.15, hit - CAM_MARGIN));   // stop in front of it
+  target = corridorCamera(camHead, camDir, target);   // in Zuri's corridor: the camera stays inside
 
   // move in instantly when blocked, ease back out when it is clear
   if (target < camDistNow) camDistNow = target;
@@ -1726,10 +1759,11 @@ function createWorld() {
   canvas.style.touchAction = "none";
   game.appendChild(canvas);
 
-  engine = new Engine(canvas, true);
+  engine = new Engine(canvas, !isPhone);   // PERF: antialiasing is expensive on phones, so it is off there
   applyResolution();
 
   scene = new Scene(engine);
+  scene.skipPointerMovePicking = true;   // PERF: no hover picking every frame (remove this line if the build gizmos stop reacting)
   window.scene = scene;
   scene.useRightHandedSystem = true;     // same directions as three.js, so the movement math stays the same
   scene.detachControl();                 // we handle touch and mouse ourselves in setupInput()
@@ -1751,10 +1785,7 @@ function createWorld() {
   const sun = new DirectionalLight("sun", new Vector3(-0.4, -0.8, -0.4), scene);
   sun.intensity = 1.4;    // was 0.6
   initSky(scene);
-  // scene.environmentTexture = CubeTexture.CreateFromPrefilteredData(
-  //   "https://assets.babylonjs.com/environments/environmentSpecular.env", scene);
-  // scene.environmentIntensity = 0.8;
-  // scene.imageProcessingConfiguration.toneMappingEnabled = true;
+  applyLighting();   // image lighting + tone mapping, only on MEDIUM / HIGH graphics
   // keep the picture right when the phone rotates or the window changes
   const resize = () => {
     engine.resize();
@@ -1793,6 +1824,7 @@ function createWorld() {
           if (g && g.isEnabled()) dots.push({ x: g.position.x, z: g.position.z, color: "#ff3b3b" });
         }
         const pp = Player.group.position;
+        dots.push(...cloneDots(myId));
         updateMiniMap(pp.x, pp.z, Math.atan2(f.x, -f.z), dots);
       }
       updateFaceView();
@@ -1801,6 +1833,10 @@ function createWorld() {
       updateInteract();
       checkFloorPortal();
       updateArrival(dt);
+      selfCorridor(scene, window.selectedCharacter === "zuri" && mySkill?.state === "active", Player.group.position, facing, grounded);
+      tickCorridors(dt);
+      tickClones(scene, dt, cloneCtx);
+      tickDrain(scene, dt, drainPos);
     }
     scene.render();
   });
@@ -2038,6 +2074,10 @@ function checkFloorPortal() {
   for (const id in dcTags) removeDcTag(id);
   for (const id in nameTags) removeNameTag(id);
   for (const id in remotePortals) removeRemotePortal(id);
+  clearGlooWalls();   // walls of the old world
+  clearCorridors();
+  clearClones();
+  clearDrain();
   lastMove = "";   // makes sure our position is sent again right away
   zones.switchTo(fp.dest);   // zones.js does the fade, the teleport and the new ground
 }
@@ -2183,3 +2223,293 @@ window.addEventListener("skill-state", e => {
   else if (s.state === "cooldown" && s.cooldownMs > 0) run(s.cooldownMs, 0, 360); // fills while recharging
   else set(360);                                                                // ready = full ring
 });
+
+
+// ---------------------------------------------------------------
+//  DARIO'S GLOO WALL
+//  The button only shows for Dario while Barrier Architect is active. Pressing it asks the server
+//  to place a wall in front of him; the server tells everyone (him included) with "gloo_add".
+// ---------------------------------------------------------------
+const glooBtn = document.getElementById("btnGloo");
+const glooWalls = new Map();     // id -> { holder, col, timer }
+let glooTpl = null, glooLoading = null;
+let glooLast = 0;
+
+// button visible = Dario + skill active
+function updateGlooBtn() {
+  if (!glooBtn) return;
+  const show = window.selectedCharacter === "dario" && mySkill.state === "active";
+  glooBtn.style.display = show ? "" : "none";
+}
+window.addEventListener("skill-state", updateGlooBtn);
+window.addEventListener("profile-ready", updateGlooBtn);
+updateGlooBtn();
+// HUD edit mode: Dario's shield must not appear for other characters
+function guardGlooBtn() {
+  if (!glooBtn) return;
+  if (window.selectedCharacter !== "dario") {
+    if (glooBtn.style.getPropertyPriority("display") !== "important") glooBtn.style.setProperty("display", "none", "important");
+  } else if (glooBtn.style.getPropertyPriority("display") === "important") {
+    glooBtn.style.removeProperty("display");
+    updateGlooBtn();
+  }
+}
+if (glooBtn) {
+  new MutationObserver(guardGlooBtn).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new MutationObserver(guardGlooBtn).observe(glooBtn, { attributes: true, attributeFilter: ["style", "class"] });
+  window.addEventListener("profile-ready", guardGlooBtn);
+  guardGlooBtn();
+}
+
+// loads the wall model once, measures it, and keeps it hidden as a template for the copies
+function loadGlooTemplate() {
+  if (glooTpl) return Promise.resolve(glooTpl);
+  if (glooLoading) return glooLoading;
+  glooLoading = loadModel(C.GLOO_WALL_URL).then(res => {
+    res.animationGroups.forEach(g => g.stop());
+    const root = res.meshes[0];
+    // keep the glass see-through: by default the sky reflection ignores the wall's transparency,
+    // so once the environment texture loads the wall turns white
+    for (const m of res.meshes) {
+      const mat = m.material;
+      if (!mat) continue;
+      if ("useRadianceOverAlpha" in mat) { mat.useRadianceOverAlpha = false; mat.useSpecularOverAlpha = false; }
+      if ("environmentIntensity" in mat) mat.environmentIntensity = 0.35;
+    }
+    updateTree(root);
+    const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const m of res.meshes) {
+      if (!m.getTotalVertices || m.getTotalVertices() === 0) continue;
+      const b = m.getBoundingInfo().boundingBox;
+      min.minimizeInPlace(b.minimumWorld);
+      max.maximizeInPlace(b.maximumWorld);
+    }
+    const h = max.y - min.y;
+    root.setEnabled(false);   // the template itself is never drawn
+    glooTpl = {
+      root,
+      scale: h > 0 ? C.GLOO_WALL_HEIGHT / h : 1,    // makes the wall GLOO_WALL_HEIGHT meters tall
+      cx: (min.x + max.x) / 2, cz: (min.z + max.z) / 2, baseY: min.y   // centre of the base
+    };
+    return glooTpl;
+  }).catch(err => {
+    console.warn("gloo wall model failed to load:", err);
+    glooLoading = null;
+    return null;
+  });
+  return glooLoading;
+}
+
+// ---- HOLD TO AIM, RELEASE TO DROP (like Free Fire) ----
+// Hold the button: a see-through ghost wall appears in front of Dario.
+// Drag your finger UP to push it farther, DOWN to pull it closer. Let go and the wall drops there.
+// A quick tap drops it at the default distance.
+const GLOO_DEFAULT = 6;      // meters in front of Dario on a plain tap
+const GLOO_THROW_DELAY = 0; // ms between the throw animation starting and the wall appearing (match it to the moment his hand lets go)
+const GLOO_MIN = 3;          // closest the wall can be dropped
+const GLOO_MAX = 16;         // farthest the wall can be dropped
+let glooAim = null;          // { id, startY, dist, ghost, raf } while the button is held
+
+// where a wall at `dist` meters in front of Dario would stand
+function glooSpot(dist) {
+  const p = Player.group.position;
+  const x = p.x + Math.sin(facing) * dist;
+  const z = p.z + Math.cos(facing) * dist;
+  const gy = Physics.groundBelow(x, p.y + 3, z);
+  return { x, y: gy === null ? p.y : gy, z };
+}
+
+// builds the see-through preview (own materials, so the real walls are not affected)
+async function makeGlooGhost() {
+  const tpl = await loadGlooTemplate();
+  if (!tpl) return null;
+  const holder = new TransformNode("gloo_ghost", scene);
+  const copy = tpl.root.instantiateHierarchy(holder, { doNotInstantiate: true });
+  if (!copy) { holder.dispose(); return null; }
+  copy.setEnabled(true);
+  copy.position.set(-tpl.cx, -tpl.baseY, -tpl.cz);
+  holder.scaling.setAll(tpl.scale);
+  updateTree(holder);
+  for (const m of holder.getChildMeshes(false)) {
+    m.isPickable = false;
+    m.checkCollisions = false;
+    if (m.material) {
+      const mat = m.material.clone("gloo_ghost_mat");
+      mat.alpha = 0.28;
+      if ("emissiveColor" in mat) mat.emissiveColor = new Color3(0.25, 0.75, 1);
+      m.material = mat;
+    }
+  }
+  return holder;
+}
+
+function updateGlooGhost() {
+  if (!glooAim) return;
+  if (glooAim.ghost) {
+    const s = glooSpot(glooAim.dist);
+    glooAim.ghost.position.set(s.x, s.y, s.z);
+    glooAim.ghost.rotation.y = facing + C.GLOO_WALL_YAW_OFFSET;
+  }
+  glooAim.raf = requestAnimationFrame(updateGlooGhost);
+}
+
+function startGlooAim(e) {
+  if (document.body.classList.contains("hud-editing")) return;
+  if (dead || !ready) return;
+  if (window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
+  e.preventDefault(); e.stopPropagation();
+  if (glooAim) endGlooAim(false);
+  glooBtn.setPointerCapture(e.pointerId);
+  glooAim = { id: e.pointerId, startY: e.clientY, dist: GLOO_DEFAULT, ghost: null, raf: 0 };
+  const mine = glooAim;
+  makeGlooGhost().then(g => {
+    if (!g) return;
+    if (glooAim !== mine) { g.dispose(false, true); return; }   // released before it finished loading
+    mine.ghost = g;
+  });
+  updateGlooGhost();
+}
+
+function moveGlooAim(e) {
+  if (!glooAim || e.pointerId !== glooAim.id) return;
+  const range = Math.max(160, window.innerHeight * 0.45);          // finger travel for min -> max
+  const t = (glooAim.startY - e.clientY) / range;                  // up = positive
+  glooAim.dist = Math.min(GLOO_MAX, Math.max(GLOO_MIN, GLOO_DEFAULT + t * (GLOO_MAX - GLOO_MIN)));
+}
+
+function endGlooAim(drop, e) {
+  if (!glooAim || (e && e.pointerId !== glooAim.id)) return;
+  const a = glooAim;
+  glooAim = null;
+  cancelAnimationFrame(a.raf);
+  if (a.ghost) a.ghost.dispose(false, true);
+  if (drop) {
+    if (dead || window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
+    Player.playThrow();                                          // throw animation
+    setTimeout(() => placeGlooWall(a.dist), GLOO_THROW_DELAY);   // the wall drops when his hand lets go
+  }
+}
+
+if (glooBtn) {
+  glooBtn.addEventListener("pointerdown", startGlooAim);
+  glooBtn.addEventListener("pointermove", moveGlooAim);
+  glooBtn.addEventListener("pointerup", e => endGlooAim(true, e));
+  glooBtn.addEventListener("pointercancel", e => endGlooAim(false, e));
+}
+
+// asks the server for a wall `dist` meters in front of Dario
+function placeGlooWall(dist) {
+  if (dead || !ready || socket.readyState !== WebSocket.OPEN) return;
+  if (window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
+  const now = performance.now();
+  if (now - glooLast < 300) return;     // no accidental double taps
+  glooLast = now;
+  const s = glooSpot(typeof dist === "number" ? dist : GLOO_DEFAULT);
+  socket.send(JSON.stringify({ type: "gloo", x: s.x, y: s.y, z: s.z, f: facing }));
+}
+
+// Low-poly stand-in for collision only. Same shape and size as gloo_wall.glb (curve 75, 2.6 m wide, 2 m tall),
+// built in the model's own coordinates and parented to the wall, so it moves and turns with it.
+function makeGlooCollider(parent) {
+  const A = 1.3, B = 1.0, D = 0.16, R = 2.6, E = 0.5, NT = 12, NP = 24;
+  const sp = (w, m) => Math.sign(w) * Math.pow(Math.abs(w), m);
+  const pos = [], idx = [];
+  for (let i = 0; i <= NT; i++) {
+    const th = -Math.PI / 2 + Math.PI * i / NT;
+    const ct = Math.pow(Math.max(Math.cos(th), 0), E), st = sp(Math.sin(th), E);
+    for (let j = 0; j < NP; j++) {
+      const ph = -Math.PI + 2 * Math.PI * j / NP;
+      let x = A * ct * sp(Math.cos(ph), E), y = B * st, z = D * ct * sp(Math.sin(ph), E);
+      x *= 1 - 0.1 * (y / B);
+      y += B;
+      const ang = x / R, r = R + z;
+      pos.push(r * Math.sin(ang), y, r * Math.cos(ang) - R);
+    }
+  }
+  for (let i = 0; i < NT; i++) for (let j = 0; j < NP; j++) {
+    const a = i * NP + j, b = i * NP + (j + 1) % NP, c = (i + 1) * NP + j, d = (i + 1) * NP + (j + 1) % NP;
+    idx.push(a, c, b, b, c, d);
+  }
+  const mesh = new Mesh("gloo_collider", scene);
+  const vd = new VertexData();
+  vd.positions = pos; vd.indices = idx;
+  vd.applyToMesh(mesh);
+  mesh.parent = parent;
+  mesh.isVisible = false;
+  mesh.isPickable = false;
+  return mesh;
+}
+
+async function addGlooWall(m) {
+  if (!scene || glooWalls.has(m.id)) return;
+  glooWalls.set(m.id, null);   // reserve the id so a repeat message can't build it twice
+  const tpl = await loadGlooTemplate();
+  if (!tpl || !glooWalls.has(m.id)) { glooWalls.delete(m.id); return; }   // failed, or removed while loading
+
+  const holder = new TransformNode("gloo_" + m.id, scene);
+  const copy = tpl.root.instantiateHierarchy(holder, { doNotInstantiate: true });
+  if (!copy) { holder.dispose(); glooWalls.delete(m.id); return; }
+  copy.setEnabled(true);
+  copy.position.set(-tpl.cx, -tpl.baseY, -tpl.cz);        // base centre sits on the holder
+  holder.position.set(m.x, m.y, m.z);
+  holder.rotation.y = m.f + C.GLOO_WALL_YAW_OFFSET;       // wall faces the way Dario faces
+  holder.scaling.setAll(tpl.scale);
+  updateTree(holder);
+
+  // collision uses a small hidden copy (~600 triangles), NOT the 10,000-triangle visual wall
+  const collider = makeGlooCollider(copy);
+  updateTree(holder);
+  const col = Physics.addStaticMap([collider]);            // solid: nobody walks through it
+  const timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
+  glooWalls.set(m.id, { holder, col, timer });
+}
+
+function removeGlooWall(id) {
+  const w = glooWalls.get(id);
+  glooWalls.delete(id);
+  if (!w) return;
+  clearTimeout(w.timer);
+  try { Physics.removeStaticMap(w.col); } catch (e) {}
+  w.holder.dispose(false, true);
+}
+
+function clearGlooWalls() {
+  for (const id of [...glooWalls.keys()]) removeGlooWall(id);
+}
+
+// ---------------------------------------------------------------
+//  KIAA'S CLONE SHIFT (the clones themselves are in clone.js)
+// ---------------------------------------------------------------
+function groundUnder(x, y, z) {
+  const d = Physics.raycast(x, y + 2, z, 0, -1, 0, 8);
+  return d >= 0 ? y + 2 - d : y;
+}
+// where a player stands on your screen, for the drain ropes
+function drainPos(id) {
+  return id === myId ? Player.group.position : (others[id] && others[id].group ? others[id].group.position : null);
+}
+const cloneCtx = {
+  get myId() { return myId; },
+  get isKiaa() { return window.selectedCharacter === "kiaa"; },
+  getChar: id => id === myId ? Player.getLocal() : others[id],
+  grounded: id => id === myId ? grounded : otherNet[id]?.grounded !== false,
+  groundY: groundUnder,
+  nameTag: id => nameTags[id]?.plane
+};
+const showCloneButton = makeCloneButton(i => {
+  if (dead || socket.readyState !== WebSocket.OPEN) return;
+  const blocked = (a, b) => {   // is there a wall between her and that clone?
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dx, dy, dz);
+    if (len < 0.1) return false;
+    const hit = Physics.raycast(a.x, a.y + 1.2, a.z, dx / len, dy / len, dz / len, len);
+    return hit >= 0 && hit < len;
+  };
+  const teleport = (x, y, z) => {
+    Physics.teleport(x, y, z);
+    Player.group.position.set(x, y, z);
+    vy = 0;
+    socket.send(JSON.stringify({ type: "clone_swap", i }));   // sent before her next position, so everyone stays in step
+  };
+  if (!swapClone(i, myId, Player.group.position, blocked, teleport)) window.HUD?.toast("CAN'T SWAP THERE");
+});
+window.addEventListener("skill-state", e => showCloneButton(window.selectedCharacter === "kiaa" && e.detail.state === "active"));

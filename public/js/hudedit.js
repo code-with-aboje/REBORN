@@ -1,7 +1,7 @@
 (function () {
   const $ = id => document.getElementById(id);
   const hud = $('hud'), bar = $('hudEditBar'), slider = $('hudSize');
-  const IDS = ['joystick','orb','btnSprint','btnJump','btnCrouch','btnLay','btnSlide','btnShoot', 'btnPick', 'micBtn','btnReload', 'btnEye', 'btnPortal', 'socialBtn', 'fpsCard', 'fullScreenBtn'];
+  const IDS = ['joystick','orb','btnSprint','btnJump','btnCrouch','btnLay','btnSlide','btnShoot','btnPick','micBtn','btnReload','btnEye','btnPortal','btnSkill','btnGloo','btnBag','bagBtn','socialBtn','profileBtn','shopBtn','bankBtn','fpsCard','fullScreenBtn','miniMap', 'btnClone'];
   const key = () => 'hudLayout_' + (document.body.dataset.hud || 'normal');
 
   let layout = {}, backup = '{}', sel = null, editing = false, drag = null;
@@ -69,7 +69,7 @@
   hud.addEventListener('pointerdown', e => {
     if (!editing) return;
     e.stopPropagation(); e.preventDefault();
-    const el = e.target.closest('#joystick, #orb, .act, #micBtn, #btnPick, #bagBtn, #socialBtn, #fullScreenBtn , #fpsCard');
+    const el = e.target.closest('#joystick, #orb, .act, #micBtn, #btnPick, #bagBtn, #socialBtn, #profileBtn, #shopBtn, #bankBtn, #fullScreenBtn, #fpsCard, #miniMap, #btnClone');
     if (!el || !IDS.includes(el.id)) return;
     if (!layout[el.id]) { layout[el.id] = centerOf(el); put(el.id); }
     select(el.id);

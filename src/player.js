@@ -17,11 +17,11 @@ const JUMP_ANIM_SCALE = 0.7;   // jump animation speed: 1 = clip fits the jump e
 const FPS = 60;                                             // Babylon reads glTF animations at 60 frames per second
 const DEBUG_ANIM = false;   // logs every animation switch in the console. Set to false when done testing
 const BLEND = 0.08;                                         // how fast animations blend into each other
-const ONCE = new Set(["jump", "land", "slide", "reload", "standReload"]);
+const ONCE = new Set(["jump", "land", "slide", "reload", "standReload", "throwWall"]);
 const FALLBACK = {
   run: "walk", crouchWalk: "crouchIdle", crouchIdle: "idle",
   layIdle: "idle", jump: "fall", fall: "idle", land: "idle",
-  slide: "run", standShoot: "shoot", reload: "idle", standReload: "reload"
+  slide: "run", standShoot: "shoot", reload: "idle", standReload: "reload", throwWall: "idle"
 };
 // ground speed (m/s) at which each clip plays at normal speed. Raise a number = slower clip, lower = faster clip.
 const ANIM_SPEED = { walk: 4.85, run: 8.1, crouchWalk: 1.4 };
@@ -97,7 +97,7 @@ export class Character {
     this.airTime = 0; this.minVy = 0; this.wasGrounded = true; this.landTimer = 0; this.inJump = false;
     this.sliding = false; this.slideTimer = 0; this.slideReq = false;
     this.slideDir = { x: 0, z: 0 };
-    this.shootTimer = 0; this.reloadTimer = 0; this.reloadDur = 1;
+    this.shootTimer = 0; this.reloadTimer = 0; this.reloadDur = 1; this.throwTimer = 0;
 
     // network (remote players only)
     this.target = null;     // where the server says her feet are
@@ -272,6 +272,8 @@ export class Character {
 
   // ---------- actions ----------
   playShoot(t = 0.2) { this.shootTimer = t; }
+  playThrow() { const a = this.actions.throwWall; this.throwTimer = a ? dur(a) : 0; }   // plays the whole clip once
+  isThrowing() { return this.throwTimer > 0; }
   isShooting() { return this.shootTimer > 0; }
   playReload(t) { this.reloadTimer = t; this.reloadDur = t; }
   stopReload() { this.reloadTimer = 0; }
@@ -335,9 +337,11 @@ export class Character {
 
     if (this.shootTimer > 0) this.shootTimer -= dt;
     if (this.reloadTimer > 0) this.reloadTimer -= dt;
+    if (this.throwTimer > 0) this.throwTimer -= dt;
 
     const canAct = s.grounded && s.stance === "stand";
     let name = this.sliding ? "slide"
+      : (this.throwTimer > 0 && canAct && this.actions.throwWall) ? "throwWall"
       : (this.reloadTimer > 0 && canAct) ? (s.moving ? "reload" : "standReload")
       : (this.shootTimer > 0 && canAct) ? (s.moving ? "shoot" : "standShoot")
       : this.pickState(s);
@@ -382,6 +386,9 @@ export class Character {
 
     // shooting: keep refreshing while messages say she's firing
     if (msg.shooting) this.playShoot(0.25);
+
+    // gloo wall throw: only at the moment it starts
+    if (msg.throwing && !(prev && prev.throwing)) this.playThrow();
 
     // reload starts / gets cancelled
     if (msg.reload > 0 && !(prev && prev.reload > 0)) this.playReload(msg.reload);
@@ -428,6 +435,8 @@ export async function loadCharacter(sc) {
 }
 
 export function playShoot(t = 0.2) { local?.playShoot(t); }
+export function playThrow() { local?.playThrow(); }
+export function isThrowing() { return local ? local.isThrowing() : false; }
 export function isShooting() { return local ? local.isShooting() : false; }
 export function playReload(t) { local?.playReload(t); }
 export function stopReload() { local?.stopReload(); }
