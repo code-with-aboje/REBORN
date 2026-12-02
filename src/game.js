@@ -2485,8 +2485,16 @@ function groundUnder(x, y, z) {
   return d >= 0 ? y + 2 - d : y;
 }
 // where a player stands on your screen, for the drain ropes
+const DRAIN_BELOW_HEAD = 0.35;   // metres under the head bone = chest. Raise/lower to move the attach point
 function drainPos(id) {
-  return id === myId ? Player.group.position : (others[id] && others[id].group ? others[id].group.position : null);
+  const ch = id === myId ? Player.getLocal() : others[id];
+  const head = ch && ch.charNodes ? ch.charNodes["head"] : null;
+  if (head) {
+    const hp = head.getAbsolutePosition();
+    return { x: hp.x, y: hp.y - DRAIN_BELOW_HEAD, z: hp.z };
+  }
+  const g = id === myId ? Player.group : (others[id] && others[id].group);
+  return g ? { x: g.position.x, y: g.position.y + 1.1, z: g.position.z } : null;
 }
 const cloneCtx = {
   get myId() { return myId; },
