@@ -70,6 +70,31 @@
   @keyframes bsPulse { 0%, 100% { opacity: .55; } 40% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { #bloodScreen.pulse .bs-vig { animation: none; } }
 </style>
+<style>
+  /* Final Fantasy style loading window: shown on BEGIN, hides the world while it loads */
+  #ffLoad {
+    position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center;
+    background: #000;
+    font-family: Orbitron, system-ui, sans-serif; color: #f2f4ff;
+    padding: env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+  }
+  #ffLoad[hidden] { display: none; }
+  #ffLoad .ff-win {
+    width: min(70vw, 460px); padding: 18px 22px 16px; box-sizing: border-box;
+    border: 2px solid #fff; border-radius: 10px;
+    background: #000;
+    box-shadow: 0 0 18px rgba(255, 140, 0, .25);
+  }
+  #ffLoad .ff-title { font-size: 15px; letter-spacing: .28em; text-align: center; text-shadow: 0 2px 0 #000; margin-bottom: 12px; }
+  #ffLoad .ff-bar { height: 16px; border: 2px solid #fff; border-radius: 4px; background: #111; overflow: hidden; box-shadow: inset 0 2px 6px #000; }
+  #ffLoad .ff-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(180deg, #fff3e0 0%, #ffb347 35%, #ff8c00 70%, #d96a00 100%);
+    box-shadow: 0 0 10px #ff8c00;
+  }
+  #ffLoad .ff-pct { margin-top: 8px; font-size: 12px; letter-spacing: .2em; text-align: right; opacity: .85; }
+  #ffLoad.fail .ff-fill { background: linear-gradient(180deg, #ffc2c2, #ff4c4c 60%, #a01414); box-shadow: 0 0 10px #ff4c4c; }
+</style>
 </head>
 <body>
 
@@ -585,6 +610,67 @@
   </div>
 </div>
 <div id="authSpinner" hidden></div>
+<div id="ffLoad" hidden>
+  <div class="ff-win">
+    <div class="ff-title" id="ffTitle">NOW LOADING</div>
+    <div class="ff-bar"><div class="ff-fill" id="ffFill"></div></div>
+    <div class="ff-pct" id="ffPct">0%</div>
+  </div>
+</div>
+<script>
+// FF-style loading bar. game.js reports real progress with setLoadProgress(0..1) and, when the world is
+// ready, waits for ffLoadFinish() (bar fills to 100%, window disappears) before it starts the intro.
+(function () {
+  var el = document.getElementById("ffLoad"), fill = document.getElementById("ffFill");
+  var pct = document.getElementById("ffPct"), title = document.getElementById("ffTitle");
+  var target = 0, shown = 0, active = false, finishing = false, last = 0, waiters = [];
+
+  window.setLoadProgress = function (p) { target = Math.max(target, Math.min(1, p)); };
+
+  function paint() {
+    fill.style.width = (shown * 100).toFixed(1) + "%";
+    pct.textContent = Math.round(shown * 100) + "%";
+  }
+  function done() {
+    active = false; finishing = false; el.hidden = true;
+    var w = waiters; waiters = []; w.forEach(function (r) { r(); });
+  }
+  function loop(now) {
+    if (!active) return;
+    var dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now;
+    if (finishing) {
+      shown += (1 - shown) * Math.min(1, dt * 14) + dt * 0.4;     // quick fill to 100%
+      if (shown >= 0.995) { shown = 1; paint(); done(); return; }
+    } else if (shown < target) {
+      shown += (target - shown) * Math.min(1, dt * 6);
+    } else {                                                       // slow creep so the bar never looks stuck
+      var cap = Math.min(0.96, target + 0.12);
+      if (shown < cap) shown += dt * 0.02;
+    }
+    paint();
+    requestAnimationFrame(loop);
+  }
+  function show() {
+    if (active || window.gameReady) return;                        // already loaded: nothing to wait for
+    active = true; el.hidden = false; el.classList.remove("fail"); title.textContent = "NOW LOADING";
+    last = performance.now(); paint(); requestAnimationFrame(loop);
+  }
+  // main.js calls this from enterGame(), the one place every path (sign up, log in, refresh) goes through
+  window.ffLoadStart = show;
+
+  window.ffLoadFinish = function () {
+    return new Promise(function (resolve) {
+      if (!active) { resolve(); return; }
+      waiters.push(resolve); finishing = true; target = 1;
+      setTimeout(function () { if (active) { shown = 1; paint(); done(); } }, 1500);   // safety
+    });
+  };
+  window.ffLoadFail = function () {
+    if (!active) show();
+    el.classList.add("fail"); title.textContent = "LOAD FAILED";
+  };
+})();
+</script>
 <button id="skip">SKIP</button>
 <div id="rotate">ROTATE YOUR PHONE<br>TO PLAY REBORN</div>
 <script type="module" src="/src/game.js"></script>

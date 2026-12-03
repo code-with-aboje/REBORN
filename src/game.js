@@ -6,6 +6,7 @@ import {
   ParticleSystem,Matrix, DynamicTexture, CubeTexture, Mesh, VertexData
 } from "@babylonjs/core";
 import { initSky } from "./sky.js";
+import { startIntro, tickIntro, introActive } from "./intro.js";
 import "@babylonjs/loaders/glTF";
 import * as C from "./config.js";
 import * as Physics from "./physics.js";
@@ -1548,11 +1549,13 @@ function updateEndlessGround() {
 }
 
 async function loadWorld() {
+  window.setLoadProgress?.(0.04);                     // loading bar (index.html)
   // no ground_tile.glb any more: the ground is made in code (createEndlessGround)
   await Promise.all([
     Physics.initPhysics(),
     Player.loadCharacter(scene)
   ]);
+  window.setLoadProgress?.(0.55);
   const cityRoot = new TransformNode("city_root", scene);
   const mapRes = { meshes: [], animationGroups: [] };
 
@@ -1574,6 +1577,7 @@ async function loadWorld() {
     getFacing: () => facing,
     send: msg => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); }
   });
+  window.setLoadProgress?.(0.7);
   buildReady = true;                                   // build.js can take messages now
   buildQueue.splice(0).forEach(handleBuildMsg);        // play back what arrived early
    zones.start(scene, {
@@ -1584,6 +1588,7 @@ async function loadWorld() {
     teleport: (x, z) => { spawn.set(x, spawn.y, z); respawn(); },
     onArrive: () => startArrival()
 });
+  window.setLoadProgress?.(0.8);
   // await placeHouses(scene);
     
 
@@ -1632,7 +1637,9 @@ async function loadWorld() {
   startDrop();
   
   // wait until Babylon has compiled the shaders, then announce ready
+  window.setLoadProgress?.(0.9);
   await scene.whenReadyAsync();
+  window.setLoadProgress?.(0.97);
 
    const hudEl = document.querySelector("[data-hud]");
   if (hudEl) {
@@ -1640,6 +1647,9 @@ async function loadWorld() {
       if (hudEl.dataset.hud === "battle") leaveBuild();
     }).observe(hudEl, { attributes: true, attributeFilter: ["data-hud"] });
   }
+  // let the loading bar fill to 100% and disappear, THEN start the intro, so nobody sees the world while it loads
+  if (window.ffLoadFinish) await window.ffLoadFinish();
+  startIntro(scene, () => Player.getLocal(), () => facing - C.FACING_OFFSET);   // eyes-opening entrance
   ready = true;
   window.gameReady = true;
   window.dispatchEvent(new Event("game-ready"));
@@ -2005,6 +2015,7 @@ function createWorld() {
     console.error("World failed to load:", err);
     const t = document.getElementById("loadText");
     if (t) t.textContent = "LOAD FAILED";
+    window.ffLoadFail?.();
 
   });
 
@@ -2012,9 +2023,10 @@ function createWorld() {
      if (shopOpen) return;
     const dt = engine.getDeltaTime() / 1000;
     if (ready) {
-      update(dt);
+      update(introActive() ? dt * 0.05 : dt);   // she barely falls during the entrance
       updateFire(dt);
       updateCamera(dt);
+      tickIntro(dt, camera, Player.group.position, C.K);
       if (document.body.dataset.hud === "battle") {          // minimap: other players as dots
         const f = camera.getForwardRay(1).direction;
         const dots = [];

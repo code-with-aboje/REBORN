@@ -23,7 +23,7 @@ export const ANIMS = {
   crouchWalk:  "crouch_walk.glb",
   layIdle:     "laying_Idle.glb",
   jump:        "Standing_Torch_Jump.glb",             // keep the capital J, it matches your file name
-  fall:        "falling.glb",
+  fall:        "sky_dive.glb",
   land:        "falling_to_landing.glb",
   shoot:       "shoot.glb",
   standShoot:  "stand_shooting.glb",

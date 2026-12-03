@@ -399,18 +399,13 @@ function enterGame(profile) {
     HUD.setLocation("EARTH \u00B7 " + (profile.location || "RIVER VILLAGE"));
   }
 
-  // show the fox loading screen
-  showScreen("loading");
-  const loadingEl = document.getElementById("loading");
+  // FF loading bar (index.html) covers everything while the world loads; game.js then
+  // waits for it to finish and goes straight into the intro
+  if (window.ffLoadStart) window.ffLoadStart();
 
   (function waitForGame() {
     if (window.startGame) {
-      startGame();                          // calls showScreen("game"), which hides #loading
-      loadingEl.style.zIndex = "50";        // sit above the game screen
-      loadingEl.classList.add("show");      // bring the fox back on top
-      waitForGameReady().then(function () {
-        loadingEl.classList.remove("show");
-      });
+      startGame();                          // calls showScreen("game"), hidden under the FF bar
     } else {
       setTimeout(waitForGame, 100);
     }
