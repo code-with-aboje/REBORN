@@ -57,6 +57,19 @@
   }
   #authSpinner[hidden] { display: none; }
 </style>
+<style>
+  /* blood screen: red edges when HP is low (logic in js/bloodscreen.js) */
+  #bloodScreen, #bloodHit { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  #bloodScreen { opacity: 0; transition: opacity .35s ease; }
+  #bloodScreen .bs-vig, #bloodHit {
+    background: radial-gradient(ellipse at center, rgba(120,0,0,0) 40%, rgba(150,0,0,.4) 68%, rgba(200,0,0,.9) 100%);
+  }
+  #bloodScreen .bs-vig { position: absolute; inset: 0; }
+  #bloodScreen.pulse .bs-vig { animation: bsPulse 1.1s ease-in-out infinite; }
+  #bloodHit { opacity: 0; }
+  @keyframes bsPulse { 0%, 100% { opacity: .55; } 40% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #bloodScreen.pulse .bs-vig { animation: none; } }
+</style>
 </head>
 <body>
 
@@ -198,6 +211,8 @@
        Log out is now in the SETTINGS screen > ACCOUNT (same id="logout" as before).
        ===================================================== -->
   <div id="hud">
+    <div id="bloodScreen"><div class="bs-vig"></div></div>
+    <div id="bloodHit"></div>
 
     <!-- top-left column: player card with the FPS card under it -->
     <div id="topLeft">
@@ -285,6 +300,8 @@
   <button class="act battle-only" id="btnGloo" aria-label="gloo wall" style="display:none">
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.3h18M3 14.6h18M9 4v5.3M15 9.3v5.3M9 14.6V20"/></svg>
   </button>
+  <!-- gun switch: gun on the back <-> gun in the hand (logic in game.js, toggleGun) -->
+  <button class="act battle-only" id="btnGun" aria-label="switch gun"><img src="images/icons/rifle.png" alt=""></button>
   <button class="act battle-only" id="btnBag" aria-label="bag"><img src="images/icons/bag.png" alt=""></button>
   <button class="act battle-only" id="btnEye" aria-label="eye"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="m1.75 8s2-4.25 6.25-4.25 6.25 4.25 6.25 4.25-2 4.25-6.25 4.25-6.25-4.25-6.25-4.25z"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/></g></svg></button>
   <button class="act" id="btnPortal" aria-label="portal">
@@ -572,6 +589,7 @@
 <div id="rotate">ROTATE YOUR PHONE<br>TO PLAY REBORN</div>
 <script type="module" src="/src/game.js"></script>
 <script src="js/hud.js"></script>
+<script src="js/bloodscreen.js"></script>
 <script src="js/shop.js"></script>
 <script src="js/fps.js"></script>
 <script src="js/mic.js"></script>

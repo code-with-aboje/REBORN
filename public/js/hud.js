@@ -55,6 +55,7 @@
 
   function updateHud() {
     // name and money are only written once you give them to HUD.setPlayer(), so main.js keeps control until then
+    if (player.name) document.getElementById("playerName").textContent = player.name;   // the name on the player card
     if (player.money !== null) document.getElementById("money").textContent = formatMoney(player.money);
     if (player.dc !== null) document.getElementById("dcredits").textContent = formatMoney(player.dc);
     document.getElementById("playerLevel").textContent = "LV " + player.level;
@@ -64,6 +65,7 @@
     fillBar("healthBar", player.health, player.maxHealth);
     fillBar("energyBar", player.energy, player.maxEnergy);
     document.getElementById("healthBar").classList.toggle("h-low", player.health / player.maxHealth < 0.3);
+    if (window.BloodScreen) window.BloodScreen.setHealth(player.health / player.maxHealth * 100);   // red screen edges when HP is low
   }
 
   buildBar("healthBar");

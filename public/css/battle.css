@@ -202,8 +202,14 @@ conic-gradient(#ff6a00 var(--p), rgba(255, 255, 255, .35) 0) border-box;
 #crosshair::after {                              /* tiny centre dot */
   content: ""; position: absolute; left: 50%; top: 50%;
   width: 4px; height: 4px; margin: -2px 0 0 -2px;
-  border-radius: 50%; background: #ff3b3b;
+  border-radius: 50%; background: rgba(255, 255, 255, .95);   /* always white now: the RING turns red, see .locked below */
   box-shadow: 0 0 2px rgba(0, 0, 0, .9);
+}
+/* game.js adds .locked while the crosshair is on an enemy's body: the ring turns red */
+#crosshair { transition: border-color .08s, box-shadow .08s; }
+#crosshair.locked {
+  border-color: #ff3b3b;
+  box-shadow: 0 0 6px rgba(255, 59, 59, .85), 0 0 3px rgba(0, 0, 0, .9), inset 0 0 3px rgba(0, 0, 0, .6);
 }
 [data-hud="battle"] #crosshair { display: block; }
 body.hud-editing #crosshair { display: none !important; }   /* stay out of the way in HUD layout edit */
@@ -308,3 +314,13 @@ body.hud-editing #crosshair { display: none !important; }   /* stay out of the w
 /* game.js hides this button until Dario's skill is active, so the HUD editor
    never saw it. In edit mode, always show it so you can drag it. */
 body.hud-editing #btnGloo { display: flex !important; }
+
+
+/* ======================================================================
+   GUN SWITCH BUTTON (#btnGun): gun on the back <-> gun in the hand
+   Paste at the VERY END of battle.css.
+   Placed on its own arc (--a / --r) like the other action buttons.
+   Plain .act look (round, same size). game.js adds .on while the gun is
+   in the hand, which gives the orange glow from hud.css (.act.on).
+   ====================================================================== */
+#btnGun { --a: 245deg; --r: calc(var(--ab) * 4); }

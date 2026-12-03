@@ -73,17 +73,19 @@ const SKILL_EFFECTS = {
   zuri: corridor.effect,   // Phase Corridor
   // kaito:  { start(s) {}, end(s) {} },
   selene: {                // Soul Drain
-    start(s) { s.drainAcc = 0; },
+    start(s) { s.drainAcc = 0; s.drainHadTargets = false; },
     tick(s, now, dt) {
       if (s.world !== DOOM_WORLD) { endSkill(s); return; }   // damage only exists in Planet Doom
       const def = SKILLS.selene;
       const victims = enemiesInRange(s, def.range);
-      broadcast({ type: "drain", id: s.id, t: victims.map(v => v.id) }, null, s.world);   // clients draw a rope to each one
+      const ids = victims.map(v => v.id);
+      if (ids.length || s.drainHadTargets) broadcast({ type: "drain", id: s.id, t: ids }, null, s.world);   // clients draw a rope to each one (an empty list is sent once, to clear the ropes)
+      s.drainHadTargets = ids.length > 0;
       s.drainAcc = (s.drainAcc || 0) + def.params.dps * dt;
       const whole = Math.floor(s.drainAcc);                  // apply whole HP, so there are about 3 hit messages a second, not 10
-      if (whole < 1) return;
+      if (whole < 1 || !victims.length) return;
       s.drainAcc -= whole;
-      for (const v of victims) damage(v, s, whole);
+      for (const v of victims) damage(v, s, whole, "drain");
     },
     end(s) { broadcast({ type: "drain", id: s.id, t: [] }, null, s.world); }   // ropes disappear
   },
@@ -156,8 +158,7 @@ setInterval(() => {
       const dt = (now - k.lastTick) / 1000;
       k.lastTick = now;
       SKILL_EFFECTS[s.character]?.tick?.(s, now, dt);
-      if (k.endsAt && now >= k.endsAt) endSkill(s);
-      else if (def.ends === "range" && enemiesInRange(s, def.range).length === 0) endSkill(s);
+      if (k.endsAt && now >= k.endsAt) endSkill(s);   // Soul Drain keeps running until its timer ends, even if nobody is in range
     } else if (k.state === "cooldown" && now >= k.readyAt) {
       k.state = "ready";
       sendSkill(s);
@@ -413,7 +414,7 @@ function cleanPiece(p) {
   return { uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z, q: p.q, sx: p.sx, sy: p.sy, sz: p.sz };
 }
 
-const DAMAGE = 100;
+const DAMAGE = 3;
 const HIT_RADIUS = 0.6;   // how fat a player is for hit tests
 const HIT_CENTER = 0.9;   // meters above her feet
 const RESPAWN_MS = 3000;  // how long a dead player waits before coming back
@@ -466,11 +467,73 @@ function rayHit(p, o, d, dist) {
   return closest <= HIT_RADIUS * HIT_RADIUS ? t : -1;
 }
 
+// ---------------------------------------------------------------
+//  HIT ZONES: a bullet hits the head, chest or legs, and the damage changes with the zone
+// ---------------------------------------------------------------
+const ZONE_MULT = { head: 2.0, chest: 1.0, legs: 0.6 };   // x damage. head = highest, legs = lowest
+const ZONE_HEAD = 0.86;    // the top 14% of the body is the head
+const ZONE_CHEST = 0.50;   // from the hips up to the head is the chest, below the hips is the legs
+// body size per stance (metres). len = feet to top of head, r = how thick the hit shape is (bigger = easier to hit)
+const BODY_STAND = { len: 1.8, r: 0.38 };
+const BODY_CROUCH = { len: 1.2, r: 0.38 };   // also used while sliding
+const BODY_LAY = { len: 2.0, r: 0.4, y: 0.3 };   // lying down: flat along the way he faces, centred on his position, always counts as chest
+
+// ray (o, d) against a capsule from A to B with radius r. returns the distance to the hit, or -1 for a miss
+function rayCapsule(o, d, A, B, r) {
+  const bax = B.x - A.x, bay = B.y - A.y, baz = B.z - A.z;
+  const oax = o.x - A.x, oay = o.y - A.y, oaz = o.z - A.z;
+  const baba = bax * bax + bay * bay + baz * baz;
+  const bard = bax * d.x + bay * d.y + baz * d.z;
+  const baoa = bax * oax + bay * oay + baz * oaz;
+  const rdoa = d.x * oax + d.y * oay + d.z * oaz;
+  const oaoa = oax * oax + oay * oay + oaz * oaz;
+  const a = baba - bard * bard;
+  const b = baba * rdoa - baoa * bard;
+  const c = baba * oaoa - baoa * baoa - r * r * baba;
+  const h = b * b - a * c;
+  if (h < 0) return -1;
+  const sphere = (P) => {                      // ray against one rounded end
+    const px = o.x - P.x, py = o.y - P.y, pz = o.z - P.z;
+    const bb = d.x * px + d.y * py + d.z * pz;
+    const hh = bb * bb - (px * px + py * py + pz * pz - r * r);
+    if (hh < 0) return -1;
+    const t = -bb - Math.sqrt(hh);
+    return t >= 0 ? t : -1;
+  };
+  if (a < 1e-9) {                              // shot runs along the tube: only the ends can be hit
+    const t1 = sphere(A), t2 = sphere(B);
+    return t1 < 0 ? t2 : t2 < 0 ? t1 : Math.min(t1, t2);
+  }
+  const t = (-b - Math.sqrt(h)) / a;
+  const y = baoa + t * bard;                   // where along the tube the ray enters
+  if (y > 0 && y < baba) return t >= 0 ? t : -1;   // side of the tube
+  return sphere(y <= 0 ? A : B);               // otherwise it entered through the A end or the B end
+}
+
+// where does the ray (o, d) hit player c within `dist`? returns { t, zone } or null
+function bodyHit(c, o, d, dist) {
+  const p = c.pos, st = c.lastState || {};
+  const lay = st.stance === "lay" && !st.sliding;
+  const body = lay ? BODY_LAY : (st.stance === "crouch" || st.sliding) ? BODY_CROUCH : BODY_STAND;
+  const f = typeof st.facing === "number" ? st.facing : 0;
+  const ax = lay ? Math.sin(f) : 0, ay = lay ? 0 : 1, az = lay ? Math.cos(f) : 0;   // which way the body points
+  const y0 = lay ? body.y : 0;
+  const sx = p.x - (lay ? ax * body.len / 2 : 0), sy = p.y + y0, sz = p.z - (lay ? az * body.len / 2 : 0);   // feet end
+  const r = body.r, e = body.len - r;
+  const t = rayCapsule(o, d,
+    { x: sx + ax * r, y: sy + ay * r, z: sz + az * r },
+    { x: sx + ax * e, y: sy + ay * e, z: sz + az * e }, r);
+  if (t < 0 || t > dist) return null;
+  if (lay) return { t, zone: "chest" };
+  const s = (o.y + d.y * t - sy) / body.len;   // 0 = feet, 1 = top of the head
+  return { t, zone: s >= ZONE_HEAD ? "head" : s >= ZONE_CHEST ? "chest" : "legs" };
+}
+
 // one place for damage: shooting and Soul Drain both use it
-function damage(victim, killer, dmg) {
+function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   if (victim.hp <= 0) return;
   victim.hp = Math.max(0, victim.hp - dmg);
-  broadcast({ type: "hit", id: victim.id, by: killer.id, hp: victim.hp, maxHp: victim.maxHp }, null, victim.world);
+  broadcast({ type: "hit", id: victim.id, by: killer.id, hp: victim.hp, maxHp: victim.maxHp, dmg, kind, zone }, null, victim.world);   // dmg + kind let clients show the number and effect
   if (victim.hp > 0) return;
 
   endSkill(victim);   // an active skill stops when its owner dies, cooldown starts
@@ -803,18 +866,18 @@ wss.on("connection", (socket) => {
       dist = Math.min(dist, corridor.blockDistance(socket.world, o, d));   // corridor walls stop shots
       dist = Math.min(dist, clones.blockDistance(socket, o, d, dist));    // clones soak up shots
 
-      let best = null, bestT = Infinity;
+      let best = null, bestT = Infinity, bestZone = "chest";
       for (const c of wss.clients) {
         if (c === socket || c.readyState !== 1 || !c.pos || c.hp <= 0) continue;
         if (c.world !== socket.world) continue;   // can only shoot players in the same world
-        const t = rayHit(c.pos, o, d, dist);
-        if (t >= 0 && t < bestT) { best = c; bestT = t; }
+        const h = bodyHit(c, o, d, dist);
+        if (h && h.t < bestT) { best = c; bestT = h.t; bestZone = h.zone; }
       }
 
       if (best) {
-        // strength of the shooter and defense of the victim change the damage
-        const dmg = Math.max(1, Math.round(DAMAGE * dealtMult(socket) * takenMult(best)));
-        damage(best, socket, dmg);
+        // zone (head / chest / legs), strength of the shooter and defense of the victim change the damage
+        const dmg = Math.max(1, Math.round(DAMAGE * ZONE_MULT[bestZone] * dealtMult(socket) * takenMult(best)));
+        damage(best, socket, dmg, "bullet", bestZone);
       }
     }
   });

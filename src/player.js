@@ -9,7 +9,19 @@ import {
   MeshBuilder, StandardMaterial, Color3
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
-import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME } from "./config.js";
+// import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME } from "./config.js";
+import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME, GUN_URL, GUN_SCALE } from "./config.js";
+
+// GUN PLACEMENT: null = use the file's own placement.
+// Press T in the game, adjust the sliders, press COPY, then paste the result over this line.
+const GUN_FIX = { pos: [3.004, 10.99, 0.83441], rot: [1.5359, 2.9925, 1.705], scale: 100 };   // example: { pos: [0.001, 0.002, 0.000], rot: [0.1, 1.5, 0.0], scale: 0.01 }
+
+// GUN ON THE BACK (default pose, the gun is only in the hand after the switch button is pressed).
+// Press T in the game while the gun is on the back, adjust the sliders, press COPY, then paste the result over this line.
+// scale: null = same visible size as in the hand. This is only a starting guess, tune it with T.
+const BACK_FIX = { pos: [-5.7705, -2.6584, -22.987], rot: [-1.7802, 2.5307, 0.57596], scale: 100 };
+// bone names (cleaned: lowercase, no punctuation) the gun can be slung on, first one found is used
+const BACK_BONES = ["spine2", "spine3", "upperchest", "chest", "spine1", "spine"];
 
 const JUMP_AIR_TIME = 2 * JUMP_SPEED * Math.sqrt(K) / GRAVITY;   // how long a jump lasts (seconds)
 const JUMP_MAX_SPEED = 1;    // the jump clip never plays faster than this, however long the clip is (1 = normal speed)
@@ -92,6 +104,7 @@ export class Character {
     this.currentName = "";
     this.loaded = false;
     this.disposed = false;
+    this.gunInHand = false;   // false = gun on the back (default), true = gun in the right hand
 
     this.baseY = 0; this.restLow = null; this.fixY = 0; this.idleFrames = 0;
     this.airTime = 0; this.minVy = 0; this.wasGrounded = true; this.landTimer = 0; this.inJump = false;
@@ -259,7 +272,7 @@ export class Character {
     }
     model.setEnabled(true);
     this.loaded = true;
-
+    this.loadGun(); 
     this.loadRest(announce);
   }
 
@@ -267,6 +280,92 @@ export class Character {
     if (announce) {
       console.log("animations loaded:", Object.keys(this.actions).join(", "));
       window.dispatchEvent(new Event("game-ready"));
+    }
+  }
+
+    // attaches the gun to the right hand bone
+  async loadGun() {
+    const hand = this.charNodes["righthand"];
+    if (!hand || this.disposed) return;
+
+    let res;
+    try {
+      const [dir, file] = splitUrl(GUN_URL);
+      res = await SceneLoader.ImportMeshAsync("", dir, file, this.scene);
+    } catch (err) {
+      console.warn("Gun failed to load:", err);
+      return;
+    }
+    if (this.disposed) { res.meshes.forEach(m => m.dispose()); return; }
+
+    const gun = res.transformNodes.find(n => n.name === "Scorpion_Root");
+    if (!gun) { console.warn("Scorpion_Root not found in the gun file"); res.meshes[0]?.dispose(); return; }
+
+    // the character is rescaled and its bones may carry their own scale, so measure the hand
+    hand.computeWorldMatrix(true);
+    const hs = new Vector3();
+    hand.getWorldMatrix().decompose(hs);
+    const f = this.model.scaling.x / hs.x;
+
+    const offset = gun.position.clone();          // the hand offset saved from Blender
+    gun.parent = hand;
+    gun.position = offset.scale(0.01 * f);        // the file stores it in bone units (1 unit = 0.01 m)
+    gun.scaling.setAll(f * GUN_SCALE);
+
+    // remember the file's own placement (used when GUN_FIX is null)
+    const filePose = {
+      pos: gun.position.clone(), scale: gun.scaling.x,
+      rotQ: gun.rotationQuaternion ? gun.rotationQuaternion.clone() : null,
+      rot: gun.rotation.clone()
+    };
+    this.gunPoses = {
+      hand: GUN_FIX ? { pos: GUN_FIX.pos, rot: GUN_FIX.rot, scale: GUN_FIX.scale } : { file: filePose, scale: filePose.scale }
+    };
+
+    // the back bone. Its own scale is measured so the gun keeps the same visible size as in the hand
+    let back = null;
+    for (const n of BACK_BONES) { if (this.charNodes[n]) { back = this.charNodes[n]; break; } }
+    if (!back) console.warn("No back bone found for the gun (tried " + BACK_BONES.join(", ") + "), the gun will stay on the hand bone");
+    let backScale = BACK_FIX.scale;
+    if (back && backScale == null) {
+      back.computeWorldMatrix(true);
+      const bs = new Vector3();
+      back.getWorldMatrix().decompose(bs);
+      backScale = this.gunPoses.hand.scale * hs.x / bs.x;
+    }
+    this.gunPoses.back = { pos: BACK_FIX.pos, rot: BACK_FIX.rot, scale: backScale == null ? this.gunPoses.hand.scale : backScale };
+    this.gunHandBone = hand;
+    this.gunBackBone = back || hand;
+
+    this.gun = gun;                                 // game.js tuner (press T) uses this
+    this.unitsPerMeter = 1 / hs.x;                  // how many hand-bone units make one metre
+    this.applyGunPose();                            // starts on the back (or in the hand if a switch came in early)
+
+    // throw away the empty skeleton copy that came inside the gun file
+    if (res.meshes[0] && res.meshes[0].name === "__root__") res.meshes[0].dispose();
+  }
+
+  // true = gun in the right hand, false = gun on the back
+  setGunInHand(v) {
+    this.gunInHand = !!v;
+    this.applyGunPose();
+  }
+
+  applyGunPose() {
+    const gun = this.gun;
+    if (!gun || !this.gunPoses) return;
+    const p = this.gunInHand ? this.gunPoses.hand : this.gunPoses.back;
+    gun.parent = this.gunInHand ? this.gunHandBone : this.gunBackBone;
+    if (p.file) {                                   // no GUN_FIX: use the file's own placement
+      gun.position.copyFrom(p.file.pos);
+      if (p.file.rotQ) gun.rotationQuaternion = p.file.rotQ.clone();
+      else { gun.rotationQuaternion = null; gun.rotation.copyFrom(p.file.rot); }
+      gun.scaling.setAll(p.scale);
+    } else {
+      gun.position.set(...p.pos);
+      gun.rotationQuaternion = null;
+      gun.rotation.set(...p.rot);
+      gun.scaling.setAll(p.scale);
     }
   }
 
@@ -380,6 +479,9 @@ export class Character {
     const prev = this.net;
     this.target = new Vector3(msg.x, msg.y, msg.z);
     this.net = msg;
+
+    // gun in hand / on back
+    if (typeof msg.gunHand === "boolean" && msg.gunHand !== this.gunInHand) this.setGunInHand(msg.gunHand);
 
     // slide starts: only on the moment it begins
     if (msg.sliding && !(prev && prev.sliding)) this.requestSlide();

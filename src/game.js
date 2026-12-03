@@ -22,7 +22,10 @@ import { initMiniMap, updateMiniMap } from "./minimap.js";
 import { initVoice } from "./voice.js";
 import { onCorridor, tickCorridors, clearCorridors, corridorCamera, selfCorridor } from "./corridor.js";
 import { onClones, tickClones, swapClone, cloneDots, clearClones, makeCloneButton } from "./clone.js";
-import { onDrain, tickDrain, clearDrain } from "./drain.js";
+import { onDrain, tickDrain, clearDrain, prewarmDrain } from "./drain.js";
+import { onHitFx, tickHitFx, clearHitFx, prewarmHitFx } from "./hitfx.js";
+import { rayHitsBody } from "./aimlock.js";
+import { tuneNode } from "./guntune.js";
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -421,6 +424,8 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
     others[msg.id].dispose();
     delete others[msg.id];
   }
+
+  if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, drainPos(msg.id));   // number + sparks on the body of whoever got hit
 
   if (msg.type === "hit" && msg.id === myId) {
     window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) });   // always a percent
@@ -1011,11 +1016,27 @@ const fireDir = new Vector3(), fireOrigin = new Vector3();
 let hitMat = null;
 window.addEventListener("weapon-select", e => { gunSlot = e.detail; cancelReload(); Sfx.stopReload(); Sfx.setGun(gunSlot); });
 
+// SWITCH: gun on the back (default) <-> gun in the right hand
+const gunSwitchBtn = document.getElementById("btnGun");
+function gunInHand() { return !!Player.getLocal()?.gunInHand; }
+function toggleGun() {
+  const me = Player.getLocal();
+  if (!me || !me.gun || dead || gliding) return;
+  const inHand = !me.gunInHand;
+  if (!inHand) {                                   // putting the gun away: stop shooting and reloading
+    firing = false;
+    if (reloadT > 0) { cancelReload(); Sfx.stopReload(); }
+  }
+  me.setGunInHand(inHand);
+  gunSwitchBtn?.classList.toggle("on", inHand);
+}
+
 function syncAmmo() {
   window.setAmmo?.(gunSlot, GUNS[gunSlot].mag, GUNS[gunSlot].reserve);
 }
 
 function startReload() {
+  if (!gunInHand()) return;                        // gun is on the back
   const g = GUNS[gunSlot];
   if (reloadT > 0 || g.mag === g.size || g.reserve === 0) return;
   reloadT = g.reloadTime;
@@ -1040,19 +1061,42 @@ function finishReload() {
 
 let hitBase = null;
 
-function spawnHit(pos) {
-  if (!hitBase) {
-    hitMat = new StandardMaterial("hitMat", scene);
-    hitMat.emissiveColor = new Color3(1, 0.6, 0.1);
-    hitMat.disableLighting = true;
-    hitBase = MeshBuilder.CreateSphere("hitBase", { diameter: 0.15, segments: 4 }, scene);
-    hitBase.material = hitMat;
-    hitBase.isPickable = false;
-    hitBase.isVisible = false;
+// bullet impact sparks: a small pool made once and reused (no new mesh / timer per shot, so no garbage and no hitch)
+const HIT_POOL = 12, HIT_LIFE = 0.3;
+let hitPool = null, hitPoolI = 0;
+const hitPos = new Vector3();
+function initHitPool() {
+  if (hitPool || !scene) return;
+  hitMat = new StandardMaterial("hitMat", scene);
+  hitMat.emissiveColor = new Color3(1, 0.6, 0.1);
+  hitMat.disableLighting = true;
+  hitBase = MeshBuilder.CreateSphere("hitBase", { diameter: 0.15, segments: 4 }, scene);
+  hitBase.material = hitMat;
+  hitBase.isPickable = false;
+  hitBase.isVisible = false;
+  hitPool = [];
+  for (let i = 0; i < HIT_POOL; i++) {
+    const m = hitBase.createInstance("hit" + i);
+    m.isPickable = false;
+    m.setEnabled(false);
+    hitPool.push({ m, t: 0 });
   }
-  const s = hitBase.createInstance("hit");
-  s.position.copyFrom(pos);
-  setTimeout(() => s.dispose(), 300);
+  try { hitMat.forceCompilationAsync(hitBase).catch(() => {}); } catch (e) {}   // compile the shader now, not on the first shot
+}
+function spawnHit(pos) {
+  if (!hitPool) initHitPool();
+  const h = hitPool[hitPoolI];
+  hitPoolI = (hitPoolI + 1) % HIT_POOL;
+  h.m.position.copyFrom(pos);
+  h.m.setEnabled(true);
+  h.t = HIT_LIFE;
+}
+function tickHits(dt) {
+  if (!hitPool) return;
+  for (let i = 0; i < hitPool.length; i++) {
+    const h = hitPool[i];
+    if (h.t > 0 && (h.t -= dt) <= 0) h.m.setEnabled(false);
+  }
 }
 function shoot() {
   if (dead || gliding) return;   // no shooting during the sky drop
@@ -1078,7 +1122,7 @@ function shoot() {
     dist: d >= 0 ? d : 300     // a wall in the way shortens the shot
   }));
 }
-  if (d >= 0) spawnHit(fireOrigin.add(fireDir.scale(d)));
+  if (d >= 0) spawnHit(hitPos.copyFrom(fireDir).scaleInPlace(d).addInPlace(fireOrigin));
 }
 
 
@@ -1089,17 +1133,50 @@ document.head.appendChild(dropHudStyle);
 let dropHudOn = false;
 
 // crosshair ring: 0 = resting, 1 = widest. Each shot widens it, then it settles back
-let crosshairEl = null, crosshairSpread = 0;
+let crosshairEl = null, crosshairSpread = 0, crosshairShown = -1;
 const CROSSHAIR_KICK = 0.35;    // how much each shot widens the ring
 const CROSSHAIR_SETTLE = 8;     // how fast it closes again (bigger = faster)
 
+// the crosshair dot is red only while it is on an enemy's body (css: #crosshair.locked). Checked 20 times a second
+let lockTimer = 0, aimLocked = false;
+const lockDir = new Vector3(), lockOrigin = new Vector3();
+function updateAimLock(dt) {
+  lockTimer -= dt;
+  if (lockTimer > 0) return;
+  lockTimer = 0.05;
+  let on = false;
+  if (document.body.dataset.hud === "battle" && !dead && !gliding) {
+    // the same ray a shot would use (see shoot())
+    lockDir.copyFrom(camera.getForwardRay(1).direction);
+    lockOrigin.copyFrom(camera.position).addInPlace(lockDir.scale(camDistNow + 0.5));
+    const wall = Physics.raycast(lockOrigin.x, lockOrigin.y, lockOrigin.z, lockDir.x, lockDir.y, lockDir.z, 300);
+    const reach = wall >= 0 ? wall : 300;                  // a wall in the way ends the ray
+    for (const id in others) {
+      const ch = others[id];
+      if (!ch.group || !ch.group.isEnabled()) continue;    // dead players are hidden
+      if (rayHitsBody(lockOrigin, lockDir, reach, ch.group.position, otherNet[id])) { on = true; break; }
+    }
+  }
+  if (on !== aimLocked) {
+    aimLocked = on;
+    if (crosshairEl) crosshairEl.classList.toggle("locked", on);
+  }
+}
+
 function updateFire(dt) {
   fireCd -= dt;
+  if (!hitPool) {
+    initHitPool();
+    if (hitPool) { try { prewarmHitFx(scene); prewarmDrain(scene); } catch (e) { console.warn("fx prewarm failed", e); } }
+  }
+  tickHits(dt);
   if (!crosshairEl) crosshairEl = document.getElementById("crosshair");
   if (crosshairEl) {
     crosshairSpread *= Math.max(0, 1 - dt * CROSSHAIR_SETTLE);
-    crosshairEl.style.setProperty("--spread", crosshairSpread.toFixed(3));
+    const q = Math.round(crosshairSpread * 40) / 40;          // only touch the page when the ring really changed
+    if (q !== crosshairShown) { crosshairShown = q; crosshairEl.style.setProperty("--spread", q.toFixed(3)); }
   }
+  updateAimLock(dt);
   if (gliding !== dropHudOn) {
     dropHudOn = gliding;
     document.body.classList.toggle("sky-drop", gliding);
@@ -1117,8 +1194,9 @@ function updateFire(dt) {
   if (reloadT <= 0) finishReload();
   return;
 }
-  if (firing && fireCd <= 0 && document.body.dataset.hud === "battle") shoot();
-  Sfx.shootLoop(firing && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
+  const armed = gunInHand();                       // no shooting while the gun is on the back
+  if (firing && armed && fireCd <= 0 && document.body.dataset.hud === "battle") shoot();
+  Sfx.shootLoop(firing && armed && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
 }
 
 
@@ -1238,6 +1316,7 @@ function setupInput(canvas) {
 
 
 bindButton("btnReload", startReload);
+bindButton("btnGun", toggleGun);
 const shootBtn = document.getElementById("btnShoot");
 if (shootBtn) {
   const knob = document.getElementById("shootKnob");
@@ -1253,6 +1332,7 @@ if (shootBtn) {
     shootId = e.pointerId; sx = ox = e.clientX; sy = oy = e.clientY;
     shootBtn.setPointerCapture(e.pointerId);
     firing = true;
+    if (!gunInHand()) window.HUD?.toast("GUN ON BACK - TAP SWITCH");
   });
   shootBtn.addEventListener("pointermove", e => {
     if (e.pointerId !== shootId) return;
@@ -1315,6 +1395,11 @@ if (shootBtn) {
     if (e.code === "KeyZ") setStance(stance === "lay" ? "stand" : "lay");
     if (e.code === "KeyQ") useSkill();
     if (e.code === "KeyG") placeGlooWall(GLOO_DEFAULT);
+    if (e.code === "KeyT") {                       // gun tuner: sliders for position / rotation / scale
+      const me = Player.getLocal();
+      if (me && me.gun) tuneNode(me.gun, me.unitsPerMeter);
+      else window.HUD?.toast("GUN NOT LOADED YET");
+    }
   });
   window.addEventListener("keyup", e => { keys[e.code] = false; });
 }
@@ -1645,7 +1730,8 @@ netState = {
   sliding: Player.isSliding(),
   shooting: Player.isShooting(),
   throwing: Player.isThrowing(),
-  reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0
+  reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0,
+  gunHand: gunInHand()
 };
   const slidingNow = Player.isSliding();
 if (slidingNow && !wasSliding) Sfx.playSlide();
@@ -1663,7 +1749,7 @@ let playerShown = true;
 
 let aimBlend = 0;
 const AIM_SHIFT = 0.65;  // battle mode: she stands this many meters to the LEFT of the crosshair (bigger = further apart, negative = right side)
-const AIM_RISE = 0.4;    // battle mode: crosshair sits this many meters higher than her head (bigger = she appears lower on screen)
+const AIM_RISE = 0;      // battle mode: crosshair sits this many meters higher than her head. 0 = same height as her head (bigger = she appears lower on screen)
 let recoil = 0;
 let wasSliding = false;
 
@@ -1837,6 +1923,7 @@ function createWorld() {
       tickCorridors(dt);
       tickClones(scene, dt, cloneCtx);
       tickDrain(scene, dt, drainPos);
+      tickHitFx(dt, camera);
     }
     scene.render();
   });
@@ -2078,6 +2165,7 @@ function checkFloorPortal() {
   clearCorridors();
   clearClones();
   clearDrain();
+  clearHitFx();
   lastMove = "";   // makes sure our position is sent again right away
   zones.switchTo(fp.dest);   // zones.js does the fade, the teleport and the new ground
 }

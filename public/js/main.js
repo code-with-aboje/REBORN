@@ -56,9 +56,18 @@ async function fetchProfile() {
     err.banned = st.data;
     throw err;
   }
+  // the name shown on the player card: the saved username, or the one typed at sign up (kept in the account) if the profile row has none
+  let name = String(data.username || "").trim();
+  if (!name) {
+    name = String((ses.session.user.user_metadata || {}).username || "").trim();
+    if (name) {   // save it into the profile so the server and other players see it too
+      sb.from("profiles").update({ username: name }).eq("id", ses.session.user.id)
+        .then(({ error: e }) => { if (e) console.log("could not save username:", e.message); });
+    }
+  }
   return {
     uid: data.uid,
-    name: data.username,
+    name: name,
     character: data.character,
     coins: data.coins,
     location: "RIVER VILLAGE"

@@ -163,7 +163,8 @@ const side = new Vector3(), up2 = new Vector3(), dir = new Vector3(), UP = new V
 
 // pos(id) = the attach point (chest) of that player on your screen, or null if they aren't here
 export function tickDrain(scene, dt, pos) {
-  if (!sets.size) return;
+  if (!sets.size) { if (mgr) mgr.isVisible = false; return; }   // idle: the sprite manager is not drawn at all
+  if (mgr) mgr.isVisible = true;
   const t = performance.now() / 1000;
   materials(scene);
   Color3.LerpToRef(YELLOW, ORANGE, 0.5 + 0.5 * Math.sin(t * 12), coreMat.emissiveColor);   // core flickers yellow <-> orange
@@ -207,6 +208,17 @@ export function tickDrain(scene, dt, pos) {
       tickEnd(r.end, to, dt, t);
     }
   }
+}
+
+// call once when the scene is ready: builds the materials and compiles their shaders now, so the first Soul Drain does not hitch
+export function prewarmDrain(scene) {
+  materials(scene);
+  spriteManager(scene).isVisible = false;
+  const tmp = MeshBuilder.CreateTube("drainWarm", { path: [new Vector3(0, 0, 0), new Vector3(0, 0, 1)], radius: CORE_R, tessellation: 5 }, scene);
+  tmp.isPickable = false;
+  const done = () => tmp.dispose();
+  try { Promise.all([coreMat.forceCompilationAsync(tmp), glowMat.forceCompilationAsync(tmp)]).then(done, done); }
+  catch (e) { done(); }
 }
 
 export function clearDrain() {
