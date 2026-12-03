@@ -37,7 +37,10 @@ const FALLBACK = {
 };
 // ground speed (m/s) at which each clip plays at normal speed. Raise a number = slower clip, lower = faster clip.
 const ANIM_SPEED = { walk: 4.85, run: 8.1, crouchWalk: 1.4 };
-const GROUND_FIX = new Set();   // empty for the Quaternius test (was a Mixamo fix). Put the names back if feet float or sink
+// ---- ground fit: keeps the feet on the floor in EVERY animation, no setup per clip ----
+const SOLE_HEIGHT = 0.04;    // metres between the lowest bone and the floor. Feet float = lower it, feet sink = raise it
+const SOLE_OVERRIDE = {};    // per clip if one pose needs its own value, e.g. { layIdle: 0.1 }
+const GROUND_RATE = 12;      // how fast the model slides to the right height
 
 const dur = g => (g.to - g.from) / FPS;
 
@@ -106,7 +109,7 @@ export class Character {
     this.disposed = false;
     this.gunInHand = false;   // false = gun on the back (default), true = gun in the right hand
 
-    this.baseY = 0; this.restLow = null; this.fixY = 0; this.idleFrames = 0;
+    this.baseY = 0; this.fixY = 0; this.clipLow = {}; this.clipSeen = {}; this.groundClip = null; this.groundT = 0;
     this.airTime = 0; this.minVy = 0; this.wasGrounded = true; this.landTimer = 0; this.inJump = false;
     this.sliding = false; this.slideTimer = 0; this.slideReq = false;
     this.slideDir = { x: 0, z: 0 };
@@ -458,18 +461,21 @@ export class Character {
       if (cn === "reload" || cn === "standReload") cur.speedRatio = Math.min(1, dur(cur) / this.reloadDur);
     }
 
-    if (this.restLow === null && cn === "idle" && s.grounded && Math.abs(this.fixY) < 0.001) {
-      this.idleFrames++;
-      if (this.idleFrames > 5) this.restLow = this.lowestBone();
-    }
-
+    // Each clip remembers how low its lowest bone gets (measured with the model at its base height).
+    // That number is fixed for the clip, so the character can't bob or float, and new clips just work.
     this.model.position.y = this.baseY;
-    let target = 0;
-    if (this.restLow !== null && s.grounded && GROUND_FIX.has(cn)) {
-      target = Math.max(-PLAYER_HEIGHT * 0.6, Math.min(0.05, this.restLow - this.lowestBone()));
+    if (cn !== this.groundClip) { this.groundClip = cn; this.groundT = 0; }
+    this.groundT += dt;
+    if (s.grounded && this.groundT > 0.2 && (this.clipSeen[cn] || 0) < 2.5) {   // skip the blend, measure ~2.5s per clip
+      this.clipSeen[cn] = (this.clipSeen[cn] || 0) + dt;
+      const low = this.lowestBone();
+      if (this.clipLow[cn] === undefined || low < this.clipLow[cn]) this.clipLow[cn] = low;
     }
-    const rate = cn === "run" ? 30 : 10;
-    this.fixY += (target - this.fixY) * Math.min(1, dt * rate);
+    if (s.grounded && this.clipLow[cn] !== undefined) {
+      const sole = SOLE_OVERRIDE[cn] ?? SOLE_HEIGHT;
+      const target = Math.max(-PLAYER_HEIGHT * 0.6, Math.min(0.3, sole - this.clipLow[cn]));
+      this.fixY += (target - this.fixY) * Math.min(1, dt * GROUND_RATE);
+    }
     this.model.position.y = this.baseY + this.fixY;
   }
 

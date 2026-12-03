@@ -31,6 +31,14 @@ const SNAPS = [
 const CELL_SIZE = 10;        // metres per grid cell
 const ACTIVE_RADIUS = 30;    // pieces within this distance of her get colliders
 const CHECK_EVERY = 0.25;    // seconds between collider updates
+
+// DRAWING DISTANCE: pieces fade out between DRAW_FADE_START and DRAW_DISTANCE, and are not drawn at all beyond it.
+// Colliders are separate (ACTIVE_RADIUS above), so nothing changes for walking or shooting.
+const DRAW_FADE_START = 90;  // metres: pieces start to fade here...
+const DRAW_DISTANCE = 120;   // metres: ...and are gone here (keep it at or below the server's VIEW_RANGE if you like it to match)
+const FADE_STEPS = 4;        // how many see-through levels the fade has (more = smoother, but more draw calls per type)
+const DRAW_EVERY = 0.1;      // seconds between redraws while she moves
+const DRAW_MOVE_MIN = 0.3;   // metres she must move before pieces are sorted again
 // --------------------------------
 
 // pieces she owns. size = [width, height, depth] in metres. Real models replace these later.
@@ -134,12 +142,13 @@ function setMaster(def, master) {
   master.alwaysSelectAsActiveMesh = true;
   master.setEnabled(false);
   types[def.id].master = master;
+  makeFadeLayers(types[def.id]);
   rebuild(def.id);
 }
 
 function makeTypes() {
   for (const def of CATALOG) {
-    types[def.id] = { def, master: null, order: [] };
+    types[def.id] = { def, master: null, order: [], fade: null };
     if (def.model) loadModel(def);
     else setMaster(def, makeBoxMaster(def));
   }
@@ -183,18 +192,119 @@ function pieceMatrix(p) {
   return Matrix.Compose(new Vector3(p.sx, p.sy, p.sz), p.q, new Vector3(p.x, p.y, p.z));
 }
 
-// redraws every piece of one type (skipUid = a piece being edited right now)
-function rebuild(typeId, skipUid) {
-  const t = types[typeId];
-  const list = pieces.filter(p => p.id === typeId && p.uid !== skipUid);
-  t.order = list.map(p => p.uid);
-  if (!t.master) return;   // NEW: model still loading
-  if (list.length === 0 || !buildOn) { t.master.setEnabled(false); return; }
+// ---------------------------------------------------------------
+//  DRAWING: only pieces near her are drawn, and the far ones fade out.
+//  rebuild() just says "something changed". The real work is drawRefresh(), which runs from
+//  updateBuildColliders every frame, but only does anything when she moved or a piece changed.
+//  Near pieces go in the type's own master (opaque, tappable).
+//  Pieces in the fade band go into FADE_STEPS copies of the master with see-through materials.
+// ---------------------------------------------------------------
+let drawDirty = true, drawTimer = 0, drawX = 1e9, drawZ = 1e9;
+
+// a see-through copy of a material (sub-materials too, for models that have several)
+function makeTranslucent(mat, a) {
+  if (!mat) return;
+  if (mat.subMaterials) { mat.subMaterials.forEach(m => makeTranslucent(m, a)); return; }
+  mat.alpha = a;
+  mat.transparencyMode = 2;       // ALPHABLEND. Models saved as "opaque" ignore alpha unless this is set
+  mat.needDepthPrePass = true;    // so the pieces don't show through themselves
+}
+
+// FADE_STEPS copies of the master, each with its own see-through level
+function makeFadeLayers(t) {
+  t.fade = null;
+  try {
+    const layers = [];
+    for (let k = 0; k < FADE_STEPS; k++) {
+      const a = 1 - (k + 0.5) / FADE_STEPS;   // e.g. 0.88, 0.63, 0.38, 0.13 for 4 steps
+      const m = t.master.clone("buildFade_" + t.def.id + "_" + k);
+      if (!m) throw new Error("clone failed");
+      m.material = t.master.material.clone("buildFadeMat_" + t.def.id + "_" + k, true);
+      makeTranslucent(m.material, a);
+      m.isPickable = false;                   // only the opaque master can be tapped
+      m.thinInstanceEnablePicking = false;
+      m.alwaysSelectAsActiveMesh = true;
+      m.setEnabled(false);
+      layers.push({ master: m, order: [] });
+    }
+    t.fade = layers;
+  } catch (err) {
+    console.warn("build: no fade for", t.def.id, err);   // pieces then just stay solid until DRAW_DISTANCE
+  }
+}
+
+function matOf(p) {
+  return p._m || (p._m = Float32Array.from(pieceMatrix(p).m));   // cached; readProxy clears it when the piece changes
+}
+
+// puts a list of pieces into one mesh (slot = a type, or one fade layer). Skips the upload when nothing changed.
+function applyList(slot, list, force) {
+  const mesh = slot.master;
+  if (!mesh) return;
+  if (list.length === 0) {
+    if (slot.order.length || force) { slot.order = []; mesh.setEnabled(false); }
+    return;
+  }
+  if (!force && list.length === slot.order.length && list.every((p, i) => p.uid === slot.order[i])) return;
   const buf = new Float32Array(list.length * 16);
-  list.forEach((p, i) => pieceMatrix(p).copyToArray(buf, i * 16));
-  t.master.setEnabled(true);
-  t.master.thinInstanceSetBuffer("matrix", buf, 16, false);
-  t.master.thinInstanceRefreshBoundingInfo(true);
+  list.forEach((p, i) => buf.set(matOf(p), i * 16));
+  slot.order = list.map(p => p.uid);   // the tap code reads this to know which piece was hit
+  mesh.setEnabled(true);
+  mesh.thinInstanceSetBuffer("matrix", buf, 16, false);
+  mesh.thinInstanceRefreshBoundingInfo(true);
+}
+
+// redraws pieces of one type. (skipUid is not needed any more: a piece being edited is not in the grid)
+function rebuild(typeId, skipUid) {
+  drawDirty = true;
+}
+
+function drawRefresh(dt, px, pz) {
+  if (!buildOn) return;
+  drawTimer -= dt;
+  const moved = (px - drawX) * (px - drawX) + (pz - drawZ) * (pz - drawZ) > DRAW_MOVE_MIN * DRAW_MOVE_MIN;
+  if (!drawDirty && (drawTimer > 0 || !moved)) return;
+  drawTimer = DRAW_EVERY;
+  const force = drawDirty;
+  drawDirty = false;
+  drawX = px; drawZ = pz;
+
+  const near = {}, band = {};
+  for (const id in types) {
+    near[id] = [];
+    band[id] = [];
+    for (let k = 0; k < FADE_STEPS; k++) band[id].push([]);
+  }
+
+  const reach = Math.ceil(DRAW_DISTANCE / CELL_SIZE);
+  const cx = Math.floor(px / CELL_SIZE), cz = Math.floor(pz / CELL_SIZE);
+  const far2 = DRAW_DISTANCE * DRAW_DISTANCE, start2 = DRAW_FADE_START * DRAW_FADE_START;
+  const span = Math.max(0.001, DRAW_DISTANCE - DRAW_FADE_START);
+  for (let i = -reach; i <= reach; i++) {
+    for (let j = -reach; j <= reach; j++) {
+      const set = grid.get((cx + i) + "," + (cz + j));
+      if (!set) continue;
+      for (const p of set) {
+        const dx = p.x - px, dz = p.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= far2) continue;                       // too far: not drawn at all
+        const t = types[p.id];
+        if (!t || !t.master) continue;                  // model still loading: it redraws when it arrives
+        if (d2 <= start2 || !t.fade) near[p.id].push(p);
+        else {
+          const k = Math.min(FADE_STEPS - 1, Math.floor((Math.sqrt(d2) - DRAW_FADE_START) / span * FADE_STEPS));
+          band[p.id][k].push(p);
+        }
+      }
+    }
+  }
+
+  for (const id in types) {
+    const t = types[id];
+    if (!t.master) continue;
+    applyList(t, near[id], force);
+    if (t.fade) t.fade.forEach((slot, k) => applyList(slot, band[id][k], force));
+  }
 }
 
 function addCollider(p) {
@@ -325,6 +435,10 @@ export function netLoadAll(list) {
   if (list.length === 0) uploadOldLocalSave();
 }
 
+// shared grass and mud: the whole field when you join (in batches), and what other players paint or erase
+export function netPaintAll(msg) { (msg.kind === "mud" ? Mud : Grass).netLoadAll(msg); }
+export function netPaint(msg) { (msg.kind === "mud" ? Mud : Grass).netOps(msg.ops); }
+
 // another player placed or changed a piece
 export function netSet(d) {
   if (!types[d.id]) return;
@@ -397,6 +511,7 @@ function makeProxy(p) {
 }
 
 function readProxy(p, m) {
+  p._m = null;   // the piece changed, so its cached matrix is out of date
   p.x = m.position.x;
   p.y = m.position.y;
   p.z = m.position.z;
@@ -1081,7 +1196,11 @@ export function setBuildEnabled(on) {
   }
   for (const id in types) {
     if (on) rebuild(id);
-    else if (types[id].master) types[id].master.setEnabled(false);
+    else if (types[id].master) {
+      types[id].master.setEnabled(false);
+      types[id].order = [];
+      if (types[id].fade) types[id].fade.forEach(sl => { sl.master.setEnabled(false); sl.order = []; });
+    }
   }
 }
 
@@ -1101,12 +1220,13 @@ export function initBuild(sceneArg, opts) {
   setupTapping();
   buildUi();
   refreshUi();                // the pieces arrive from the server (see netLoadAll)
-  Grass.initGrass(scene);
-  Mud.initMud(scene);
+  Grass.initGrass(scene, send);   // grass and mud are shared through the server, like the pieces
+  Mud.initMud(scene, send);
   setupGrassPaint();
   setupBrushCursor();
 }
 export function updateBuildColliders(dt, px, pz) {
   if (!scene) return;
   updateColliders(dt, px, pz);
+  drawRefresh(dt, px, pz);
 }

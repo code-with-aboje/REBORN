@@ -11,7 +11,7 @@ import * as C from "./config.js";
 import * as Physics from "./physics.js";
 import * as Player from "./player.js";
 import { Character } from "./player.js";
-import { initBuild, leaveBuild, updateBuildColliders, netLoadAll, netSet, netDel } from "./build.js";
+import { initBuild, leaveBuild, updateBuildColliders, netLoadAll, netSet, netDel, netPaintAll, netPaint } from "./build.js";
 import * as Sfx from "./weapon.js";
 // import { placeHouses } from "./zone.js";
 // INTARACTABLES
@@ -247,6 +247,7 @@ function syncDcTags() {
     }
     if (!o || !o.group) { t.plane.setEnabled(false); continue; }
     t.plane.setEnabled(o.group.isEnabled());
+    t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
     // follow his head, so the label moves down when he crouches or lies down
     const head = o.loaded ? o.charNodes["head"] : null;
@@ -314,6 +315,7 @@ function syncNameTags() {
     }
     if (!o || !o.group) { t.plane.setEnabled(false); continue; }
     t.plane.setEnabled(o.group.isEnabled());
+    t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
     const head = o.loaded ? o.charNodes["head"] : null;
     const hp = head ? head.getAbsolutePosition() : null;
@@ -337,6 +339,8 @@ function handleBuildMsg(msg) {
   if (msg.type === "build_all") netLoadAll(msg.pieces);
   else if (msg.type === "build_set") netSet(msg.piece);
   else if (msg.type === "build_del") netDel(msg.uid);
+  else if (msg.type === "paint_all") netPaintAll(msg);   // shared grass and mud
+  else if (msg.type === "paint") netPaint(msg);
 }
 
 socket.onmessage = (e) => {
@@ -361,7 +365,7 @@ socket.onmessage = (e) => {
     window.dispatchEvent(new CustomEvent("chat-in", { detail: msg }));   // index.html shows the slide-down banner
   toSocial(msg);
 }
-  if (msg.type === "build_all" || msg.type === "build_set" || msg.type === "build_del") {
+  if (msg.type === "build_all" || msg.type === "build_set" || msg.type === "build_del" || msg.type === "paint_all" || msg.type === "paint") {
     if (buildReady) handleBuildMsg(msg);
     else buildQueue.push(msg);
     return;
@@ -439,7 +443,7 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
 
 if (msg.type === "kill") {
   if (msg.victim === myId) Player.group.setEnabled(false);
-  else others[msg.victim]?.group.setEnabled(false);
+  else if (others[msg.victim]) { others[msg.victim].dead = true; others[msg.victim].group.setEnabled(false); }
 }
 
 if (msg.type === "loot") {
@@ -478,7 +482,8 @@ if (msg.type === "respawn") {
     spawn.z = (Math.random() - 0.5) * 16;
     startDrop();
   } else if (others[msg.id]) {
-    others[msg.id].group.setEnabled(true);
+    others[msg.id].dead = false;
+    others[msg.id].group.setEnabled(!others[msg.id].culled);   // stay hidden if he respawned far away
     others[msg.id].placed = false;
   }
 }
@@ -561,7 +566,11 @@ const CLOUD_THICK = 30;    // how thick it is, in meters
 
 function updateDropFog() {
   if (!gliding) {
-    if (scene.fogMode !== Scene.FOGMODE_NONE) scene.fogMode = Scene.FOGMODE_NONE;
+    // soft fade at the horizon so the ground edge blends into the sky
+    scene.fogMode = Scene.FOGMODE_LINEAR;
+    scene.fogColor = FOG_COLOR;
+    scene.fogStart = 150;
+    scene.fogEnd = 450;     // under GROUND_SIZE / 2 so the edge is always hidden
     return;
   }
   const h = Player.group.position.y - dropBaseY;
@@ -569,7 +578,7 @@ function updateDropFog() {
 
   // thick fog up high, clearing as she gets close to the ground
   let start = 15;
-  let end = 160 + 2840 * Math.pow(1 - t, 3);
+  let end = Math.min(450, 160 + 2840 * Math.pow(1 - t, 3));   // never see past the edge of the ground circle
 
   // passing through the cloud layer: very thick white fog for a moment
   let c = Math.max(0, 1 - Math.abs(h - CLOUD_H) / CLOUD_THICK);
@@ -1485,15 +1494,70 @@ function partInfo(name) {
   const movable = MOVABLE.some(m => p.includes(m));
   return { kind: "furniture", movable: movable ? 1 : 0 };
 }
+// ENDLESS GROUND: one flat circle that follows the player, plus a huge invisible collider
+const GROUND_TILE = 1, GROUND_SIZE = 1000, GROUND_Y = 0;   // GROUND_TILE = size of one grid square
+let endlessGround = null;
+
+function createEndlessGround() {
+  const tex = new DynamicTexture("groundTex", 256, scene, true);
+  const g = tex.getContext();
+  g.fillStyle = "#3a3d45"; g.fillRect(0, 0, 256, 256);          // dark tile
+  g.strokeStyle = "#2c2f36"; g.lineWidth = 8; g.strokeRect(0, 0, 256, 256);   // grid lines
+  tex.update();
+  tex.wrapU = tex.wrapV = 1;                                     // repeat
+  tex.uScale = tex.vScale = GROUND_SIZE / GROUND_TILE;
+  tex.anisotropicFilteringLevel = 8;
+
+  endlessGround = MeshBuilder.CreateDisc("endless_ground", { radius: GROUND_SIZE / 2, tessellation: 64, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  endlessGround.rotation.x = Math.PI / 2;     // lay the circle flat
+  const mat = new StandardMaterial("endless_ground_mat", scene);
+  mat.diffuseTexture = tex;
+  mat.specularColor = Color3.Black();
+  endlessGround.material = mat;
+  endlessGround.position.y = GROUND_Y;
+  endlessGround.isPickable = false;
+
+  updateGroundCollider(true);
+}
+
+// collision: a small flat patch (400 x 400 m, split into 40 m squares) that is moved to the player
+// every 100 m. Small triangles are much safer for physics than one giant quad.
+let groundColMesh = null, groundColHandle = null, groundColX = 0, groundColZ = 0;
+function updateGroundCollider(force) {
+  const p = Player.group.position;
+  if (!force && Math.abs(p.x - groundColX) < 100 && Math.abs(p.z - groundColZ) < 100) return;
+  groundColX = p.x; groundColZ = p.z;
+  const mesh = MeshBuilder.CreateGround("endless_ground_col", { width: 400, height: 400, subdivisions: 10 }, scene);
+  mesh.position.set(p.x, GROUND_Y, p.z);
+  mesh.isVisible = false;
+  mesh.isPickable = false;
+  mesh.computeWorldMatrix(true);
+  const handle = Physics.addStaticMap([mesh]);            // add the new patch first, so there is never a gap
+  if (groundColHandle) { try { Physics.removeStaticMap(groundColHandle); } catch (e) {} }
+  if (groundColMesh) groundColMesh.dispose();
+  groundColMesh = mesh; groundColHandle = handle;
+}
+
+// call every frame: snaps to the tile size so the grid never slides
+function updateEndlessGround() {
+  if (!endlessGround) return;
+  const p = Player.group.position;
+  endlessGround.position.x = Math.round(p.x / GROUND_TILE) * GROUND_TILE;
+  endlessGround.position.z = Math.round(p.z / GROUND_TILE) * GROUND_TILE;
+  updateGroundCollider(false);
+}
+
 async function loadWorld() {
-  const [mapRes] = await Promise.all([
-    loadModel(C.MAP_URL),
+  // no ground_tile.glb any more: the ground is made in code (createEndlessGround)
+  await Promise.all([
     Physics.initPhysics(),
     Player.loadCharacter(scene)
   ]);
+  const cityRoot = new TransformNode("city_root", scene);
+  const mapRes = { meshes: [], animationGroups: [] };
 
   mapRes.animationGroups.forEach(g => g.stop());      // the map should not play any animation
-  updateTree(mapRes.meshes[0]);
+  updateTree(cityRoot);
   // pickups are not part of the walkable map: they would leave an invisible wall behind after pickup
   const pickupNames = new Set(INTERACTABLES.map(d => d.node));
   const skip = new Set();
@@ -1504,6 +1568,7 @@ async function loadWorld() {
     }
   }
   Physics.addStaticMap(mapRes.meshes.filter(m => !skip.has(m)));
+  createEndlessGround();
   initBuild(scene, {
     getPos: () => Player.group.position,
     getFacing: () => facing,
@@ -1514,7 +1579,7 @@ async function loadWorld() {
    zones.start(scene, {
     addStaticMap: meshes => Physics.addStaticMap(meshes),
     removeStaticMap: col => Physics.removeStaticMap(col),
-    cityRoot: mapRes.meshes[0],
+    cityRoot,
     getPos: () => Player.group.position,
     teleport: (x, z) => { spawn.set(x, spawn.y, z); respawn(); },
     onArrive: () => startArrival()
@@ -1549,6 +1614,10 @@ async function loadWorld() {
     max.maximizeInPlace(b.maximumWorld);
     m.freezeWorldMatrix();                            // the map never moves: saves work every frame
   }
+  if (!isFinite(min.x)) {             // no map meshes: use the endless ground as the map box
+    min.set(-GROUND_SIZE / 2, GROUND_Y, -GROUND_SIZE / 2);
+    max.set(GROUND_SIZE / 2, GROUND_Y + 50, GROUND_SIZE / 2);
+  }
   mapBox.min.copyFrom(min);
   mapBox.max.copyFrom(max);
   console.log("min", min, "max", max);
@@ -1578,12 +1647,55 @@ async function loadWorld() {
 
 
 // ---------------------------------------------------------------
+//  DISTANCE CULLING for other players (skinned + animated models are the most expensive thing on screen)
+//  The server already stops sending players beyond its VIEW_RANGE (120 m in server.js), so keep
+//  CULL_HIDE below that, or this never kicks in. Far players are not dropped, just updated less often.
+// ---------------------------------------------------------------
+const CULL_FADE_START = 80;     // m: players start to fade out here...
+const CULL_HIDE = 100;          // m: ...and are fully gone (hidden, updated only now and then) here
+const CULL_FAR = 45;            // m: beyond this, animation updates run at a lower rate
+const CULL_FAR_STEP = 1 / 15;   // s between updates for far players
+const CULL_HIDDEN_STEP = 0.25;  // s between updates for hidden players (keeps their position current)
+// fades every mesh of a player. Alpha blending is only on while a < 1, so just the 80-100 m band pays for it
+function setFade(o, a) {
+  a = Math.round(a * 20) / 20;                       // steps of 5%, so nothing is touched every frame
+  if (o.fadeLoaded !== o.loaded) { o.fadeLoaded = o.loaded; o.fadeMeshes = null; o.fadeA = undefined; }   // model finished loading
+  if (o.fadeA === undefined && a === 1) { o.fadeA = 1; return; }
+  if (o.fadeA === a) return;
+  o.fadeA = a;
+  if (!o.fadeMeshes) o.fadeMeshes = o.group.getChildMeshes(false);
+  for (const m of o.fadeMeshes) m.visibility = a;
+}
+function tickOthers(dt) {
+  const me = Player.group && Player.group.position;
+  for (const id in others) {
+    const o = others[id];
+    if (!me || !o.group) { o.tick(dt); continue; }   // body not ready yet
+    const p = o.group.position;
+    const dx = p.x - me.x, dy = p.y - me.y, dz = p.z - me.z;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    const d = Math.sqrt(d2);
+    const fade = d <= CULL_FADE_START ? 1 : d >= CULL_HIDE ? 0 : 1 - (d - CULL_FADE_START) / (CULL_HIDE - CULL_FADE_START);
+    if (!o.dead) setFade(o, fade);
+    const nowCulled = fade <= 0;                     // fully faded: hide it (it is invisible, so no pop)
+    if (nowCulled !== !!o.culled) {
+      o.culled = nowCulled;
+      if (!o.dead) o.group.setEnabled(!nowCulled);   // name and bounty tags follow group.isEnabled()
+    }
+    if (o.dead || (!nowCulled && d2 <= CULL_FAR * CULL_FAR)) { o.tick(dt); o.lodAcc = 0; continue; }   // close: every frame
+    o.lodAcc = (o.lodAcc || 0) + dt;
+    const step = nowCulled ? CULL_HIDDEN_STEP : CULL_FAR_STEP;
+    if (o.lodAcc >= step) { o.tick(o.lodAcc); o.lodAcc = 0; }
+  }
+}
+
+// ---------------------------------------------------------------
 //  EACH FRAME
 // ---------------------------------------------------------------
 function update(dt) {
   dt = Math.min(dt, 0.05);
   updateLoot(dt);
-  for (const id in others) others[id].tick(dt);
+  tickOthers(dt);
   syncDcTags();
   syncNameTags();
   tickRemotePortals();
@@ -1712,6 +1824,7 @@ if (gliding) {
 if (glideGrace > 0) glideGrace -= dt;
 if (grounded && glideGrace <= 0) gliding = false;
   updateDropFog();
+  updateEndlessGround();
   updateDropFx();
   if (grounded && vy < 0) vy = 0;                                   // standing on something
   else if (vy > 0 && res.dy < vy * dt * 0.5) vy = 0;                // bumped her head

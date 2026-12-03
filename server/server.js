@@ -414,6 +414,140 @@ function cleanPiece(p) {
   return { uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z, q: p.q, sx: p.sx, sy: p.sy, sz: p.sz };
 }
 
+// ---------------------------------------------------------------
+//  TERRAIN PAINT: grass and mud. The server keeps every blade and patch, so all players see the same field.
+//  Players send small batches of operations: [1, x, y, z, a, b] adds one, [0, x, z] erases around a spot.
+//  The server checks them, stores them, and passes them on to everyone else.
+//  Grass item = [x, y, z, height, angle]     Mud item = [x, y, z, angle, size]
+// ---------------------------------------------------------------
+const PAINT_FILE = process.env.PAINT_FILE || "paint.json";   // saved here, so it survives a restart
+const PAINT_CELL = 8;        // metres per storage cell (same as CHUNK in grass.js / mud.js)
+const PAINT_BRUSH = 0.55;    // erase radius in metres. KEEP IN STEP with BRUSH_RADIUS in grass.js
+const PAINT_MAX_OPS = 300;   // most operations accepted in one message
+const PAINT_RATE = 6000;     // most operations one player may send per second
+const PAINT_BATCH = 3000;    // items per message when a player joins
+const PAINT_KINDS = {
+  grass: { max: 400000, ok: it => it[3] > 0 && it[3] <= 2 },   // height 0..2 m
+  mud:   { max: 150000, ok: it => it[4] > 0 && it[4] <= 3 }    // size 0..3
+};
+const paint = { grass: new Map(), mud: new Map() };   // kind -> Map("cx,cz" -> items)
+const paintCount = { grass: 0, mud: 0 };
+let paintCache = null;       // the join messages, built once and reused until something changes
+let paintSaveTimer = null;
+
+const paintKey = (x, z) => Math.floor(x / PAINT_CELL) + "," + Math.floor(z / PAINT_CELL);
+
+function paintAdd(kind, item) {
+  const k = paintKey(item[0], item[2]);
+  let arr = paint[kind].get(k);
+  if (!arr) { arr = []; paint[kind].set(k, arr); }
+  arr.push(item);
+  paintCount[kind]++;
+}
+
+// the same rule the clients use, so every screen ends up identical
+function paintErase(kind, x, z) {
+  const store = paint[kind], r2 = PAINT_BRUSH * PAINT_BRUSH;
+  const c0x = Math.floor((x - PAINT_BRUSH) / PAINT_CELL), c1x = Math.floor((x + PAINT_BRUSH) / PAINT_CELL);
+  const c0z = Math.floor((z - PAINT_BRUSH) / PAINT_CELL), c1z = Math.floor((z + PAINT_BRUSH) / PAINT_CELL);
+  for (let cx = c0x; cx <= c1x; cx++) {
+    for (let cz = c0z; cz <= c1z; cz++) {
+      const key = cx + "," + cz;
+      const arr = store.get(key);
+      if (!arr) continue;
+      const keep = arr.filter(it => { const dx = it[0] - x, dz = it[2] - z; return dx * dx + dz * dz >= r2; });
+      if (keep.length === arr.length) continue;
+      paintCount[kind] -= arr.length - keep.length;
+      if (keep.length) store.set(key, keep); else store.delete(key);
+    }
+  }
+}
+
+// checks one operation from a player and returns a clean copy, or null if it looks wrong
+function cleanPaintOp(kind, op) {
+  if (!Array.isArray(op)) return null;
+  if (op[0] === 0) {
+    if (op.length !== 3 || !num(op[1]) || !num(op[2]) || Math.abs(op[1]) > 20000 || Math.abs(op[2]) > 20000) return null;
+    return [0, op[1], op[2]];
+  }
+  if (op[0] === 1) {
+    if (op.length !== 6 || !op.every(num)) return null;
+    const it = op.slice(1);
+    if (Math.abs(it[0]) > 20000 || Math.abs(it[2]) > 20000 || Math.abs(it[1]) > 2000) return null;
+    if (!PAINT_KINDS[kind].ok(it)) return null;
+    return [1, ...it];
+  }
+  return null;
+}
+
+try {
+  const saved = JSON.parse(fs.readFileSync(PAINT_FILE, "utf8"));
+  for (const kind in PAINT_KINDS) {
+    for (const it of saved[kind] || []) {
+      if (Array.isArray(it) && it.length === 5 && it.every(num)) paintAdd(kind, it);
+    }
+  }
+  console.log("loaded", paintCount.grass, "grass blades and", paintCount.mud, "mud patches from", PAINT_FILE);
+} catch (e) { /* no save file yet */ }
+
+function savePaint() {
+  if (paintSaveTimer) return;
+  paintSaveTimer = setTimeout(() => {      // wait a few seconds, so a whole brush stroke is one write
+    paintSaveTimer = null;
+    const out = {};
+    for (const kind in paint) {
+      out[kind] = [];
+      for (const arr of paint[kind].values()) for (const it of arr) out[kind].push(it);
+    }
+    const tmp = PAINT_FILE + ".tmp";       // write to a temp file first, so a crash can't leave half a save
+    fs.writeFile(tmp, JSON.stringify(out), err => {
+      if (err) return console.log("could not save paint:", err.message);
+      fs.rename(tmp, PAINT_FILE, err2 => { if (err2) console.log("could not save paint:", err2.message); });
+    });
+  }, 3000);
+}
+
+function onPaint(socket, msg) {
+  const K = PAINT_KINDS[msg.kind];
+  if (!K || !Array.isArray(msg.ops)) return;
+  const now = Date.now();
+  if (!socket.paintWin || now - socket.paintWin.t >= 1000) socket.paintWin = { t: now, n: 0 };
+  const clean = [];
+  for (const op of msg.ops.slice(0, PAINT_MAX_OPS)) {
+    if (socket.paintWin.n >= PAINT_RATE) break;
+    const o = cleanPaintOp(msg.kind, op);
+    if (!o) continue;
+    socket.paintWin.n++;
+    if (o[0] === 1) {
+      if (paintCount[msg.kind] >= K.max) continue;   // the field is full
+      paintAdd(msg.kind, o.slice(1));
+    } else {
+      paintErase(msg.kind, o[1], o[2]);
+    }
+    clean.push(o);
+  }
+  if (!clean.length) return;
+  paintCache = null;
+  savePaint();
+  broadcast({ type: "paint", kind: msg.kind, ops: clean }, socket);
+}
+
+// everything painted so far, in batches (built once, reused for every player who joins)
+function sendPaintAll(sock) {
+  if (!paintCache) {
+    paintCache = [];
+    for (const kind in paint) {
+      const items = [];
+      for (const arr of paint[kind].values()) for (const it of arr) items.push(it);
+      if (!items.length) { paintCache.push(JSON.stringify({ type: "paint_all", kind, items: [], first: true, last: true })); continue; }
+      for (let i = 0; i < items.length; i += PAINT_BATCH) {
+        paintCache.push(JSON.stringify({ type: "paint_all", kind, items: items.slice(i, i + PAINT_BATCH), first: i === 0, last: i + PAINT_BATCH >= items.length }));
+      }
+    }
+  }
+  for (const m of paintCache) if (sock.readyState === 1) sock.send(m);
+}
+
 const DAMAGE = 3;
 const HIT_RADIUS = 0.6;   // how fat a player is for hit tests
 const HIT_CENTER = 0.9;   // meters above her feet
@@ -772,6 +906,7 @@ wss.on("connection", (socket) => {
   socket.seen = new Set();
   socket.send(JSON.stringify({ type: "welcome", id: socket.id }));
   socket.send(JSON.stringify({ type: "build_all", pieces: [...builds.values()] }));   // everything built so far
+  sendPaintAll(socket);   // and all the grass and mud
   sendGlooTo(socket);
   for (const c of wss.clients) {
     if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
@@ -830,6 +965,7 @@ wss.on("connection", (socket) => {
         broadcast({ type: "build_set", piece: p }, socket);
       }
     }
+    if (msg.type === "paint") onPaint(socket, msg);   // grass and mud strokes (works when dead, like building)
     if (msg.type === "build_del" && typeof msg.uid === "string") {
       if (builds.delete(msg.uid)) {
         saveBuilds();

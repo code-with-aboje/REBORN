@@ -126,10 +126,11 @@ async function setup(name) {
     skyOff = () => showCitySky(false);
   }
 
-  stopChunks = startChunks(scene, roots[name],
+  // the city ground is now one endless circle made in game.js, so it needs no tile streaming
+  stopChunks = z.ground ? startChunks(scene, roots[name],
     meshes => ctx.addStaticMap(meshes),
     col => ctx.removeStaticMap(col),
-    ctx.getPos, z.tile, skyOff.tileFactory);
+    ctx.getPos, z.tile, skyOff.tileFactory) : null;
 
   setBuildEnabled(z.building);                   // building is only allowed where the zone says so
   await makePortals(z);
