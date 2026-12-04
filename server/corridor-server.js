@@ -1,6 +1,6 @@
 // ZURI: Phase Corridor (server side). Put this file next to server.js
 const SEG_LEN = 4;        // length of one piece (m). Keep these 3 numbers the same in corridor.js
-const WIDTH = 5;          // inside width
+const WIDTH = 1;          // inside width
 const HEIGHT = 4.2;       // roof height above her feet
 const BEHIND = 1;         // pieces behind her
 const AHEAD = 1;          // pieces in front of her
