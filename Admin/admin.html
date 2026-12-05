@@ -296,7 +296,7 @@ async function loadHistory() {
 async function logShop(action, it) {
   try {
     const cat = it.category || route().tab;
-    const money = it.price != null ? " · " + fmt(it.price) + (cat === "topup" ? " naira" : " T") : "";
+    const money = it.price != null ? " · " + fmt(it.price) + (cat === "topup" ? " naira" : " T") : (it.price_dc != null ? " · " + fmt(it.price_dc) + " DC" : " · Free");
     await rpc("admin_log_add", { p_kind: "shop", p_action: action, p_target: it.name || "", p_detail: cat + money });
   } catch {}
 }
@@ -330,7 +330,13 @@ async function loadItems() {
   }
 }
 
-const money = (it) => it.category === "topup" ? "₦" + fmt(it.price) : fmt(it.price) + " T";
+const money = (it) => {
+  if (it.category === "topup") return "₦" + fmt(it.price);
+  const parts = [];
+  if (it.price != null) parts.push(fmt(it.price) + " T");
+  if (it.price_dc != null) parts.push(fmt(it.price_dc) + " DC");
+  return parts.length ? parts.join(" · ") : "Free";
+};
 
 function drawCards() {
   const grid = $("#grid"); if (!grid) return;
@@ -362,8 +368,11 @@ function formHTML(cat) {
   let h = fld("name", "Name", 'maxlength="60" required');
   if (!pack && cat !== "emotes") h += fld("sub", "Subtitle", 'maxlength="60" placeholder="e.g. Character skin"');
   if (cat !== "emotes") h += fld("tag", "Tag", `maxlength="20" placeholder="${pack ? "e.g. Popular, Best value" : "e.g. New, Legendary"}"`);
-  h += `<div class="two">${fld("price", pack ? "Price (₦)" : "Price (T)", 'type="number" min="0" step="1" required')}${fld("color", "Accent color", 'type="color"')}</div>`;
+  const priceAttrs = pack ? 'type="number" min="0" step="1" required' : 'type="number" min="0" step="1" placeholder="Empty = no token price"';
+  h += pack ? `<div class="two">${fld("price", "Price (₦)", priceAttrs)}${fld("color", "Accent color", 'type="color"')}</div>`
+    : `<div class="two">${fld("price", "Price (T)", priceAttrs)}${fld("price_dc", "Price (DC)", 'type="number" min="0" step="1" placeholder="Empty = no DC price"')}</div>${fld("color", "Accent color", 'type="color"')}`;
   if (pack) h += `<div class="group"><h4>Tokens</h4><div class="two">${fld("tok", "Tokens", 'type="number" min="1" step="1" required')}${fld("bonus", "Bonus tokens", 'type="number" min="0" step="1"')}</div></div>`;
+  if (cat === "emotes") h += fld("model", "Animation GLB path on R2", 'placeholder="emotes/wave.glb"');
   h += fld("img", "Image path or URL", 'placeholder="images/outfits/gold.png"');
   h += `<div class="two">${fld("sort", "Sort order", 'type="number" step="1"')}<label>Visibility<span style="display:block;margin-top:12px;color:#fff"><input id="f_active" type="checkbox">Show in shop</span></label></div>`;
   if (cat === "weapons") h += `<div class="group"><h4>Weapon</h4><label>Type<select id="f_kind">${WEAPON_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
@@ -378,8 +387,8 @@ function openDrawer(it) {
   mod = null; editing = it;
   $("#form").innerHTML = formHTML(tab);
   const set = (id, v) => { const f = $("#f_" + id); if (f) f.value = v ?? ""; };
-  set("name", it?.name); set("sub", it?.sub); set("tag", it?.tag); set("price", it?.price ?? 0);
-  set("color", it?.color || "#ffd21a"); set("img", it?.img); set("sort", it?.sort ?? 0);
+  set("name", it?.name); set("sub", it?.sub); set("tag", it?.tag); set("price", it?.price ?? ""); set("price_dc", it?.price_dc ?? "");
+  set("color", it?.color || "#ffd21a"); set("model", it?.model_url); set("img", it?.img); set("sort", it?.sort ?? 0);
   $("#f_active").checked = it ? it.is_active : true;
   if (tab === "weapons") { set("kind", it?.kind || "ar"); ["dmg", "rng", "rate"].forEach((k) => set(k, it?.stats?.[k] ?? 50)); }
   if (tab === "characters") {
@@ -397,9 +406,10 @@ function openDrawer(it) {
 async function saveItem() {
   const form = $("#form");
   if (!form.reportValidity()) return;
-  const { tab } = route(), v = (id) => $("#f_" + id)?.value ?? "", n = (id) => Number(v(id) || 0);
+  const { tab } = route(), v = (id) => $("#f_" + id)?.value ?? "", n = (id) => Number(v(id) || 0), opt = (id) => (v(id).trim() === "" ? null : Number(v(id)));
   const item = {
-    id: editing?.id, category: tab, name: v("name"), sub: v("sub"), tag: v("tag"), price: n("price"),
+    id: editing?.id, category: tab, name: v("name"), sub: v("sub"), tag: v("tag"),
+    price: tab === "topup" ? n("price") : opt("price"), price_dc: tab === "topup" ? null : opt("price_dc"),
     color: v("color"), img: v("img"), sort: n("sort"), is_active: $("#f_active").checked,
   };
   if (tab === "weapons") { item.kind = v("kind"); item.stats = { dmg: n("dmg"), rng: n("rng"), rate: n("rate") }; }
@@ -408,6 +418,7 @@ async function saveItem() {
     item.power = v("pn") ? { n: v("pn"), d: v("pd"), img: v("pi") } : null;
   }
   if (tab === "topup") item.stats = { t: n("tok"), b: n("bonus") };
+  if (tab === "emotes") item.model_url = v("model").trim() || null;
   try {
     const before = editing;
     await rpc("admin_save", { item });
