@@ -145,6 +145,9 @@ export class Character {
     this.target = null;     // where the server says her feet are
     this.net = null;        // latest state from the server
     this.placed = false;
+
+    this.emote = null;       // the emote clip playing now (local character only)
+    this.emoteCache = {};    // url -> loaded, retargeted clip
   }
 
   // ---------- bone matching ----------
@@ -474,7 +477,12 @@ export class Character {
       : (this.shootTimer > 0 && canAct) ? "standShoot"
       : this.pickState(s);
     while (!this.actions[name] && FALLBACK[name]) name = FALLBACK[name];
-    this.switchTo(name);
+    // an emote keeps playing until it ends or the player moves, jumps, shoots, reloads, or lies down
+    if (this.emote) {
+      if (s.moving || !s.grounded || this.sliding || this.shootTimer > 0 || this.reloadTimer > 0 ||
+          this.throwTimer > 0 || s.stance !== "stand") this.stopEmote();
+    }
+    if (!this.emote) this.switchTo(name);
 
     const cur = this.current, cn = this.currentName;
     if (cur) {
@@ -503,6 +511,37 @@ export class Character {
       this.fixY += (target - this.fixY) * Math.min(1, dt * GROUND_RATE);
     }
     this.model.position.y = this.baseY + this.fixY;
+  }
+
+  // ---------- emotes (animation-only GLB from R2, retargeted like every other clip) ----------
+  async loadEmote(url) {
+    const i = url.lastIndexOf("/");
+    const c = await SceneLoader.LoadAssetContainerAsync(url.slice(0, i + 1), url.slice(i + 1), this.scene);
+    const src = c.animationGroups[0];
+    if (!src) { c.dispose(); return null; }
+    const g = this.retarget(src, "emote");
+    c.dispose();
+    return g;
+  }
+
+  async playEmote(url) {
+    if (!this.model || !url) return;
+    if (!this.emoteCache[url]) this.emoteCache[url] = this.loadEmote(url);
+    const g = await this.emoteCache[url];
+    if (!g || !this.model) return;
+    if (this.current) this.current.stop();
+    this.emote = g;
+    this.current = g; this.currentName = "emote";
+    g.start(false, 1.0);
+    g.onAnimationGroupEndObservable.addOnce(() => { if (this.emote === g) this.stopEmote(); });
+  }
+
+  // the next frame's normal state takes over again
+  stopEmote() {
+    if (!this.emote) return;
+    this.emote.stop();
+    this.emote = null;
+    this.current = null; this.currentName = "";
   }
 
   // ---------- remote players ----------

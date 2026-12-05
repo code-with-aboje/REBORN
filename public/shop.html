@@ -352,6 +352,128 @@ function setArt(box, src){
   img.src = src;
 }
 
+// ===== owned items, GET/Pay/OWNED buttons, claim + celebration popup =====
+(function(){
+  var st = document.createElement("style");
+  st.textContent = `
+.price.free{border-color:#4cd964;color:#4cd964}
+.price.owned{border-color:#4cd964;color:#4cd964;opacity:.7;cursor:default}
+.price.free:hover,.price.owned:hover{border-color:#4cd964;color:#4cd964}
+.cele{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:50;animation:celeIn .25s ease-out}
+.cele-box{position:relative;overflow:hidden;width:min(88vw,380px);padding:34px 22px 24px;background:#15110a;border:2px solid #ffd21a;text-align:center;animation:celePop .45s cubic-bezier(.2,1.6,.4,1)}
+.cele-h{font:800 30px 'Barlow Condensed',sans-serif;color:#ffd21a;letter-spacing:.04em}
+.cele-n{font:800 22px 'Barlow Condensed',sans-serif;color:#fff;margin-top:10px}
+.cele-s{color:#bbb;font-size:14px;margin-top:4px;min-height:1em}
+.cele-row{display:flex;gap:10px;justify-content:center;margin-top:22px;position:relative;z-index:1}
+.cele-row button{font:800 16px 'Barlow Condensed',sans-serif;padding:9px 18px;cursor:pointer;border:1.5px solid #fff;background:transparent;color:#fff}
+.cele-eq{background:#ffd21a!important;color:#000!important;border-color:#ffd21a!important}
+.cf{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:cfFall 1.6s ease-in forwards;pointer-events:none}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#15110a;border:1.5px solid #ffd21a;color:#fff;padding:10px 16px;z-index:60;font:700 15px 'Barlow Condensed',sans-serif}
+@keyframes cfFall{to{transform:translateY(420px) rotate(540deg);opacity:0}}
+@keyframes celePop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes celeIn{from{opacity:0}to{opacity:1}}`;
+  document.head.appendChild(st);
+})();
+
+var OWNED = new Set();   // item ids the player already has (from inventory)
+var CLAIM_ERR = {
+  not_enough_tokens: "Not enough tokens.", not_enough_dc: "Not enough DC.",
+  already_owned: "You already own this.", not_logged_in: "Log in to claim items.",
+  not_found: "This item is no longer available."
+};
+
+function toastMsg(msg){
+  var old = document.getElementById("toast"); if(old) old.remove();
+  var t = document.createElement("div"); t.id = "toast"; t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 2400);
+}
+
+function priceText(pt, pd){
+  var a = [];
+  if(pt) a.push(Number(pt).toLocaleString("en-US") + " T");
+  if(pd) a.push(Number(pd).toLocaleString("en-US") + " DC");
+  return a.join(" \u00b7 ") || "Free";
+}
+
+// Sets the button and FREE tag for one card. Only items that came from the database have an id.
+function setBuy(el, it){
+  if(!it.id) return;
+  var b = el.querySelector(".price"); if(!b) return;
+  var owned = OWNED.has(it.id), free = !it.pt && !it.pd;
+  b.className = "price" + (owned ? " owned" : (free ? " free" : ""));
+  b.disabled = owned;
+  b.textContent = "";
+  if(owned){ b.textContent = "OWNED"; }
+  else if(free){ b.textContent = "GET"; }
+  else {
+    if(it.pt){ var c1 = document.createElement("i"); c1.className = "coin"; c1.textContent = "T";
+      var s1 = document.createElement("span"); s1.textContent = Number(it.pt).toLocaleString("en-US"); b.append(c1, s1); }
+    if(it.pd){ var c2 = document.createElement("i"); c2.className = "coin dc"; c2.textContent = "DC";
+      var s2 = document.createElement("span"); s2.textContent = Number(it.pd).toLocaleString("en-US"); b.append(c2, s2); }
+  }
+  if(free){
+    var art = el.querySelector(".art"), tg = el.querySelector(".tag");
+    if(!tg && art){ tg = document.createElement("span"); tg.className = "tag"; art.insertBefore(tg, art.firstChild); }
+    if(tg) tg.textContent = "FREE";
+  }
+  b.onclick = function(e){ e.stopPropagation(); if(!owned) claimItem(it, b); };
+}
+
+async function claimItem(it, btn){
+  var sb = parent.sb;
+  if(!sb){ toastMsg("Log in to claim items."); return; }
+  btn.disabled = true;
+  var r = await sb.rpc("claim_item", {p_item: it.id});
+  btn.disabled = false;
+  if(r.error || !r.data){ console.error("claim_item failed", r); toastMsg("Claim failed: " + (r.error ? r.error.message : "no data")); return; }
+  if(r.data.error){ toastMsg(CLAIM_ERR[r.data.error] || "Could not claim this item."); return; }
+  OWNED.add(it.id);
+  render(location.hash.slice(1));
+  celebrate(it);
+}
+
+function celebrate(it){
+  var ov = document.createElement("div"); ov.className = "cele";
+  var box = document.createElement("div"); box.className = "cele-box";
+  var colors = ["#ffd21a", "#4cd964", "#3fb6ff", "#ff6a2a", "#b266ff"];
+  for(var i = 0; i < 24; i++){
+    var cf = document.createElement("span"); cf.className = "cf";
+    cf.style.left = (Math.random() * 100) + "%";
+    cf.style.background = colors[i % colors.length];
+    cf.style.animationDelay = (Math.random() * 0.4) + "s";
+    box.appendChild(cf);
+  }
+  var h = document.createElement("div"); h.className = "cele-h"; h.textContent = "CONGRATULATIONS!";
+  var n = document.createElement("div"); n.className = "cele-n"; n.textContent = it.n;
+  var sub = document.createElement("div"); sub.className = "cele-s"; sub.textContent = "Added to your collection.";
+  var row = document.createElement("div"); row.className = "cele-row";
+  var close = document.createElement("button"); close.type = "button"; close.textContent = "Close";
+  close.onclick = function(){ ov.remove(); };
+  row.appendChild(close);
+  if(it.cat === "emotes"){
+    var eq = document.createElement("button"); eq.type = "button"; eq.className = "cele-eq"; eq.textContent = "Equip";
+    eq.onclick = function(){ equipItem(it, ov); };
+    row.appendChild(eq);
+  }
+  box.append(h, n, sub, row);
+  ov.appendChild(box);
+  ov.onclick = function(e){ if(e.target === ov) ov.remove(); };
+  document.body.appendChild(ov);
+}
+
+async function equipItem(it, ov){
+  var sb = parent.sb; if(!sb) return;
+  var r = await sb.rpc("equip_emote", {p_item: it.id, p_slot: -1});
+  if(r.error || !r.data || r.data.error){
+    console.error("equip_emote failed", r);
+    toastMsg(r.data && r.data.error === "not_owned" ? "You don't own this yet." : "Could not equip. Try again.");
+    return;
+  }
+  ov.remove();
+  toastMsg("Equipped " + it.n + ".");
+  try{ window.parent.postMessage("emote-equipped", "*"); }catch(e){}
+}
+
 function fill(el, it){
   el.style.setProperty("--c", it.c || "#ffd21a");
   var n = el.querySelector(".n"); if(n) n.textContent = it.n;
@@ -370,6 +492,7 @@ function fill(el, it){
       setArt(pe.querySelector(".pthumb"), it.power.img);
     } else pe.remove();
   }
+  setBuy(el, it);
 }
 
 function emptyNote(txt){
@@ -604,11 +727,16 @@ render(location.hash.slice(1));
 (async function(){
   try {
     var sb = parent.sb; if(!sb) return;
+    var uq = await sb.auth.getSession();
+    var uid = uq.data && uq.data.session && uq.data.session.user.id;
+    if(uid){ var inv = await sb.from("inventory").select("item_id").eq("user_id", uid);
+      if(inv.data) inv.data.forEach(function(x){ OWNED.add(String(x.item_id)); }); }
     var r = await sb.from("shop_items").select("*").eq("is_active", true).order("sort");
     if(r.error) return;
     var map = {characters:[], weapons:[], skins:[], emotes:[]};
     r.data.forEach(function(i){
-      map[i.category].push({n:i.name, s:i.sub||"", t:i.tag||"", p:Number(i.price).toLocaleString("en-US"),
+      map[i.category].push({id:i.id, cat:i.category, n:i.name, s:i.sub||"", t:i.tag||"", p:priceText(i.price, i.price_dc),
+        pt:i.price||0, pd:i.price_dc||0,
         c:i.color, img:i.img||"", k:i.kind, st:i.stats||undefined, power:i.power||undefined});
     });
     Object.keys(map).forEach(function(k){ setShopData(k, map[k]); });

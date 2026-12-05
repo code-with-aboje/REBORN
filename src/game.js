@@ -496,6 +496,7 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
 
   if (msg.type === "dc_tag") { setDcTag(msg.id, msg.amount); return; }
   if (msg.type === "net") { setNetTag(msg.id, !!msg.bad); return; }   // server says his connection is bad / fine again
+  if (msg.type === "emote") { others[msg.id]?.playEmote(msg.model); return; }
   if (msg.type === "portal_open") { showRemotePortal(msg); return; }
   if (msg.type === "portal_close") { removeRemotePortal(msg.id); return; }
 
@@ -1105,6 +1106,13 @@ window.addEventListener("weapon-select", e => { gunSlot = e.detail; cancelReload
 
 // SWITCH: gun on the back (default) <-> gun in the right hand
 const gunSwitchBtn = document.getElementById("btnGun");
+// ===== EMOTES: the emote wheel plays the GLB animation on the local character (player.js) =====
+window.addEventListener("emote-select", e => {
+  if (!e.detail || !e.detail.model) return;
+  Player.getLocal()?.playEmote(e.detail.model);
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "emote", model: e.detail.model }));
+});
+
 function gunInHand() { return !!Player.getLocal()?.gunInHand; }
 function toggleGun() {
   const me = Player.getLocal();

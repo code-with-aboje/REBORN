@@ -231,6 +231,8 @@ var WEAPON_TYPES = [
   {id:"shotgun", n:"Shotguns"},
   {id:"pistol",  n:"Pistols"}
 ];
+var ASSET_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
+function assetUrl(p){ if(!p) return ""; return /^https?:/.test(p) ? p : ASSET_BASE + String(p).replace(/^\/+/, ""); }
 var ITEMS = {
   outfits:  [],
   skins:    [],
@@ -523,6 +525,15 @@ function renderProfile(){
   } catch(e){}
   function emSlotOf(it){ for(var i = 0; i < 4; i++) if(emSlots[i] && emSlots[i].id === it.id) return i; return -1; }
   function emFirstEmpty(){ for(var i = 0; i < 4; i++) if(!emSlots[i]) return i; return -1; }
+  // fills the 4 slots from the database (profiles.equipped_emotes: a list of item ids)
+  window.emSetFromDb = function(ids){
+    for(var i = 0; i < 4; i++){
+      var id = ids && ids[i] ? String(ids[i]) : null;
+      var found = id ? (ITEMS.emotes || []).filter(function(e){ return e.id === id; })[0] : null;
+      emSlots[i] = found ? {id: found.id, n: found.n, c: found.c, img: found.img} : null;
+    }
+    emSave();
+  };
   function emSave(){
     var out = emSlots.map(function(s){ return s ? {id:s.id, n:s.n, c:s.c || "", img:s.img || ""} : null; });
     try{ localStorage.setItem(EM_KEY, JSON.stringify(out)); }catch(e){}
@@ -660,7 +671,7 @@ function renderProfile(){
         btn.disabled = same;
         btn.addEventListener("click", function(){
           var old = emSlotOf(pick); if(old >= 0) emSlots[old] = null;     // one emote = one slot: moving it frees the old slot
-          emSlots[emTarget] = pick; emSave();
+          emSlots[emTarget] = pick; emSave(); dbEquip(pick.id, emTarget);
           sel.emotes = null; emUserPicked = false;
           var nx = emFirstEmpty(); if(nx >= 0) emTarget = nx;             // next free slot, ready for the next emote
           view();
@@ -668,7 +679,7 @@ function renderProfile(){
       } else {
         btn.textContent = inSlot ? "Remove slot " + (emTarget + 1) : "Equip";
         btn.disabled = !inSlot;
-        btn.addEventListener("click", function(){ emSlots[emTarget] = null; emSave(); view(); });
+        btn.addEventListener("click", function(){ emSlots[emTarget] = null; emSave(); dbUnequip(emTarget); view(); });
       }
     } else {
       var done = sel[ekey] && eq[ekey] === sel[ekey];
@@ -737,16 +748,36 @@ async function loadWeapons(){
   }catch(e){}
 }
 
-// owned emotes for the signed-in player.  ASSUMPTION: a table "owned_emotes" shaped like owned_weapons
-// (emote_id, name, color, image_url). Change the names below if yours differ. If the table is missing the list stays empty.
+// owned emotes for the signed-in player: inventory rows, joined to shop_items by id
 async function loadEmotes(){
   try{
     var sb = parent.sb; if(!sb) return;
     if(!(await getLiveSession())) return;
-    var r = await sb.from("owned_emotes").select("emote_id, name, color, image_url").order("name");
+    var inv = await sb.from("inventory").select("item_id");
+    if(inv.error || !inv.data) return;
+    var ids = inv.data.map(function(x){ return String(x.item_id); });
+    if(!ids.length){ ITEMS.emotes = []; return; }
+    var r = await sb.from("shop_items").select("id, name, color, img, model_url, category")
+                    .in("id", ids).eq("category", "emotes").order("name");
     if(!r.error && r.data) ITEMS.emotes = r.data.map(function(e){
-      return { id: e.emote_id, n: e.name, c: e.color || "#ffd21a", img: e.image_url || "" };
+      return { id: String(e.id), n: e.name, c: e.color || "#ffd21a", img: assetUrl(e.img), model: assetUrl(e.model_url) };
     });
+  }catch(e){}
+}
+
+// equip / unequip go through the database so the choice survives a reload
+async function dbEquip(itemId, slot){
+  try{
+    var sb = parent.sb; if(!sb) return;
+    var r = await sb.rpc("equip_emote", {p_item: itemId, p_slot: slot});
+    if(r.error || !r.data || r.data.error) console.error("equip_emote failed", r);
+  }catch(e){}
+}
+async function dbUnequip(slot){
+  try{
+    var sb = parent.sb; if(!sb) return;
+    var r = await sb.rpc("unequip_emote", {p_slot: slot});
+    if(r.error || !r.data || r.data.error) console.error("unequip_emote failed", r);
   }catch(e){}
 }
 
@@ -763,6 +794,12 @@ async function loadMyProfile(){
     if(r.error || !r.data) return;
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
     if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadEmotes()]);
+    if(firstLoad){
+      try{
+        var eqr = await sb.from("profiles").select("equipped_emotes").eq("id", ses.user.id).single();
+        if(!eqr.error && eqr.data && window.emSetFromDb) window.emSetFromDb(eqr.data.equipped_emotes || []);
+      }catch(e){}
+    }
     PLAYERS.forEach(function(p){ p.isMe = p.uid === uid; });
     var idx = -1;
     PLAYERS.forEach(function(p, i){ if(p.uid === uid) idx = i; });
