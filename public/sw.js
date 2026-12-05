@@ -1,4 +1,4 @@
-const CACHE = "reborn-v1"; // bump on every release
+const CACHE = "reborn-v1"; // bump to reborn-v2, v3... on every release
 
 // Every site that serves your files. Add your R2 custom domain here later.
 const ASSET_HOSTS = [
@@ -6,10 +6,11 @@ const ASSET_HOSTS = [
   // "https://assets.yourgame.com",
 ];
 
+// Heavy files: cached once, then always served from the player's device
 const HEAVY = /\.(glb|gltf|png|jpe?g|webp|svg|mp3|ogg|wav|woff2?)$/i;
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/index.html"])));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/"])));
   self.skipWaiting();
 });
 
@@ -39,7 +40,7 @@ self.addEventListener("fetch", (e) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok) {
+            if (res.ok && !res.redirected) {
               const copy = res.clone();
               caches.open(CACHE).then((c) => c.put(req, copy));
             }
@@ -52,10 +53,12 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       caches.open(CACHE).then((c) =>
         c.match(req).then((hit) => {
-          const net = fetch(req).then((res) => {
-            if (res.ok) c.put(req, res.clone());
-            return res;
-          });
+          const net = fetch(req)
+            .then((res) => {
+              if (res.ok && !res.redirected) c.put(req, res.clone());
+              return res;
+            })
+            .catch(() => hit || Response.error());
           return hit || net;
         })
       )
