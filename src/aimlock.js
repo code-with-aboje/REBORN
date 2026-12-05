@@ -40,6 +40,9 @@ function rayCapsule(o, d, A, B, r) {
 // the head: a ball that follows his real head bone (keep these two the same as server.js)
 const HEAD_R = 0.2;      // head hit size (bigger = easier headshots)
 const HEAD_UP = 0.08;    // the head bone sits low in the skull, so the ball is lifted a little
+const NECK_DROP = 0.15;  // the neck is this far (m) below his head bone (keep the same as server.js)
+const ZONE_HEAD = 0.86;  // used only when he sent no head position (same as server.js)
+const ZONE_CHEST = 0.50; // hips: below this fraction of his height is legs (same as server.js)
 
 function raySphere(o, d, C, r) {
   const px = o.x - C.x, py = o.y - C.y, pz = o.z - C.z;
@@ -70,7 +73,16 @@ export function aimZone(o, d, maxDist, feet, net) {
   }
   if (t < 0 || t > maxDist) return null;
   if (lay) return "chest";
-  const s = (o.y + d.y * t - sy) / body.len;      // 0 = feet, 1 = top
-  if (s >= 0.86) return h ? null : "head";        // beside the real head is a miss
-  return s >= 0.50 ? "chest" : "legs";
+  // same height rule as the server: measured where the ray passes closest to the middle of his body
+  let hy = o.y + d.y * t;
+  const dh2 = d.x * d.x + d.z * d.z;
+  if (dh2 > 1e-6) {
+    let tm = -((o.x - feet.x) * d.x + (o.z - feet.z) * d.z) / dh2;
+    tm = Math.min(Math.max(tm, t), t + 2 * r);
+    hy = o.y + d.y * tm;
+  }
+  const rel = hy - sy;
+  const neckY = h ? h[1] - NECK_DROP : body.len * ZONE_HEAD;
+  if (rel >= neckY) return h ? null : "head";     // above the neck but not on the head ball = a miss
+  return rel >= body.len * ZONE_CHEST ? "chest" : "legs";
 }

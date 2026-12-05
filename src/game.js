@@ -482,6 +482,7 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
       others[msg.id] = o;
       o.load(false);
     }
+    if (o.awaitingRespawn) { o.awaitingRespawn = false; o.dead = false; }   // first position after respawn: show him at the new spot
     o.applyNet(msg);
     otherNet[msg.id] = msg;   // kept so we can draw their Velocity effects
     if (msg.name) setNameTag(msg.id, msg.name);
@@ -513,7 +514,7 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
   }
 
 if (msg.type === "kill") {
-  if (msg.victim === myId) Player.group.setEnabled(false);
+  if (msg.victim === myId) { Player.group.setEnabled(false); playerShown = false; }
   else if (others[msg.victim]) { others[msg.victim].dead = true; others[msg.victim].group.setEnabled(false); }
 }
 
@@ -552,9 +553,9 @@ if (msg.type === "respawn") {
     spawn.x = (Math.random() - 0.5) * 16;
     spawn.z = (Math.random() - 0.5) * 16;
     startDrop();
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "alive" }));   // tells the server his moves count again
   } else if (others[msg.id]) {
-    others[msg.id].dead = false;
-    others[msg.id].group.setEnabled(!others[msg.id].culled);   // stay hidden if he respawned far away
+    others[msg.id].awaitingRespawn = true;   // stays hidden until his first new position arrives
     others[msg.id].placed = false;
   }
 }
@@ -984,7 +985,7 @@ let stance = "stand";            // "stand" | "crouch" | "lay"
 let sprintOn = false;
 const eyeEl = document.getElementById("btnEye");
 const reloadBtn = document.getElementById("btnReload");
-const SHOOT_MOVE_SPEED = 7.5;   // m/s she travels while the shoot clip plays
+const SHOOT_MOVE_SPEED = 0;   // m/s she travels while the shoot clip plays
 const RELOAD_MOVE_SPEED = C.WALK_SPEED * 2.0;   // m/s she travels while the reload clip plays
 let eyeShown = false;
 function showEye(on) {
@@ -2040,7 +2041,7 @@ camera.fov = (45 + 14 * fallFx + 10 * turbo) * Math.PI / 180;   // wider view at
 camera.position.x += (Math.random() - 0.5) * 0.05 * (fallFx + turbo * 0.4);
 camera.position.y += (Math.random() - 0.5) * 0.05 * (fallFx + turbo * 0.4);
   // camera very close to her: hide her so we never see inside her head
-  const show = camDistNow > 0.7 * C.K;
+  const show = !dead && camDistNow > 0.7 * C.K;
   if (show !== playerShown) { Player.group.setEnabled(show); playerShown = show; }
 
   // keep the camera above the ground when looking up

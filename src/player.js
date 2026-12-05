@@ -445,7 +445,7 @@ export class Character {
     let name = this.sliding ? "slide"
       : (this.throwTimer > 0 && canAct && this.actions.throwWall) ? "throwWall"
       : (this.reloadTimer > 0 && canAct) ? (s.moving ? "reload" : "standReload")
-      : (this.shootTimer > 0 && canAct) ? (s.moving ? "shoot" : "standShoot")
+      : (this.shootTimer > 0 && canAct) ? "standShoot"
       : this.pickState(s);
     while (!this.actions[name] && FALLBACK[name]) name = FALLBACK[name];
     this.switchTo(name);

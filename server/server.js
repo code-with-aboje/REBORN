@@ -551,7 +551,6 @@ function sendPaintAll(sock) {
 const DAMAGE = 3;
 const HIT_RADIUS = 0.6;   // how fat a player is for hit tests
 const HIT_CENTER = 0.9;   // meters above her feet
-const RESPAWN_MS = 3000;  // how long a dead player waits before coming back
 
 // re-shows a player's bounty label to someone who just saw him come into range (Doom only)
 function bountyTo(viewer, who) {
@@ -648,6 +647,7 @@ function rayCapsule(o, d, A, B, r) {
 // the head: a ball that follows his real head bone (keep these two the same as aimlock.js)
 const HEAD_R = 0.2;
 const HEAD_UP = 0.08;
+const NECK_DROP = 0.15;   // the neck is this far (m) below his head bone. Body shots stop here, the head ball takes over above it (keep the same as aimlock.js)
 
 // distance along the ray (o, d) to his head, or -1. null = his game sent no head position
 function headHit(c, o, d) {
@@ -676,9 +676,20 @@ function bodyHit(c, o, d, dist) {
   if (th !== null && th >= 0 && th <= dist && (t < 0 || th <= t + 0.4)) return { t: th, zone: "head" };
   if (t < 0 || t > dist) return null;
   if (lay) return { t, zone: "chest" };
-  const s = (o.y + d.y * t - sy) / body.len;   // 0 = feet, 1 = top of the head
-  if (s >= ZONE_HEAD && th !== null) return null;   // beside the real head is a miss
-  return { t, zone: s >= ZONE_HEAD ? "head" : s >= ZONE_CHEST ? "chest" : "legs" };
+  // How high on his body is the shot? Measured where the shot passes closest to the middle of his body, not where it
+  // first touches the (wider) hit shape, so the answer is the same from the front, the back, the sides, from above or below.
+  let hy = o.y + d.y * t;
+  const dh2 = d.x * d.x + d.z * d.z;
+  if (dh2 > 1e-6) {
+    let tm = -((o.x - p.x) * d.x + (o.z - p.z) * d.z) / dh2;
+    tm = Math.min(Math.max(tm, t), t + 2 * r);
+    hy = o.y + d.y * tm;
+  }
+  const rel = hy - sy;                                              // metres above his feet
+  const hd = c.lastState && c.lastState.head;
+  const neckY = th !== null ? hd[1] - NECK_DROP : body.len * ZONE_HEAD;   // follows his real head bone, so crouch / slide are right too
+  if (rel >= neckY) return th !== null ? null : { t, zone: "head" };      // above the neck but not on the head ball = a miss
+  return { t, zone: rel >= body.len * ZONE_CHEST ? "chest" : "legs" };    // neck down to the hips = body (chest), hips down to the toes = legs
 }
 
 // one place for damage: shooting and Soul Drain both use it
@@ -697,13 +708,13 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   // the kill reward goes into the pile too: nothing is carried until someone picks the pile up
   const reward = killer.uid ? DC_PER_KILL : 0;
   dropLoot(victim, killer, carried + reward);
-  setTimeout(() => {
-    if (victim.readyState !== 1) return;   // left while dead
-    victim.hp = victim.maxHp;
-    victim.pos = null;
-    victim.lootBlock = Date.now() + 3000;
-    broadcast({ type: "respawn", id: victim.id }, null, victim.world);
-  }, RESPAWN_MS);
+  // respawn right away: he was hidden by the kill message above, and comes back at once
+  victim.corpse = true;                      // his moves are ignored until his game says it has respawned
+  victim.hp = victim.maxHp;
+  victim.pos = null;
+  victim.lastState = null;
+  victim.lootBlock = Date.now() + 3000;
+  broadcast({ type: "respawn", id: victim.id }, null, victim.world);
 }
 
 
@@ -978,6 +989,7 @@ wss.on("connection", (socket) => {
     try { msg = JSON.parse(data.toString()); } catch (e) { return; }
 
     if (msg.type === "move") {
+      if (socket.corpse) return;                                 // dead body: old moves must not bring it back
       if (!num(msg.x) || !num(msg.y) || !num(msg.z)) return;   // ignore bad positions
       socket.pos = { x: msg.x, y: msg.y, z: msg.z };
       const state = { ...msg, type: "state", id: socket.id, name: socket.name || "" };
@@ -988,6 +1000,11 @@ wss.on("connection", (socket) => {
     // the player went through a portal into another world
     if (msg.type === "world" && typeof msg.name === "string") {
       const newWorld = msg.name.slice(0, 40);
+      // only through a portal: an open one to that world, or one closed in the last 3 seconds
+      const now = Date.now();
+      const viaPortal = (socket.portal && socket.portal.dest === newWorld) ||
+                        (socket.lastPortal && socket.lastPortal.dest === newWorld && now - socket.lastPortal.at < 3000);
+      if (!viaPortal) { console.log("world change refused (no portal):", socket.id, newWorld); return; }
       if (socket.world === DOOM_WORLD && newWorld !== DOOM_WORLD) bankDc(socket);   // left Doom: carried DC is saved
       if (socket.portal) {                                                   // his open portal closes with him
         socket.portal = null;
@@ -1013,6 +1030,7 @@ wss.on("connection", (socket) => {
       broadcast({ type: "portal_open", id: socket.id, ...socket.portal }, socket, socket.world);
     }
     if (msg.type === "portal_close" && socket.portal) {
+      socket.lastPortal = { dest: socket.portal.dest, at: Date.now() };   // kept briefly: the client sends "world" right after closing
       socket.portal = null;
       broadcast({ type: "portal_close", id: socket.id }, socket, socket.world);
     }
@@ -1048,6 +1066,7 @@ wss.on("connection", (socket) => {
     if (msg.type === "voice_join") onVoiceJoin(socket);       // voice works even when dead, so it sits above the hp check
     if (msg.type === "voice_leave") onVoiceLeave(socket);
     if (msg.type === "voice_signal") onVoiceSignal(socket, msg);
+    if (msg.type === "alive") { socket.corpse = false; return; }   // his game has respawned him
     if (socket.hp <= 0) return;   // dead players can't shoot or use skills
 
     if (msg.type === "skill") { startSkill(socket); return; }

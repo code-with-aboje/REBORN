@@ -652,7 +652,7 @@
   }
   function show() {
     if (active || window.gameReady) return;                        // already loaded: nothing to wait for
-    active = true; el.hidden = false; el.classList.remove("fail"); title.textContent = "NOW LOADING";
+    active = true; el.hidden = false; el.classList.remove("fail"); title.textContent = "LOADING...";
     last = performance.now(); paint(); requestAnimationFrame(loop);
   }
   // main.js calls this from enterGame(), the one place every path (sign up, log in, refresh) goes through

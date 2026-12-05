@@ -4,7 +4,26 @@ var SOUNDS = {
   secondary: "/sounds/combat/smg.wav"
 };
 
-var ctx = new (window.AudioContext || window.webkitAudioContext)();
+var ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+
+// Browsers keep audio switched off until the player touches the screen, and phones only allow it to start
+// from inside the touch itself. The game starts sounds later (from its frame loop), so the FIRST shot had to wait
+// for the audio to wake up = the lag. This wakes it up on the very first touch / click / key press instead,
+// so by the time you shoot it is already running.
+var UNLOCK_EVENTS = ["pointerdown", "touchstart", "touchend", "mousedown", "click", "keydown"];
+function unlock() {
+  try {
+    ctx.resume().then(function () { if (ctx.state === "running") removeUnlock(); }).catch(function () {});
+    var s = ctx.createBufferSource();            // a tiny silent sound, which also warms up the output
+    s.buffer = ctx.createBuffer(1, 1, 22050);
+    s.connect(ctx.destination);
+    s.start(0);
+  } catch (e) {}
+}
+function addUnlock() { UNLOCK_EVENTS.forEach(function (n) { window.addEventListener(n, unlock, { passive: true }); }); }
+function removeUnlock() { UNLOCK_EVENTS.forEach(function (n) { window.removeEventListener(n, unlock); }); }
+addUnlock();
+ctx.onstatechange = function () { if (ctx.state !== "running") addUnlock(); };   // phone paused the audio (call, app switch): wake it on the next touch
 var buffers = {};
 var currentGun = "primary";
 var shootSource = null;
