@@ -46,10 +46,15 @@ async function fetchProfile() {
   const { data, error } = await sb.from("profiles")
     .select("uid, username, character, coins")
     .eq("id", ses.session.user.id).single();
-  if (error) { console.log("profile error:", error.message); return null; }
+  if (error) {
+    if (isNetworkError(error)) throw networkError();   // connection problem, not a missing profile
+    console.log("profile error:", error.message);
+    return null;
+  }
 
   // banned accounts can't play: sign them out and report why
   const st = await sb.rpc("my_standing", { p_uid: String(data.uid) });
+  if (st.error && isNetworkError(st.error)) throw networkError();
   if (!st.error && st.data && st.data.banned) {
     await sb.auth.signOut();
     const err = new Error("banned");
@@ -74,14 +79,30 @@ async function fetchProfile() {
   };
 }
 
-// returns the profile if the player is still logged in, otherwise null
+// a request that failed because the connection is down or too slow
+function networkError() {
+  const e = new Error("network");
+  e.network = true;
+  return e;
+}
+function isNetworkError(err) {
+  if (!navigator.onLine) return true;
+  if (!err) return false;
+  const text = String(err.message || err || "");
+  return err.name === "AuthRetryableFetchError" ||
+    /fetch|network|timeout|timed out|load failed|aborted|connection/i.test(text);
+}
+
+// returns the profile if the player is still logged in, null if logged out or banned.
+// throws a network error when the server can't be reached, so the start screen can offer RETRY / EXIT
 async function restoreSession() {
   try {
     const { data } = await sb.auth.getSession();
     return data.session ? await fetchProfile() : null;
   } catch (e) {
     if (e.banned) alert(banText(e.banned));
-    console.log("could not restore session:", e.message);   // e.g. no connection to Supabase
+    if (e.network || isNetworkError(e)) throw e;
+    console.log("could not restore session:", e.message);
     return null;
   }
 }
@@ -455,21 +476,66 @@ document.getElementById("skip").onclick = finishIntro;
 
 
 // ---------- start ----------
-// small spinner shown the moment the start screen is tapped
+const startText    = document.getElementById("startText");
+const startSpinner = document.getElementById("startSpinner");
+startText.textContent = "TAP TO START";   // always shown on load; tapping connects to the server
+
+// small spinner shown while connecting
 function showStartSpinner() {
-  document.getElementById("startText").hidden = true;
-  document.getElementById("startSpinner").hidden = false;
+  startText.hidden = true;
+  startSpinner.hidden = false;
 }
 function hideStartSpinner() {
-  document.getElementById("startText").hidden = false;
-  document.getElementById("startSpinner").hidden = true;
+  startText.hidden = false;
+  startSpinner.hidden = true;
 }
 
+// stops a request that never answers from leaving the spinner up forever
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise(function (_, reject) { setTimeout(function () { reject(new Error("timeout")); }, ms); })
+  ]);
+}
+
+// resolves once game.js has its WebSocket to the game server open (game.js sets window.serverOpen)
+function waitForServer() {
+  return new Promise(function (resolve) {
+    if (window.serverOpen) resolve();
+    else window.addEventListener("server-open", resolve, { once: true });
+  });
+}
+
+const CONNECT_TIMEOUT = 15000;   // ms to wait for the server before showing the network error
+
+// network error box (#netBox in index.html): RETRY reloads the page so the connection is made again, EXIT closes the game
+const netBox   = document.getElementById("netBox");
+const netRetry = document.getElementById("netRetry");
+const netExit  = document.getElementById("netExit");
+function showNetError() { netBox.hidden = false; }
+
+netRetry.onclick = function () {
+  location.reload();
+};
+
+netExit.onclick = function () {
+  netBox.hidden = true;
+  window.close();   // browsers only close tabs that the script itself opened
+  // if the tab is still open, show a message instead
+  setTimeout(function () {
+    const note = document.createElement("div");
+    note.style.cssText = "position:fixed;inset:0;z-index:100002;display:flex;align-items:center;" +
+      "justify-content:center;background:#000;color:#f2f4ff;font:900 16px Orbitron,system-ui,sans-serif;letter-spacing:.2em";
+    note.textContent = "YOU CAN CLOSE THIS TAB";
+    document.body.appendChild(note);
+  }, 300);
+};
+
 let starting = false;
-document.getElementById("start").onclick = async function () {
-  if (starting) return;          // ignore extra taps while loading
+async function beginStart() {
+  if (starting) return;          // ignore extra taps while connecting
   starting = true;
-  showStartSpinner();            // immediate feedback, before any slow work
+  showStartSpinner();            // immediate feedback
 
   if (document.documentElement.requestFullscreen) {
     document.documentElement.requestFullscreen().then(function () {
@@ -481,14 +547,30 @@ document.getElementById("start").onclick = async function () {
 
   preloadGame();
 
-  const profile = await restoreSession();
+  let profile;
+  try {
+    await withTimeout(waitForServer(), CONNECT_TIMEOUT);          // game server (WebSocket)
+    profile = await withTimeout(restoreSession(), CONNECT_TIMEOUT); // login check (Supabase)
+  } catch (e) {
+    hideStartSpinner();
+    starting = false;
+    showNetError();              // could not connect: RETRY / EXIT
+    return;
+  }
+
+  // connected: the loading bar covers the screen while the game assets finish loading
   hideStartSpinner();
   starting = false;
+  if (window.ffLoadStart) window.ffLoadStart();
   if (profile) {
     enterGame(profile);
   } else {
     playIntro();
   }
+}
+
+document.getElementById("start").onclick = function () {
+  beginStart();
 };
 
 function setHud(mode) {
