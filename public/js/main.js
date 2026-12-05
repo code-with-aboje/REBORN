@@ -564,19 +564,23 @@ async function beginStart() {
   preloadGame();
 
   let profile;
+  let step = "login library";
   try {
     await withTimeout(loadSupabase(), CONNECT_TIMEOUT);   // login library
-    await window.loadGame();                         // game code: 3D engine + server connection
+    step = "game code";
+    await window.loadGame();                               // game code: 3D engine + server connection (loader.js)
+    step = "server connection";
     await withTimeout(waitForServer(), CONNECT_TIMEOUT);   // game server (WebSocket) is open
+    step = "login check";
     profile = await withTimeout(restoreSession(), CONNECT_TIMEOUT); // login check (Supabase)
   } catch (e) {
+    console.log("start failed at step:", step, "-", e && (e.message || e));   // shows in the browser console
     hideStartSpinner();
     starting = false;
     showNetError();              // could not connect: RETRY / EXIT
     return;
   }
 
-  // connected: the loading bar covers the screen while the game assets finish loading
   hideStartSpinner();
   starting = false;
   if (profile) {
