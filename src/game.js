@@ -36,6 +36,8 @@ import { showHitMarker } from "./hitmarker.js";
 const PROD_SERVER = "wss://reborn-production-b99f19ef.up.railway.app";
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname) || location.hostname.startsWith("192.168.");
 const socket = new WebSocket(isLocal ? "ws://" + location.hostname + ":8080" : PROD_SERVER);
+window.gameSocket = socket;                               // js/updates.js listens to this socket (update bell)
+window.dispatchEvent(new Event("game-socket"));
 // tells the server who we are. The login token proves it (the server checks it with Supabase)
 let helloOk = false;   // becomes true when the server confirms who we are
 async function sendHello(attempt = 0) {

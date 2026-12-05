@@ -1,5 +1,6 @@
 import { WebSocketServer } from "ws";
 import fs from "fs";
+import { timingSafeEqual } from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { createZuriCorridor } from "./corridor-server.js";
 import { createKiaaClones } from "./clone-server.js";
@@ -219,6 +220,41 @@ async function onHello(socket, msg) {
 }
 
 const wss = new WebSocketServer({ port: process.env.PORT || 8080 });
+
+// ---------------------------------------------------------------
+//  UPDATE SIGNAL (notification bell on the client)
+//  - every player gets SERVER_VERSION in the welcome message
+//  - watcher.js (or anything that knows UPDATE_TOKEN) can send { type:"admin_update", token, text }
+//    and every connected player gets { type:"update_available" }
+//  - on a redeploy / restart (SIGTERM from Railway, Ctrl+C locally) players are told BEFORE the socket drops
+//  Set UPDATE_TOKEN in Railway > Variables (any long random string). Without it, admin_update is ignored.
+// ---------------------------------------------------------------
+const SERVER_VERSION = (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.SERVER_VERSION || "dev") + "-" + Date.now().toString(36);
+const UPDATE_TOKEN = process.env.UPDATE_TOKEN || "";
+
+function tokenOk(t) {
+  if (!UPDATE_TOKEN || typeof t !== "string") return false;
+  const a = Buffer.from(t), b = Buffer.from(UPDATE_TOKEN);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function onAdminUpdate(socket, msg) {
+  if (!tokenOk(msg.token)) { console.log("admin_update refused (bad token)"); return; }
+  const text = typeof msg.text === "string" ? msg.text.slice(0, 120) : "";
+  console.log("update signal from watcher:", text || "(no text)");
+  broadcast({ type: "update_available", reason: "watcher", text });
+}
+
+let shuttingDown = false;
+function onShutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log("shutting down: telling players an update is coming");
+  broadcast({ type: "update_available", reason: "restart" });
+  setTimeout(() => process.exit(0), 700);   // lets the message leave before the process ends
+}
+process.on("SIGTERM", onShutdown);
+process.on("SIGINT", onShutdown);
 // ---------------------------------------------------------------
 //  CALLS: routes ring / accept / decline / hang up between two players
 // ---------------------------------------------------------------
@@ -976,7 +1012,7 @@ wss.on("connection", (socket) => {
   socket.hp = socket.maxHp;
   console.log("player connected:", socket.id);
   socket.seen = new Set();
-  socket.send(JSON.stringify({ type: "welcome", id: socket.id }));
+  socket.send(JSON.stringify({ type: "welcome", id: socket.id, version: SERVER_VERSION }));
   socket.send(JSON.stringify({ type: "build_all", pieces: [...builds.values()] }));   // everything built so far
   sendPaintAll(socket);   // and all the grass and mud
   sendGlooTo(socket);
@@ -987,6 +1023,7 @@ wss.on("connection", (socket) => {
   socket.on("message", (data) => {
     let msg;
     try { msg = JSON.parse(data.toString()); } catch (e) { return; }
+    if (msg && msg.type === "admin_update") { onAdminUpdate(socket, msg); return; }   // from watcher.js
 
     if (msg.type === "move") {
       if (socket.corpse) return;                                 // dead body: old moves must not bring it back

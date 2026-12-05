@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/hud.css">  
 <link rel="stylesheet" href="css/battle.css">
+<link rel="stylesheet" href="css/notify.css">
 <style>
   /* start-screen spinner (shown on tap, before the fox loading loop) */
   #startSpinner {
@@ -279,6 +280,18 @@
 </button>
 
 <button id="bankBtn" aria-label="bank">$</button>
+
+<!-- UPDATE BELL: turns red when an update is ready (logic in js/updates.js) -->
+<button id="notifyBtn" aria-label="notifications">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+  <i id="notifyDot" hidden></i>
+</button>
+
+<!-- EMOTES: opens the 4-slot emote wheel (logic in js/emotes.js) -->
+<button id="emoteBtn" aria-label="emotes">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14.5s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/></svg>
+</button>
+
 
 <div id="location">
       <div id="locationName">EARTH &middot; RIVER VILLAGE</div>
@@ -733,6 +746,8 @@
 <script src="js/main.js"></script>
 <script src="js/hudedit.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/updates.js"></script>
+<script src="js/emotes.js"></script>
 <script>
 // slide-down message notification, shown when the social panel is closed
 (function () {
