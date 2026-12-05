@@ -37,8 +37,21 @@ function rayCapsule(o, d, A, B, r) {
   return sphere(y <= 0 ? A : B);                   // entered through one of the rounded ends
 }
 
-// does the ray (o, d) hit a player standing at `feet` within `maxDist`? net = his last "state" message (stance, facing, sliding)
-export function rayHitsBody(o, d, maxDist, feet, net) {
+// the head: a ball that follows his real head bone (keep these two the same as server.js)
+const HEAD_R = 0.2;      // head hit size (bigger = easier headshots)
+const HEAD_UP = 0.08;    // the head bone sits low in the skull, so the ball is lifted a little
+
+function raySphere(o, d, C, r) {
+  const px = o.x - C.x, py = o.y - C.y, pz = o.z - C.z;
+  const b = d.x * px + d.y * py + d.z * pz;
+  const h = b * b - (px * px + py * py + pz * pz - r * r);
+  if (h < 0) return -1;
+  return -b - Math.sqrt(h);
+}
+
+// which part would the ray (o, d) hit on a player standing at `feet`? "head", "chest", "legs" or null
+// net = his last "state" message (stance, facing, sliding, head)
+export function aimZone(o, d, maxDist, feet, net) {
   const st = net || {};
   const lay = st.stance === "lay" && !st.sliding;
   const body = lay ? BODY_LAY : (st.stance === "crouch" || st.sliding) ? BODY_CROUCH : BODY_STAND;
@@ -50,5 +63,14 @@ export function rayHitsBody(o, d, maxDist, feet, net) {
   const t = rayCapsule(o, d,
     { x: sx + ax * r, y: sy + ay * r, z: sz + az * r },
     { x: sx + ax * e, y: sy + ay * e, z: sz + az * e }, r);
-  return t >= 0 && t <= maxDist;
+  const h = st.head;
+  if (h) {
+    const th = raySphere(o, d, { x: feet.x + h[0], y: feet.y + h[1] + HEAD_UP, z: feet.z + h[2] }, HEAD_R);
+    if (th >= 0 && th <= maxDist && (t < 0 || th <= t + 0.4)) return "head";
+  }
+  if (t < 0 || t > maxDist) return null;
+  if (lay) return "chest";
+  const s = (o.y + d.y * t - sy) / body.len;      // 0 = feet, 1 = top
+  if (s >= 0.86) return h ? null : "head";        // beside the real head is a miss
+  return s >= 0.50 ? "chest" : "legs";
 }

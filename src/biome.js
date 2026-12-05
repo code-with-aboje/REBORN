@@ -11,8 +11,8 @@ const PATCH_FROM = 0.45;              // noise value where snow starts to appear
 const PATCH_TO = 0.64;                // noise value where it is fully snow (wider gap = longer, gentler blend)
 const PATCH_OFFSET_X = 10.4;          // moves the whole snow map around (try other numbers to get a different layout)
 const PATCH_OFFSET_Z = 25.5;
-const SPAWN_CLEAR_NEAR = 1100;   // was 35
-const SPAWN_CLEAR_FAR  = 1300;   // was 80
+const SPAWN_CLEAR_NEAR = 35;   // was 35
+const SPAWN_CLEAR_FAR  = 80;   // was 80
 const HILL_BASE = 2.0;                // average height of snow land above Doom ground (meters)
 const HILL_AMOUNT = 4.5;              // how much the snow land rolls up and down (meters)
 // --------------------------------

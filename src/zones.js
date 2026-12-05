@@ -28,7 +28,8 @@ export const ZONES = {
   doom: {
     label: "PLANET DOOM",
     objective: "OBJECTIVE: SURVIVE",
-    ground: "models/buildings/doom_ground.glb",
+    ground: null,                       // no ground model: Doom uses the same endless ground as Earth (game.js).
+                                        // Only the snow lands add their own ground on top (snow.js, via chunks.js)
     tile: 20,
     sky: "doom",
     building: false,
@@ -116,8 +117,8 @@ async function setup(name) {
   const z = ZONES[name];
   C.setPhysics(z.physics);                       // this zone's gravity, jump and speeds
 
-  if (!roots[name]) roots[name] = await loadGround(z);
-  roots[name].setEnabled(true);
+  if (z.ground && !roots[name]) roots[name] = await loadGround(z);
+  if (roots[name]) roots[name].setEnabled(true);
   // sky / world first: Planet Doom also provides the snow-land ground builder (tileFactory)
   if (z.sky === "doom") {
     skyOff = initDoom(scene, { getPos: ctx.getPos });
@@ -126,8 +127,9 @@ async function setup(name) {
     skyOff = () => showCitySky(false);
   }
 
-  // the city ground is now one endless circle made in game.js, so it needs no tile streaming
-  stopChunks = z.ground ? startChunks(scene, roots[name],
+  // Earth and Doom both walk on the endless circle made in game.js. Tile streaming is only needed for
+  // zones that add their own tiles (Doom's snow lands, through skyOff.tileFactory) or have a ground model
+  stopChunks = (z.ground || skyOff.tileFactory) ? startChunks(scene, roots[name] || null,
     meshes => ctx.addStaticMap(meshes),
     col => ctx.removeStaticMap(col),
     ctx.getPos, z.tile, skyOff.tileFactory) : null;

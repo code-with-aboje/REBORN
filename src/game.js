@@ -25,8 +25,9 @@ import { onCorridor, tickCorridors, clearCorridors, corridorCamera, selfCorridor
 import { onClones, tickClones, swapClone, cloneDots, clearClones, makeCloneButton } from "./clone.js";
 import { onDrain, tickDrain, clearDrain, prewarmDrain } from "./drain.js";
 import { onHitFx, tickHitFx, clearHitFx, prewarmHitFx } from "./hitfx.js";
-import { rayHitsBody } from "./aimlock.js";
+import { aimZone } from "./aimlock.js";
 import { tuneNode } from "./guntune.js";
+import { showHitMarker } from "./hitmarker.js";
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -331,6 +332,72 @@ document.fonts?.load("700 30px Orbitron").then(() => {
   for (const id in nameTags) if (nameTags[id].tex) drawNameTag(nameTags[id]);
 }).catch(() => {});
 
+// ---- network bar: a red signal icon over a player whose connection is bad (the server decides who) ----
+const netTags = {};              // player id -> { plane }
+const NET_TAG_SIZE = 0.34;       // icon size in metres
+const NET_TAG_GAP = 0.04;        // metres above the name (or above his bounty label, if he has one)
+let netTagMat = null;            // one picture and one material, shared by every bar
+
+function getNetTagMat() {
+  if (netTagMat) return netTagMat;
+  const S = 128;
+  const tex = new DynamicTexture("netTagTex", { width: S, height: S }, scene, true);
+  tex.hasAlpha = true;
+  const c = tex.getContext();
+  c.clearRect(0, 0, S, S);
+  const bw = 24, gap = 12, x0 = (S - (3 * bw + 2 * gap)) / 2, base = 104, hs = [28, 54, 80];
+  c.lineJoin = "round"; c.lineWidth = 8; c.strokeStyle = "rgba(0,0,0,.85)";
+  for (let i = 0; i < 3; i++) {
+    const x = x0 + i * (bw + gap), y = base - hs[i];
+    c.strokeRect(x, y, bw, hs[i]);
+    c.fillStyle = i === 0 ? "#ff2d2d" : "rgba(255,45,45,.22)";   // only the first bar is lit: weak signal
+    c.fillRect(x, y, bw, hs[i]);
+  }
+  tex.update();
+  netTagMat = new StandardMaterial("netTagMat", scene);
+  netTagMat.diffuseTexture = tex;
+  netTagMat.useAlphaFromDiffuseTexture = true;
+  netTagMat.emissiveColor = new Color3(1, 1, 1);
+  netTagMat.disableLighting = true;
+  netTagMat.backFaceCulling = false;
+  return netTagMat;
+}
+function removeNetTag(id) {
+  const t = netTags[id];
+  if (!t) return;
+  if (t.plane) t.plane.dispose(false, false);   // keep the shared material
+  delete netTags[id];
+}
+function setNetTag(id, bad) {
+  if (!bad) { removeNetTag(id); return; }
+  if (!netTags[id]) netTags[id] = { plane: null };
+}
+// makes the bar once the player's body exists, and keeps it above his head
+function syncNetTags() {
+  for (const id in netTags) {
+    const t = netTags[id], o = others[id];
+    if (!t.plane) {
+      if (!o || !o.group || !scene) continue;
+      t.plane = MeshBuilder.CreatePlane("netTag" + id, { width: NET_TAG_SIZE, height: NET_TAG_SIZE }, scene);
+      t.plane.material = getNetTagMat();
+      t.plane.billboardMode = 7;        // always faces the camera
+      t.plane.isPickable = false;
+      t.plane.applyFog = false;
+    }
+    if (!o || !o.group) { t.plane.setEnabled(false); continue; }
+    t.plane.setEnabled(o.group.isEnabled());
+    t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
+    const gp = o.group.position;
+    const head = o.loaded ? o.charNodes["head"] : null;
+    const hp = head ? head.getAbsolutePosition() : null;
+    const x = hp ? hp.x : gp.x;
+    const z = hp ? hp.z : gp.z;
+    const lift = dcTags[id] ? DC_TAG_GAP + DC_TAG_HEIGHT_M : NAME_TAG_GAP + NAME_TAG_HEIGHT_M;
+    const tipY = hp ? hp.y + lift : gp.y + C.PLAYER_HEIGHT + 0.1;
+    t.plane.position.set(x, tipY + NET_TAG_GAP + NET_TAG_SIZE / 2, z);
+  }
+}
+
 let netState = null;   // what we tell other players we're doing
 
 // SHARED BUILDING: messages that arrive before build.js is ready wait in a queue
@@ -421,16 +488,19 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
   }
 
   if (msg.type === "dc_tag") { setDcTag(msg.id, msg.amount); return; }
+  if (msg.type === "net") { setNetTag(msg.id, !!msg.bad); return; }   // server says his connection is bad / fine again
   if (msg.type === "portal_open") { showRemotePortal(msg); return; }
   if (msg.type === "portal_close") { removeRemotePortal(msg.id); return; }
 
-  if (msg.type === "leave") { removeDcTag(msg.id); removeNameTag(msg.id); removeRemotePortal(msg.id); }
+  if (msg.type === "leave") { removeDcTag(msg.id); removeNameTag(msg.id); removeNetTag(msg.id); removeRemotePortal(msg.id); }
   if (msg.type === "leave" && others[msg.id]) {
     others[msg.id].dispose();
     delete others[msg.id];
   }
 
   if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, drainPos(msg.id));   // number + sparks on the body of whoever got hit
+  // my bullet hit someone: show the marker for the body part (the server tells us the zone)
+  if (msg.type === "hit" && msg.by === myId && msg.kind === "bullet") showHitMarker(msg.zone);
 
   if (msg.type === "hit" && msg.id === myId) {
     window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) });   // always a percent
@@ -1147,7 +1217,7 @@ let crosshairEl = null, crosshairSpread = 0, crosshairShown = -1;
 const CROSSHAIR_KICK = 0.35;    // how much each shot widens the ring
 const CROSSHAIR_SETTLE = 8;     // how fast it closes again (bigger = faster)
 
-// the crosshair dot is red only while it is on an enemy's body (css: #crosshair.locked). Checked 20 times a second
+// the crosshair dot is red only while it is on an enemy's HEAD (css: #crosshair.locked). Checked 20 times a second
 let lockTimer = 0, aimLocked = false;
 const lockDir = new Vector3(), lockOrigin = new Vector3();
 function updateAimLock(dt) {
@@ -1164,13 +1234,59 @@ function updateAimLock(dt) {
     for (const id in others) {
       const ch = others[id];
       if (!ch.group || !ch.group.isEnabled()) continue;    // dead players are hidden
-      if (rayHitsBody(lockOrigin, lockDir, reach, ch.group.position, otherNet[id])) { on = true; break; }
+      if (aimZone(lockOrigin, lockDir, reach, ch.group.position, otherNet[id])) { on = true; break; }
     }
   }
   if (on !== aimLocked) {
     aimLocked = on;
     if (crosshairEl) crosshairEl.classList.toggle("locked", on);
   }
+}
+
+// ---- AIM ASSIST: while you shoot, the aim is pulled to the chest of an enemy near the crosshair ----
+const ASSIST_RANGE = 40;      // metres: enemies farther than this are not locked
+const ASSIST_ANGLE = 20;       // degrees around the crosshair that can grab an enemy (bigger = stronger)
+const ASSIST_SPEED = 10;      // how fast the aim moves onto him (bigger = snappier)
+const assistDir = new Vector3();
+function aimAssist(dt) {
+  if (!firing || !gunInHand() || reloadT > 0 || dead || freeLook || document.body.dataset.hud !== "battle") return;
+  const look = camera.getForwardRay(1).direction;
+  const from = camera.position.add(look.scale(camDistNow + 0.5));
+  let best = null, bestA = ASSIST_ANGLE * Math.PI / 180;
+  for (const id in others) {
+    const ch = others[id];
+    if (!ch.group || !ch.group.isEnabled()) continue;
+    const feet = ch.group.position, net = otherNet[id];
+    // already on his body: leave the aim alone, so you can drag up to the head
+    if (aimZone(from, look, ASSIST_RANGE, feet, net)) return;
+    const chestY = net?.head ? net.head[1] * 0.75 : 1.15;
+    assistDir.set(feet.x, feet.y + chestY, feet.z).subtractInPlace(from);
+    const len = assistDir.length();
+    if (len > ASSIST_RANGE || len < 1) continue;
+    assistDir.scaleInPlace(1 / len);
+    const a = Math.acos(Math.min(1, Vector3.Dot(look, assistDir)));
+    if (a >= bestA) continue;
+    const wall = Physics.raycast(from.x, from.y, from.z, assistDir.x, assistDir.y, assistDir.z, len);
+    if (wall >= 0 && wall < len - 0.3) continue;          // never lock through walls
+    bestA = a; best = assistDir.clone();
+  }
+  if (!best) return;
+  let dy = Math.atan2(-best.x, -best.z) - yaw;
+  while (dy > Math.PI) dy -= Math.PI * 2;
+  while (dy < -Math.PI) dy += Math.PI * 2;
+  const dp = Math.asin(-best.y) - Math.asin(-look.y);
+  const k = Math.min(1, dt * ASSIST_SPEED);
+  yaw += dy * k;
+  pitch = Math.max(-0.5, Math.min(1.2, pitch + dp * k));
+}
+
+// where my own head is, measured from my feet (sent to others so headshots match the model)
+function myHead() {
+  const head = Player.getLocal()?.charNodes?.["head"];
+  if (!head) return undefined;
+  const h = head.getAbsolutePosition(), p = Player.group.position;
+  const round = v => Math.round(v * 20) / 20;
+  return [round(h.x - p.x), round(h.y - p.y), round(h.z - p.z)];
 }
 
 function updateFire(dt) {
@@ -1204,6 +1320,7 @@ function updateFire(dt) {
   if (reloadT <= 0) finishReload();
   return;
 }
+  aimAssist(dt);
   const armed = gunInHand();                       // no shooting while the gun is on the back
   if (firing && armed && fireCd <= 0 && document.body.dataset.hud === "battle") shoot();
   Sfx.shootLoop(firing && armed && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
@@ -1708,6 +1825,7 @@ function update(dt) {
   tickOthers(dt);
   syncDcTags();
   syncNameTags();
+  syncNetTags();
   tickRemotePortals();
   if (!gliding && pitch < -0.5) pitch += (-0.5 - pitch) * Math.min(1, dt * 4);
   // free look release: ease the camera back to the angle she was running toward
@@ -1854,7 +1972,8 @@ netState = {
   shooting: Player.isShooting(),
   throwing: Player.isThrowing(),
   reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0,
-  gunHand: gunInHand()
+  gunHand: gunInHand(),
+  head: myHead()        // for headshots
 };
   const slidingNow = Player.isSliding();
 if (slidingNow && !wasSliding) Sfx.playSlide();
@@ -2285,6 +2404,7 @@ function checkFloorPortal() {
   for (const id in others) { others[id].dispose(); delete others[id]; }
   for (const id in dcTags) removeDcTag(id);
   for (const id in nameTags) removeNameTag(id);
+  for (const id in netTags) removeNetTag(id);
   for (const id in remotePortals) removeRemotePortal(id);
   clearGlooWalls();   // walls of the old world
   clearCorridors();

@@ -9,7 +9,8 @@ const TILES_PER_FRAME = 2;    // how many tiles to add per frame (lower = smooth
 // --------------------------------
 
 // scene: your scene
-// firstTile: the ground tile of the zone (centered at 0,0)
+// firstTile: the ground tile of the zone (centered at 0,0), or null when the zone has no ground model
+//   (Doom: the endless ground of game.js is the floor, and only tileFactory tiles are added on top)
 // addColliderFn(meshes): makes the walkable collider, returns a handle
 // removeColliderFn(handle): removes that collider
 // getPos: returns where the player is (needs .x and .z)
@@ -24,7 +25,7 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
   const key = (cx, cz) => cx + "," + cz;
 
   // the original tile at 0,0 stays; its collider is made by whoever loaded the zone
-  tiles.set(key(0, 0), { cx: 0, cz: 0, node: null });
+  if (firstTile) tiles.set(key(0, 0), { cx: 0, cz: 0, node: null, keep: true });
 
   function makeTile(cx, cz) {
     const k = key(cx, cz);
@@ -40,6 +41,10 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
       tiles.set(k, { cx, cz, node: custom.node });
       return;
     }
+
+    // no ground model and no special tile: nothing to build here (the endless ground is the floor).
+    // We still remember the tile, so the factory is not asked about it again and again
+    if (!firstTile) { tiles.set(k, { cx, cz, node: null }); return; }
 
     // copy the whole first tile (copies share the same mesh and texture, so it is cheap)
     const copy = firstTile.clone("tile_" + k, null);
@@ -60,7 +65,7 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
 
   // removes a tile's visuals and its floor collider together
   function removeTile(k, t) {
-    t.node.dispose();
+    if (t.node) t.node.dispose();
     tiles.delete(k);
     const col = colliders.get(k);
     if (col) {
@@ -93,7 +98,7 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
 
     // 1) remove tiles that are too far away (visuals and floor together)
     for (const [k, t] of tiles) {
-      if (!t.node) continue;   // never remove the original tile
+      if (t.keep) continue;   // never remove the original tile
       const far = Math.max(Math.abs(t.cx - cx), Math.abs(t.cz - cz));
       if (far > VIEW_RADIUS + 1) removeTile(k, t);
     }

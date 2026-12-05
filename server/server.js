@@ -558,6 +558,7 @@ function bountyTo(viewer, who) {
   if (who.world === DOOM_WORLD && (who.pendingDc || 0) >= DC_SHOW_MIN)
     viewer.send(JSON.stringify({ type: "dc_tag", id: who.id, amount: who.pendingDc }));
   if (who.portal) viewer.send(JSON.stringify({ type: "portal_open", id: who.id, ...who.portal }));   // his open portal too
+  if (who.netBad) viewer.send(JSON.stringify({ type: "net", id: who.id, bad: true }));             // his red network bar too
 }
 // ---- range filter: a player's movement only goes to players who are near him ----
 const VIEW_RANGE = 120;                 // metres. Raise it to see farther, lower it to save bandwidth
@@ -644,6 +645,20 @@ function rayCapsule(o, d, A, B, r) {
   return sphere(y <= 0 ? A : B);               // otherwise it entered through the A end or the B end
 }
 
+// the head: a ball that follows his real head bone (keep these two the same as aimlock.js)
+const HEAD_R = 0.2;
+const HEAD_UP = 0.08;
+
+// distance along the ray (o, d) to his head, or -1. null = his game sent no head position
+function headHit(c, o, d) {
+  const h = c.lastState && c.lastState.head;
+  if (!Array.isArray(h) || h.length !== 3 || !h.every(num) || h.some(v => Math.abs(v) > 2.5)) return null;
+  const px = o.x - (c.pos.x + h[0]), py = o.y - (c.pos.y + h[1] + HEAD_UP), pz = o.z - (c.pos.z + h[2]);
+  const b = d.x * px + d.y * py + d.z * pz;
+  const k = b * b - (px * px + py * py + pz * pz - HEAD_R * HEAD_R);
+  return k < 0 ? -1 : -b - Math.sqrt(k);
+}
+
 // where does the ray (o, d) hit player c within `dist`? returns { t, zone } or null
 function bodyHit(c, o, d, dist) {
   const p = c.pos, st = c.lastState || {};
@@ -657,9 +672,12 @@ function bodyHit(c, o, d, dist) {
   const t = rayCapsule(o, d,
     { x: sx + ax * r, y: sy + ay * r, z: sz + az * r },
     { x: sx + ax * e, y: sy + ay * e, z: sz + az * e }, r);
+  const th = headHit(c, o, d);
+  if (th !== null && th >= 0 && th <= dist && (t < 0 || th <= t + 0.4)) return { t: th, zone: "head" };
   if (t < 0 || t > dist) return null;
   if (lay) return { t, zone: "chest" };
   const s = (o.y + d.y * t - sy) / body.len;   // 0 = feet, 1 = top of the head
+  if (s >= ZONE_HEAD && th !== null) return null;   // beside the real head is a miss
   return { t, zone: s >= ZONE_HEAD ? "head" : s >= ZONE_CHEST ? "chest" : "legs" };
 }
 
@@ -884,8 +902,51 @@ setInterval(() => {
   for (const w of [...glooWalls.values()]) if (now >= w.expiresAt) removeGloo(w.id);
 }, 1000);
 
+// ---------------------------------------------------------------
+//  NETWORK QUALITY: the server pings every player. A player with a bad connection gets a red
+//  bar over his head for everyone who can see him (the client draws it when it gets a "net" message).
+//  The server measures it (not the player), so a laggy connection can't hide itself.
+// ---------------------------------------------------------------
+const NET_PING_MS = 2000;     // how often every player is pinged
+const NET_BAD_RTT = 300;      // ms. A round trip slower than this counts as a bad reading
+const NET_BAD_AFTER = 2;      // this many bad readings in a row turns the bar ON (about 4 s)
+const NET_GOOD_AFTER = 3;     // this many good readings in a row turns it OFF (about 6 s), so it doesn't flicker
+
+function netReading(s, rtt) {
+  const bad = rtt > NET_BAD_RTT;        // a ping that never came back is Infinity, so it counts as bad
+  s.netBadN = bad ? (s.netBadN || 0) + 1 : 0;
+  s.netGoodN = bad ? 0 : (s.netGoodN || 0) + 1;
+  let next = !!s.netBad;
+  if (!next && s.netBadN >= NET_BAD_AFTER) next = true;
+  if (next && s.netGoodN >= NET_GOOD_AFTER) next = false;
+  if (next === !!s.netBad) return;
+  s.netBad = next;
+  const out = JSON.stringify({ type: "net", id: s.id, bad: next });
+  for (const c of wss.clients) {                    // only players who currently see him need to know
+    if (c !== s && c.readyState === 1 && c.seen && c.seen.has(s.id)) c.send(out);
+  }
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const s of wss.clients) {
+    if (s.readyState !== 1) continue;
+    if (s.pingAt) netReading(s, Infinity);          // the last ping was never answered
+    s.pingAt = now;
+    try { s.ping(); } catch (e) {}
+  }
+}, NET_PING_MS);
+
 wss.on("connection", (socket) => {
   socket.id = nextId++;
+  socket.netBad = false;
+  socket.pingAt = 0;
+  socket.on("pong", () => {
+    if (!socket.pingAt) return;
+    const rtt = Date.now() - socket.pingAt;
+    socket.pingAt = 0;
+    netReading(socket, rtt);
+  });
   byId.set(socket.id, socket);
   socket.voice = null;     // becomes { peers } when the player joins voice
   socket.world = "city";   // every player starts in the city

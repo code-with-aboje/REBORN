@@ -12,6 +12,8 @@ const NUM_POOL = 10;        // damage numbers on screen at once (the oldest gets
 const DIGITS = 3;           // sprites per number (shows up to 999)
 const NUM_LIFE = 0.9;       // seconds a number lives
 const NUM_RISE = 1.1;       // how far it floats up (m)
+const COMBO_HOLD = 0.6;     // seconds: hits on the same spot within this time ADD to the same number, which stays put. It floats up and fades once you stop hitting (or hit somewhere else)
+const WHITE_NUMBERS = false; // true = every number plain white. false = colored by body part (red head, yellow chest, white legs)
 const NUM_SIZE = 0.3;       // size of one digit (m). Fixed: every number is this size, near or far. Raise it for bigger numbers
 
 const BURST_POOL = 8;       // bursts on screen at once
@@ -22,9 +24,9 @@ const SPARK_GRAVITY = 6;
 const SPARK_SIZE = 0.12;    // m
 const FLASH_SIZE = 0.7;     // m, the quick glow on the body
 
-const COL_BULLET = [1, 0.95, 0.6];   // chest
-const COL_HEAD = [1, 0.5, 0.1];
-const COL_LEGS = [0.65, 0.8, 1];
+const COL_BULLET = [1, 0.85, 0.1];   // chest = yellow
+const COL_HEAD = [1, 0.15, 0.1];     // head = red
+const COL_LEGS = [1, 1, 1];           // feet / lower body = white
 const ZONE_Y = { head: 0.4, chest: 0, legs: -0.75 };        // metres from the chest, so it shows on the part that was hit
 const COL_DRAIN = [1, 0.75, 0.1];
 const COL_KILL = [1, 0.25, 0.2];
@@ -52,7 +54,7 @@ function build(scene) {
   sceneRef = scene;
   nums = []; bursts = []; nextNum = nextBurst = active = 0;
 
-  // digit sheet: 0..9 side by side, white with a dark outline (tinted per sprite).
+  // digit sheet: 0..9 side by side, plain white, no outline (tinted per sprite).
   // Drawn upright on a plain canvas and handed over as a normal image, which is how sprite sheets are meant to be loaded
   // (a DynamicTexture comes out flipped inside sprites, and no flip trick is needed this way)
   const cv = document.createElement("canvas");
@@ -60,12 +62,8 @@ function build(scene) {
   const c = cv.getContext("2d");
   c.font = "bold 50px Arial";
   c.textAlign = "center";
-  c.lineJoin = "round";
-  c.lineWidth = 9;
-  c.strokeStyle = "rgba(0,0,0,0.85)";
   c.fillStyle = "#fff";
   for (let i = 0; i < 10; i++) {
-    c.strokeText(String(i), i * 64 + 32, 50);
     c.fillText(String(i), i * 64 + 32, 50);
   }
   numMgr = new SpriteManager("hitNums", cv.toDataURL("image/png"), NUM_POOL * DIGITS + 4, { width: 64, height: 64 }, scene);
@@ -100,7 +98,7 @@ function build(scene) {
       s.isVisible = false;
       digits.push(s);
     }
-    nums.push({ digits, on: false, t: 0, n: 0, x: 0, y: 0, z: 0, ox: 0, base: NUM_SIZE });
+    nums.push({ digits, on: false, t: 0, idle: 0, key: "", n: 0, x: 0, y: 0, z: 0, ox: 0, base: NUM_SIZE });
   }
   for (let i = 0; i < BURST_POOL; i++) {
     const flash = new Sprite("hitFlash", fxMgr);
@@ -132,14 +130,7 @@ function spawnBurst(p, kill, col) {
   }
 }
 
-function spawnNumber(p, dmg, col) {
-  const n = nums[nextNum]; nextNum = (nextNum + 1) % NUM_POOL;
-  if (!n.on) active++;
-  n.on = true; n.t = 0;
-  n.n = Math.min(999, Math.max(0, Math.round(dmg)));
-  n.x = p.x; n.y = p.y + 0.6; n.z = p.z;
-  n.ox = (Math.random() - 0.5) * 0.6;          // small sideways offset so quick hits don't sit on top of each other
-  n.base = NUM_SIZE;
+function setDigits(n, col) {
   const str = String(n.n);
   for (let k = 0; k < DIGITS; k++) {
     const s = n.digits[k];
@@ -151,6 +142,27 @@ function spawnNumber(p, dmg, col) {
   }
 }
 
+function spawnNumber(p, dmg, col, key) {
+  // still showing a number for this same target + body part, and it has not started floating away: add to it, same spot
+  for (const o of nums) {
+    if (o.on && o.key === key && o.idle < COMBO_HOLD) {
+      o.n = Math.min(999, o.n + Math.round(dmg));
+      o.idle = 0; o.t = 0;
+      o.x = p.x; o.y = p.y + 0.6; o.z = p.z;     // follows the body part if he moves
+      setDigits(o, col);
+      return;
+    }
+  }
+  const n = nums[nextNum]; nextNum = (nextNum + 1) % NUM_POOL;
+  if (!n.on) active++;
+  n.on = true; n.t = 0; n.idle = 0; n.key = key;
+  n.n = Math.min(999, Math.max(0, Math.round(dmg)));
+  n.x = p.x; n.y = p.y + 0.6; n.z = p.z;
+  n.ox = (Math.random() - 0.5) * 0.6;          // small sideways offset so numbers on different spots don't sit on top of each other
+  n.base = NUM_SIZE;
+  setDigits(n, col);
+}
+
 // message from the server: player `msg.id` just lost `msg.dmg` HP. p = chest position on your screen (or null)
 export function onHitFx(scene, msg, p) {
   if (!p) return;
@@ -160,9 +172,9 @@ export function onHitFx(scene, msg, p) {
   const drain = msg.kind === "drain";
   const zone = !drain && (msg.zone === "head" || msg.zone === "legs") ? msg.zone : "chest";
   const at = { x: p.x, y: p.y + ZONE_Y[zone], z: p.z };
-  const col = kill ? COL_KILL : drain ? COL_DRAIN : zone === "head" ? COL_HEAD : zone === "legs" ? COL_LEGS : COL_BULLET;
+  const col = drain ? COL_DRAIN : zone === "head" ? COL_HEAD : zone === "legs" ? COL_LEGS : COL_BULLET;
   spawnBurst(at, kill || zone === "head", col);   // headshots and kills get the big burst
-  if (typeof msg.dmg === "number") spawnNumber(at, msg.dmg, col);
+  if (typeof msg.dmg === "number") spawnNumber(at, msg.dmg, WHITE_NUMBERS ? [1, 1, 1] : col, msg.id + ":" + (drain ? "drain" : zone));
 }
 
 export function tickHitFx(dt, camera) {
@@ -171,7 +183,8 @@ export function tickHitFx(dt, camera) {
 
   for (const n of nums) {
     if (!n.on) continue;
-    n.t += dt;
+    n.idle += dt;
+    if (n.idle > COMBO_HOLD) n.t += dt;           // holds still while you keep hitting; only then floats up and fades
     const u = n.t / NUM_LIFE;
     if (u >= 1) { n.on = false; active--; for (const s of n.digits) s.isVisible = false; continue; }
     const ease = 1 - (1 - u) * (1 - u);
