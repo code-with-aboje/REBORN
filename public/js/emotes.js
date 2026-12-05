@@ -75,14 +75,14 @@
     wheel.appendChild(svg);
   }
 
-  var openedAt = 0;
+  var openedAt = 0, closedAt = 0;
   function open() {
     if (document.body.classList.contains("hud-editing")) return;   // HUD layout edit: the button is only for dragging
     build();
     wheel.hidden = false;
     openedAt = Date.now();
   }
-  function close() { wheel.hidden = true; }
+  function close() { if (wheel.hidden) return; wheel.hidden = true; closedAt = Date.now(); }
 
   function pick(i) {
     var em = owned[i];
@@ -97,23 +97,27 @@
     setTimeout(function () { f.remove(); }, 1500);
   }
 
-  // any tap closes the wheel; a tap on a filled section picks it first
-  function onTap(e) {
+  // ANY tap while the wheel is open closes it (a tap on a filled section picks that emote first).
+  // These listeners sit on the document in the capture phase, so it works wherever you tap, even on the
+  // game buttons, and that tap does not also press the button underneath.
+  document.addEventListener("pointerdown", function (e) {
+    if (wheel.hidden) return;
     e.stopPropagation();
     if (Date.now() - openedAt < 250) return;                       // ignore the tap that opened it
-    var slot = e.target.closest ? e.target.closest(".ew-slot") : null;
+    var slot = e.target.closest ? e.target.closest("#emoteWheel .ew-slot") : null;
     if (slot) pick(Number(slot.getAttribute("data-i")));
     close();
-  }
-  wheel.addEventListener("pointerdown", onTap);
-  ["touchstart", "mousedown"].forEach(function (ev) {              // keep the game's touch controls from reacting underneath
-    wheel.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true });
+  }, true);
+  ["touchstart", "mousedown"].forEach(function (ev) {              // the game's touch controls must not react to that tap
+    document.addEventListener(ev, function (e) { if (!wheel.hidden) e.stopPropagation(); }, { capture: true, passive: true });
   });
+  document.addEventListener("click", function (e) {                // the click that follows the closing tap must not press anything either
+    if (!wheel.hidden || Date.now() - closedAt < 400) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !wheel.hidden) close(); });
 
-  btn.addEventListener("click", function () { wheel.hidden ? open() : close(); });
+  btn.addEventListener("click", function () { open(); });
 
-  // the profile page (an iframe on this same site) tells us whenever the loadout changes
   window.addEventListener("message", function (e) {
     if (e.origin !== location.origin) return;
     var d = e.data;

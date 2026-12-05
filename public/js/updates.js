@@ -1,13 +1,11 @@
 // =====================================================================
 //  updates.js : the notification bell (#notifyBtn)
 //
-//  The bell turns RED when:
-//    1. the server tells us an update is coming   ({type:"update_available"}: sent by watcher.js, or by the
-//       server itself right before a redeploy / restart)
-//    2. the connection to the server drops         (restart, redeploy, or lost signal: the game has no reconnect)
-//    3. the game files on the site changed         (checked every minute with a cheap HEAD request)
+//  The bell turns RED only when the server has been redeployed / restarted AND is back up and ready.
+//  Early warnings (the server's "I'm shutting down" notice, a dropped connection, the watcher) do not show
+//  anything by themselves: they just make this page start asking the server "are you ready yet?".
 //  Tap the bell > dropdown "UPDATE AVAILABLE" > GET > "GETTING UPDATE" bar >
-//  when the server answers again with a new version the page refreshes and logs straight back in.
+//  the page refreshes and logs straight back in.
 //
 //  Needs: window.gameSocket (one line in game.js), SERVER_VERSION in the welcome message (server.js).
 //  Console test:  UpdateBell.test()   (turns the bell red without a real update)
@@ -16,12 +14,9 @@
   "use strict";
 
   // ---- settings you may want to change ----
-  var CHECK_FILES_EVERY = 60 * 1000;    // how often to look for new game files
+  var WAIT_FOR_SERVER   = 5 * 60 * 1000;  // after a restart notice, keep asking for this long
   var PROBE_EVERY       = 2000;         // while GETTING UPDATE: how often to ask "is the server back?"
   var GIVE_UP_AFTER     = 120 * 1000;   // stop waiting after this long, offer GET again
-  var EXTRA_FILES = [                    // files to watch besides index.html and everything index.html loads
-    // "/src/game.js", "/src/loader.js"
-  ];
 
   var btn = document.getElementById("notifyBtn");
   var dot = document.getElementById("notifyDot");
@@ -70,7 +65,7 @@
   var note = null;               // why the bell is red: { reason, text }
   var currentVer = null;         // server version we are connected to (from the welcome message)
   var socketClosed = false;
-  var startSig = null;           // signature of the game files when we loaded
+  var waiting = false;           // asking the server if it is back
   var reloading = false;
   var failedOnce = false;
 
@@ -84,10 +79,8 @@
     dot.hidden = !red;
     btn.classList.toggle("has-update", red);
     if (state === "ready") {
-      var t = "A new version is ready.";
+      var t = "The server was updated and is ready.";
       if (failedOnce) t = "The server is taking longer than usual. Try again.";
-      else if (note && note.reason === "closed") t = "Connection to the server was lost.";
-      else if (note && note.reason === "restart") t = "The server is restarting.";
       else if (note && note.text) t = note.text;
       elSub.textContent = t;
       elGet.textContent = "GET";
@@ -106,10 +99,11 @@
 
   btn.addEventListener("click", function () {
     if (document.body.classList.contains("hud-editing")) return;   // HUD layout edit: the button is only for dragging
+    if (state === "loading") { openPanel(); return; }               // getting the update: the panel stays open
     panel.hidden ? openPanel() : closePanel();
   });
   document.addEventListener("pointerdown", function (e) {          // tap anywhere else closes it
-    if (panel.hidden) return;
+    if (panel.hidden || state === "loading") return;                // no closing while "GETTING UPDATE"
     if (panel.contains(e.target) || btn.contains(e.target)) return;
     closePanel();
   }, true);
@@ -121,58 +115,17 @@
     sock.addEventListener("message", function (e) {
       var m; try { m = JSON.parse(e.data); } catch (err) { return; }
       if (!m) return;
-      if (m.type === "welcome") { if (m.version) currentVer = m.version; checkFilesSoon(); }
-      else if (m.type === "update_available") setNote(m.reason || "server", m.text);
+      if (m.type === "welcome") { if (m.version) currentVer = m.version; }
+      else if (m.type === "update_available") waitForServer(true, m.text);   // a redeploy is coming: wait until it is ready
     });
     sock.addEventListener("close", function () {
       if (reloading) return;
       socketClosed = true;
-      setNote("closed");
+      waitForServer(false);                                              // maybe a redeploy, check
     });
   }
   if (window.gameSocket) attach(window.gameSocket);
   window.addEventListener("game-socket", function () { attach(window.gameSocket); });
-
-  // ---------------- "did the game files change?" ----------------
-  function hash(str) { var h = 5381; for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return String(h); }
-
-  function filesToWatch() {
-    var list = [location.pathname];
-    var els = document.querySelectorAll("script[src], link[rel=stylesheet]");
-    for (var i = 0; i < els.length; i++) {
-      try {
-        var u = new URL(els[i].src || els[i].href, location.href);
-        if (u.origin === location.origin) list.push(u.pathname + u.search);
-      } catch (e) {}
-    }
-    EXTRA_FILES.forEach(function (f) { list.push(f); });
-    return list.filter(function (v, i, a) { return a.indexOf(v) === i; });
-  }
-
-  function sigOf(url) {
-    return fetch(url, { method: "HEAD", cache: "no-store" }).then(function (r) {
-      var tag = r.headers.get("etag") || r.headers.get("last-modified") || r.headers.get("content-length");
-      if (tag) return url + "=" + tag;
-      return fetch(url, { cache: "no-store" }).then(function (r2) { return r2.text(); }).then(function (t) { return url + "=" + hash(t); });
-    }).catch(function () { return url + "=?"; });
-  }
-
-  // resolves to a string, or null if any file could not be checked (offline etc.)
-  function getSig() {
-    return Promise.all(filesToWatch().map(sigOf)).then(function (parts) {
-      for (var i = 0; i < parts.length; i++) if (parts[i].slice(-2) === "=?") return null;
-      return parts.join("|");
-    });
-  }
-
-  function checkFilesSoon() { if (startSig === null) getSig().then(function (s) { if (startSig === null) startSig = s; }); }
-
-  setInterval(function () {
-    if (document.hidden || state !== "idle" || startSig === null) return;
-    getSig().then(function (s) {
-      if (s && startSig && s !== startSig) setNote("files");
-    });
-  }, CHECK_FILES_EVERY);
 
   // ---------------- GET: wait for the server, then refresh ----------------
   function probe() {                 // opens a throw-away connection; resolves with { up, ver }
@@ -187,6 +140,27 @@
       ws.onerror = function () { fin({ up: false }); };
       ws.onclose = function () { fin({ up: false }); };
     });
+  }
+
+  // Asks the server every few seconds whether it is back with a NEW version. Only then does the bell turn red.
+  // expectRestart = true when the server itself told us it is shutting down: then even an answer from the
+  // old version (still alive for a moment) is ignored. If the connection simply dropped and the SAME server
+  // answers, it was not a redeploy, so we stay quiet.
+  function waitForServer(expectRestart, text) {
+    if (waiting || state !== "idle") return;
+    waiting = true;
+    var t0 = Date.now();
+    (function loop() {
+      if (state !== "idle" || reloading) { waiting = false; return; }
+      if (Date.now() - t0 > WAIT_FOR_SERVER) { waiting = false; return; }
+      probe().then(function (p) {
+        if (p.up) {
+          if (currentVer && p.ver && p.ver !== currentVer) { waiting = false; setNote("ready", text); return; }   // new version is up
+          if (!expectRestart) { waiting = false; return; }                                                         // same server: not a redeploy
+        }
+        setTimeout(loop, 3000);
+      });
+    })();
   }
 
   function startUpdate() {
@@ -214,12 +188,10 @@
     function loop() {
       if (over) return;
       if (Date.now() - t0 > GIVE_UP_AFTER) return giveUp();
-      Promise.all([probe(), getSig()]).then(function (r) {
+      probe().then(function (p) {
         if (over) return;
-        var p = r[0], sig = r[1];
         var verChanged = !!(currentVer && p.ver && p.ver !== currentVer);       // server restarted with new code
-        var filesChanged = !!(sig && startSig && sig !== startSig);             // new game files are live
-        if (p.up && (verChanged || socketClosed || filesChanged)) return finish();
+        if (p.up && (verChanged || socketClosed)) return finish();
         setTimeout(loop, PROBE_EVERY);
       });
     }

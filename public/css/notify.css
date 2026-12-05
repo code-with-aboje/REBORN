@@ -106,7 +106,8 @@ body.hud-editing #emoteBtn {
 #emoteWheel {
   position: fixed; inset: 0; z-index: 30;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, .5);
+  background: transparent;                       /* the game stays bright behind the wheel */
+  pointer-events: auto;                           /* #hud ignores taps, the wheel must not */
   touch-action: none; user-select: none; -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   animation: ewFade .15s ease-out;
