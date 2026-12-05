@@ -116,6 +116,20 @@ input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-a
 .htext{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hdetail{color:var(--mute)}
 @media(max-width:600px){.hrow{grid-template-columns:72px minmax(0,1fr)}.hkind{display:none}}
+/* ---------- toasts + spinner ---------- */
+#toasts{position:fixed;top:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:calc(100vw - 32px)}
+.toast{pointer-events:auto;display:flex;align-items:flex-start;gap:10px;min-width:240px;max-width:380px;padding:12px 14px;border-radius:8px;background:var(--raise);border:1px solid var(--line);border-left:4px solid var(--ok);box-shadow:0 8px 24px rgba(0,0,0,.55);font-size:14px;line-height:1.35;animation:toastIn .22s ease-out}
+.toast.bad{border-left-color:var(--bad)}
+.toast .ic{flex:none;font-weight:700;color:var(--ok)}
+.toast.bad .ic{color:var(--bad)}
+.toast .x{margin-left:auto;background:none;border:0;color:var(--mute);font-size:16px;line-height:1;cursor:pointer;padding:0 0 0 6px}
+.toast.out{opacity:0;transform:translateX(16px);transition:opacity .25s,transform .25s}
+@keyframes toastIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+#busy{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9998;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:20px;background:var(--raise);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.55);font-size:13px;color:var(--mute)}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn.loading{opacity:.7;pointer-events:none}
+.btn.loading::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .7s linear infinite}
 </style>
 </head>
 <body>
@@ -150,6 +164,9 @@ input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-a
     <button class="btn danger" id="dDelete" type="button" hidden>Delete</button>
   </div>
 </aside>
+
+<div id="toasts" aria-live="polite"></div>
+<div id="busy" hidden><i class="spin"></i><span>Working…</span></div>
 
 <script>
 // 1) Paste your Supabase project URL and anon (public) key:
@@ -199,7 +216,31 @@ async function rpc(fn, args) {
   return data;
 }
 
-function say(msg, bad) { const s = $("#status"); if (s) { s.textContent = msg; s.className = bad ? "bad" : ""; } }
+function say(msg, bad) {
+  const s = $("#status"); if (s) { s.textContent = msg; s.className = bad ? "bad" : ""; }
+  if (msg) toast(msg, bad);
+}
+function toast(msg, bad) {
+  const box = $("#toasts"); if (!box) return;
+  const t = document.createElement("div");
+  t.className = "toast" + (bad ? " bad" : "");
+  t.setAttribute("role", bad ? "alert" : "status");
+  const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = bad ? "✕" : "✓";
+  const tx = document.createElement("span"); tx.textContent = msg;
+  const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Dismiss");
+  const gone = () => { t.classList.add("out"); setTimeout(() => t.remove(), 260); };
+  x.onclick = gone;
+  t.append(ic, tx, x); box.appendChild(t);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(gone, bad ? 7000 : 3500);
+}
+let busyCount = 0;
+function busy(on) {
+  busyCount = Math.max(0, busyCount + (on ? 1 : -1));
+  const working = busyCount > 0;
+  const b = $("#busy"); if (b) b.hidden = !working;
+  ["#dSave", "#dDelete"].forEach((id) => { const el = $(id); if (el) { el.disabled = working; el.classList.toggle("loading", working && id === "#dSave"); } });
+}
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function showDrawer() { $("#scrim").hidden = $("#drawer").hidden = false; }
 function closeDrawer() { $("#scrim").hidden = $("#drawer").hidden = true; editing = null; mod = null; }
@@ -418,23 +459,25 @@ async function saveItem() {
     item.power = v("pn") ? { n: v("pn"), d: v("pd"), img: v("pi") } : null;
   }
   if (tab === "topup") item.stats = { t: n("tok"), b: n("bonus") };
-  if (tab === "emotes") item.model_url = v("model").trim() || null;
+  if (tab === "emotes") item.model_url = v("model").replace(/\s+/g, "").replace(/^\/+/, "") || null;
   try {
+    busy(true);
     const before = editing;
     await rpc("admin_save", { item });
     await logShop(before ? (before.is_active !== item.is_active ? (item.is_active ? "shown" : "hidden") : "edited") : "added", item);
     closeDrawer(); say("Saved " + item.name + "."); await loadItems();
-  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
 
 async function deleteItem() {
   if (!editing || !confirm("Delete " + editing.name + "? This cannot be undone.")) return;
   try {
+    busy(true);
     const name = editing.name;
     await rpc("admin_delete", { item_id: editing.id });
     await logShop("deleted", { name, category: editing.category, price: editing.price });
     closeDrawer(); say("Deleted " + name + "."); await loadItems();
-  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
 
 /* ---------- players ---------- */
@@ -538,20 +581,22 @@ async function saveModeration() {
   const { player, mode } = mod;
   const minutes = mode === "ban" ? Number($("#m_len").value) : null;
   try {
+    busy(true);
     await rpc("admin_moderate", { p_uid: player.uid, p_action: mode, p_reason: reason.value, p_minutes: minutes });
     closeDrawer();
     say((mode === "ban" ? "Banned " : "Warned ") + (player.username || player.uid) + ".");
     await loadPlayers();
-  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
 
 async function unban(p) {
   if (!confirm("Unban " + (p.username || p.uid) + "?")) return;
   try {
+    busy(true);
     await rpc("admin_moderate", { p_uid: p.uid, p_action: "unban", p_reason: "Unbanned by admin", p_minutes: null });
     say("Unbanned " + (p.username || p.uid) + ".");
     await loadPlayers();
-  } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
+  } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
 
 /* ---------- lock / unlock ---------- */

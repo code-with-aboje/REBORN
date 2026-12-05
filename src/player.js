@@ -526,7 +526,8 @@ export class Character {
 
   async playEmote(url) {
     if (!this.model || !url) return;
-    if (!this.emoteCache[url]) this.emoteCache[url] = this.loadEmote(url);
+    url = String(url).replace(/\s+/g, "");                       // a stray space in the saved path would give "Not Found"
+    if (!this.emoteCache[url]) this.emoteCache[url] = this.loadEmote(url).catch(e => { delete this.emoteCache[url]; console.warn("emote failed to load", url, e); return null; });
     const g = await this.emoteCache[url];
     if (!g || !this.model) return;
     if (this.current) this.current.stop();

@@ -87,8 +87,8 @@
   function pick(i) {
     var em = owned[i];
     if (!em) return;                                               // empty section: ignore
-    window.dispatchEvent(new CustomEvent("emote-select", { detail: { id: em.id, n: em.n || "", emoji: em.emoji || null, img: em.img || null, slot: i } }));
-    if (!em.emoji && !em.img) return;                              // animation-only emote: the game plays it, nothing to float
+    window.dispatchEvent(new CustomEvent("emote-select", { detail: { id: em.id, n: em.n || "", model: em.model || em.url || null, emoji: em.emoji || null, img: em.img || null, slot: i } }));
+    if ((em.model || em.url) || (!em.emoji && !em.img)) return;   // has an animation: the game plays it, nothing to float
     var f = document.createElement("div");                         // little pop so you see that it worked
     f.className = "ew-float";
     if (em.img) { var im = document.createElement("img"); im.src = em.img; im.style.cssText = "width:1.2em;height:1.2em"; f.appendChild(im); }

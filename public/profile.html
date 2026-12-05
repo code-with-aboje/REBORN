@@ -530,12 +530,12 @@ function renderProfile(){
     for(var i = 0; i < 4; i++){
       var id = ids && ids[i] ? String(ids[i]) : null;
       var found = id ? (ITEMS.emotes || []).filter(function(e){ return e.id === id; })[0] : null;
-      emSlots[i] = found ? {id: found.id, n: found.n, c: found.c, img: found.img} : null;
+      emSlots[i] = found ? {id: found.id, n: found.n, c: found.c, img: found.img, model: found.model} : null;
     }
     emSave();
   };
   function emSave(){
-    var out = emSlots.map(function(s){ return s ? {id:s.id, n:s.n, c:s.c || "", img:s.img || ""} : null; });
+    var out = emSlots.map(function(s){ return s ? {id:s.id, n:s.n, c:s.c || "", img:s.img || "", model:s.model || ""} : null; });
     try{ localStorage.setItem(EM_KEY, JSON.stringify(out)); }catch(e){}
     try{ parent.postMessage({type:"emoteLoadout", slots: out}, "*"); }catch(e){}
   }
@@ -671,7 +671,14 @@ function renderProfile(){
         btn.disabled = same;
         btn.addEventListener("click", function(){
           var old = emSlotOf(pick); if(old >= 0) emSlots[old] = null;     // one emote = one slot: moving it frees the old slot
-          emSlots[emTarget] = pick; emSave(); dbEquip(pick.id, emTarget);
+          var slotNo = emTarget, pickName = pick.n;
+          emSlots[emTarget] = pick; emSave();
+          uxBusy(true, "Equipping " + pickName + "...");
+          dbEquip(pick.id, slotNo).then(function(ok){
+            uxBusy(false);
+            if(ok) uxToast("Equipped " + pickName + " to slot " + (slotNo + 1) + ".");
+            else uxToast("Could not save to your account. Try again.", true);
+          });
           sel.emotes = null; emUserPicked = false;
           var nx = emFirstEmpty(); if(nx >= 0) emTarget = nx;             // next free slot, ready for the next emote
           view();
@@ -679,13 +686,22 @@ function renderProfile(){
       } else {
         btn.textContent = inSlot ? "Remove slot " + (emTarget + 1) : "Equip";
         btn.disabled = !inSlot;
-        btn.addEventListener("click", function(){ emSlots[emTarget] = null; emSave(); dbUnequip(emTarget); view(); });
+        btn.addEventListener("click", function(){
+          var slotNo = emTarget;
+          emSlots[emTarget] = null; emSave(); view();
+          uxBusy(true, "Removing...");
+          dbUnequip(slotNo).then(function(ok){
+            uxBusy(false);
+            if(ok) uxToast("Removed emote from slot " + (slotNo + 1) + ".");
+            else uxToast("Could not save to your account. Try again.", true);
+          });
+        });
       }
     } else {
       var done = sel[ekey] && eq[ekey] === sel[ekey];
       btn.textContent = done ? "Equipped" : "Equip";
       btn.disabled = !sel[ekey] || done;
-      btn.addEventListener("click", function(){ eq[ekey] = sel[ekey]; if(key === "outfits") eq.outfits = sel[ekey]; view(); });
+      btn.addEventListener("click", function(){ var nm = sel[ekey] && sel[ekey].n; eq[ekey] = sel[ekey]; if(key === "outfits") eq.outfits = sel[ekey]; view(); uxToast(nm ? "Equipped " + nm + "." : "Equipped."); });
     }
     panel.appendChild(grid); panel.appendChild(btn);
     mid.appendChild(panel);
@@ -765,24 +781,71 @@ async function loadEmotes(){
   }catch(e){}
 }
 
-// equip / unequip go through the database so the choice survives a reload
+// ---------- spinner + popups (shared look) ----------
+var __uxBusy = 0;
+function uxInit(){
+  if(document.getElementById("uxCss")) return;
+  var st = document.createElement("style"); st.id = "uxCss";
+  st.textContent = ".ux-busy{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:10px;padding:8px 16px;background:#15110a;border:1.5px solid #ffd21a;color:#fff;font:700 16px 'Barlow Condensed',sans-serif;letter-spacing:1px;box-shadow:0 6px 20px rgba(0,0,0,.6)}"
+    + ".ux-spin{width:16px;height:16px;border:2px solid #4a3f1c;border-top-color:#ffd21a;border-radius:50%;animation:uxSpin .7s linear infinite;flex:none}"
+    + "@keyframes uxSpin{to{transform:rotate(360deg)}}"
+    + ".ux-toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;max-width:calc(100vw - 24px)}"
+    + ".ux-toast{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#15110a;border:1.5px solid #ffd21a;color:#fff;font:700 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;box-shadow:0 6px 20px rgba(0,0,0,.6);animation:uxIn .2s ease-out;transition:opacity .25s,transform .25s}"
+    + ".ux-toast.bad{border-color:#ff5a4d}"
+    + ".ux-toast b{font-size:18px;color:#4cd964}.ux-toast.bad b{color:#ff5a4d}"
+    + ".ux-toast.out{opacity:0;transform:translateY(8px)}"
+    + "@keyframes uxIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}";
+  document.head.appendChild(st);
+}
+function uxBusy(on, label){
+  uxInit();
+  __uxBusy = Math.max(0, __uxBusy + (on ? 1 : -1));
+  var el = document.getElementById("uxBusy");
+  if(__uxBusy > 0){
+    if(!el){
+      el = document.createElement("div"); el.id = "uxBusy"; el.className = "ux-busy";
+      el.innerHTML = '<i class="ux-spin"></i><span></span>';
+      document.body.appendChild(el);
+    }
+    if(label) el.lastChild.textContent = label;
+    else if(!el.lastChild.textContent) el.lastChild.textContent = "Working...";
+  } else if(el){ el.remove(); }
+}
+function uxToast(msg, bad){
+  uxInit();
+  var box = document.getElementById("uxToasts");
+  if(!box){ box = document.createElement("div"); box.id = "uxToasts"; box.className = "ux-toasts"; document.body.appendChild(box); }
+  var t = document.createElement("div"); t.className = "ux-toast" + (bad ? " bad" : "");
+  t.setAttribute("role", bad ? "alert" : "status");
+  var ic = document.createElement("b"); ic.textContent = bad ? "\u2715" : "\u2713";
+  var tx = document.createElement("span"); tx.textContent = msg;
+  t.appendChild(ic); t.appendChild(tx); box.appendChild(t);
+  while(box.children.length > 3) box.firstChild.remove();
+  setTimeout(function(){ t.classList.add("out"); setTimeout(function(){ t.remove(); }, 260); }, bad ? 5000 : 2600);
+}
+
+// equip / unequip go through the database so the choice survives a reload (they return true when it saved)
 async function dbEquip(itemId, slot){
   try{
-    var sb = parent.sb; if(!sb) return;
+    var sb = parent.sb; if(!sb) return false;
     var r = await sb.rpc("equip_emote", {p_item: itemId, p_slot: slot});
-    if(r.error || !r.data || r.data.error) console.error("equip_emote failed", r);
-  }catch(e){}
+    if(r.error || !r.data || r.data.error){ console.error("equip_emote failed", r); return false; }
+    return true;
+  }catch(e){ return false; }
 }
 async function dbUnequip(slot){
   try{
-    var sb = parent.sb; if(!sb) return;
+    var sb = parent.sb; if(!sb) return false;
     var r = await sb.rpc("unequip_emote", {p_slot: slot});
-    if(r.error || !r.data || r.data.error) console.error("unequip_emote failed", r);
-  }catch(e){}
+    if(r.error || !r.data || r.data.error){ console.error("unequip_emote failed", r); return false; }
+    return true;
+  }catch(e){ return false; }
 }
 
 var firstLoad = true;
 async function loadMyProfile(){
+  var __showBusy = firstLoad;
+  if(__showBusy) uxBusy(true, "Loading profile...");
   try {
     if (!parent.player) return;
     var sb = parent.sb;
@@ -791,7 +854,7 @@ async function loadMyProfile(){
     if(!ses) return;   // not logged in (yet): don't query
     var r = await sb.from("profiles").select("uid, username, coins, level, xp")
                     .eq("id", ses.user.id).single();   // own row only, so .single() never sees many rows
-    if(r.error || !r.data) return;
+    if(r.error || !r.data){ if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); return; }
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
     if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadEmotes()]);
     if(firstLoad){
@@ -806,8 +869,8 @@ async function loadMyProfile(){
     setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), level: lv, xp: Number(r.data.xp) || 0,
                  me: { n: nm, lvl: lv, rank: idx >= 0 ? idx + 1 : 0, dc: idx >= 0 ? PLAYERS[idx].dc : 0 } });
     if(firstLoad){ firstLoad = false; if(window.refreshProfile) window.refreshProfile(); }
-  } catch(e) {}
-  finally { parent.postMessage({ type: "profileReady" }, "*"); }
+  } catch(e) { if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); }
+  finally { if(__showBusy) uxBusy(false); parent.postMessage({ type: "profileReady" }, "*"); }
 }
 loadMyProfile();
 setInterval(loadMyProfile, 60000);   // the page stays loaded, so keep the coin balance fresh
