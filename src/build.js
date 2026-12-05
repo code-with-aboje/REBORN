@@ -147,11 +147,13 @@ function setMaster(def, master) {
 }
 
 function makeTypes() {
+  const loads = [];
   for (const def of CATALOG) {
     types[def.id] = { def, master: null, order: [], fade: null };
-    if (def.model) loadModel(def);
+    if (def.model) loads.push(loadModel(def));
     else setMaster(def, makeBoxMaster(def));
   }
+  return Promise.all(loads);   // loadModel catches its own errors, so this never fails
 }
 
 // loads the .glb, scales it to fit the piece's size, and uses it as the master mesh
@@ -731,18 +733,27 @@ const NO_GRASS_RADIUS = 2.5;
 
 // the ground point under the finger, or null if it isn't a flat floor surface.
 // walls are skipped, and so are the piece previews and the placed pieces
+const GROUND_Y = 0;   // height of the endless ground (same number as GROUND_Y in game.js)
 function groundPoint() {
   const pick = scene.pick(scene.pointerX, scene.pointerY, m =>
     m.isPickable && m.isEnabled() &&
     m.name !== "buildProxy" &&
     m.name.indexOf("buildMaster_") !== 0);
-  if (!pick || !pick.hit) return null;
 
-  // only surfaces that face upward count as floor
-  const n = pick.getNormal(true, false);
-  if (!n || n.y < 0.6) return null;
+  if (pick && pick.hit) {
+    // only surfaces that face upward count as floor
+    const n = pick.getNormal(true, false);
+    if (!n || n.y < 0.6) return null;
+    return pick.pickedPoint;
+  }
 
-  return pick.pickedPoint;
+  // nothing pickable under the finger. The endless ground made in game.js is not pickable,
+  // so aim at the flat ground itself: where the finger's ray crosses the ground height
+  const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, Matrix.Identity(), scene.activeCamera);
+  if (ray.direction.y > -0.0001) return null;          // looking at the sky
+  const t = (GROUND_Y - ray.origin.y) / ray.direction.y;
+  if (t <= 0 || t > 300) return null;
+  return ray.origin.add(ray.direction.scale(t));
 }
 
 // true if a point on the ground is inside the clear circle around her feet
@@ -1008,6 +1019,7 @@ function renderMenu() {
     const tile = el("div", "bd-tile");
   if (def.thumb) {
     const img = el("img", "bd-thumb");
+    img.crossOrigin = "anonymous";   // lets the service worker save the picture
     img.src = def.thumb;
     img.alt = def.name;
     tile.appendChild(img);
@@ -1215,7 +1227,7 @@ export function initBuild(sceneArg, opts) {
   getFacing = opts.getFacing;
   getSpawn = opts.getSpawn || null;
   send = opts.send || null;
-  makeTypes();
+  const modelsReady = makeTypes();   // game.js waits for this behind the loading bar
   setupGizmos();
   setupTapping();
   buildUi();
@@ -1224,6 +1236,7 @@ export function initBuild(sceneArg, opts) {
   Mud.initMud(scene, send);
   setupGrassPaint();
   setupBrushCursor();
+  return modelsReady;
 }
 export function updateBuildColliders(dt, px, pz) {
   if (!scene) return;

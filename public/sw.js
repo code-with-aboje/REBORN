@@ -3,7 +3,7 @@ const CACHE = "reborn-v1"; // bump to reborn-v2, v3... on every release
 // Every site that serves your files. Add your R2 custom domain here later.
 const ASSET_HOSTS = [
   "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev",
-  // "https://assets.yourgame.com",
+  "https://assets.babylonjs.com",
 ];
 
 // Heavy files: cached once, then always served from the player's device

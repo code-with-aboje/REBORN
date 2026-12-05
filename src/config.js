@@ -82,3 +82,20 @@ export function setPhysics(p) {
   SLIDE_SPEED = p.slide;
   SLIDE_TIME = p.slideTime;
 }
+
+// Downloads every file once (4 at a time) and reports progress 0..1.
+// Files go through the service worker, so they get saved for next time.
+export async function preloadAll(urls, onProgress, concurrency = 4) {
+  const queue = urls.slice();
+  const total = urls.length;
+  let done = 0;
+  async function worker() {
+    while (queue.length) {
+      const u = queue.shift();
+      try { const r = await fetch(u); await r.arrayBuffer(); } catch (e) {}
+      done++;
+      if (onProgress) onProgress(done / total);
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, worker));
+}

@@ -1686,6 +1686,9 @@ async function loadWorld() {
     Player.loadCharacter(scene)
   ]);
   window.setLoadProgress?.(0.55);
+  // warm up Dario's gloo wall now (download + parse, kept hidden) so the first throw doesn't lag
+  if (window.selectedCharacter === "dario") await loadGlooTemplate();
+  window.setLoadProgress?.(0.62);
   const cityRoot = new TransformNode("city_root", scene);
   const mapRes = { meshes: [], animationGroups: [] };
 
@@ -1702,7 +1705,7 @@ async function loadWorld() {
   }
   Physics.addStaticMap(mapRes.meshes.filter(m => !skip.has(m)));
   createEndlessGround();
-  initBuild(scene, {
+  await initBuild(scene, {
     getPos: () => Player.group.position,
     getFacing: () => facing,
     send: msg => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); }
