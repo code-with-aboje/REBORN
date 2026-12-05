@@ -83,7 +83,11 @@ socket.addEventListener("message", ev => {
     toSocial(m);
   }
 });
-socket.onopen = () => console.log("connected to server");
+socket.onopen = () => {
+  console.log("connected to server");
+  window.serverOpen = true;                              // main.js waits for this on TAP TO START
+  window.dispatchEvent(new Event("server-open"));
+};
 // posts to the social panel's iframe, if there is one
 function toSocial(m) {
   const f = document.getElementById("socialFrame")?.querySelector("iframe");
