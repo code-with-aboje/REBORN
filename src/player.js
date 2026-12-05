@@ -82,6 +82,32 @@ function chainQuat(n, stop) {
   return q;
 }
 
+// ---- remote player smoothing ----
+const INTERP_DELAY_MS = 120;   // draw other players this far behind real time (about one packet and a bit)
+const SNAP_KEEP = 12;          // how many recent positions to remember per player
+
+// position at time t (ms), blended between the two packets around it.
+// past the newest packet it holds the last position (no guessing), before the oldest it shows the oldest
+function sampleSnaps(snaps, t) {
+  if (!snaps || !snaps.length) return null;
+  const n = snaps.length;
+  if (t <= snaps[0].t) return snaps[0];
+  if (t >= snaps[n - 1].t) return snaps[n - 1];
+  for (let i = 0; i < n - 1; i++) {
+    const a = snaps[i], b = snaps[i + 1];
+    if (t >= a.t && t <= b.t) {
+      const k = (t - a.t) / Math.max(1, b.t - a.t);
+      return {
+        x: a.x + (b.x - a.x) * k,
+        y: a.y + (b.y - a.y) * k,
+        z: a.z + (b.z - a.z) * k,
+        f: a.f + wrapAngle(b.f - a.f) * k
+      };
+    }
+  }
+  return snaps[n - 1];
+}
+
 function wrapAngle(d) {
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
@@ -485,6 +511,11 @@ export class Character {
     const prev = this.net;
     this.target = new Vector3(msg.x, msg.y, msg.z);
     this.net = msg;
+    // keep recent positions with the time they arrived; tick() draws her a little behind real time
+    // so the gaps between packets are filled in with smooth movement
+    if (!this.snaps) this.snaps = [];
+    this.snaps.push({ t: performance.now(), x: msg.x, y: msg.y, z: msg.z, f: msg.facing || 0 });
+    if (this.snaps.length > SNAP_KEEP) this.snaps.shift();
 
     // gun in hand / on back
     if (typeof msg.gunHand === "boolean" && msg.gunHand !== this.gunInHand) this.setGunInHand(msg.gunHand);
@@ -511,9 +542,13 @@ export class Character {
       g.position.copyFrom(this.target);
       g.rotation.y = n.facing || 0;
       this.placed = true;
+      this.snaps = [this.snaps[this.snaps.length - 1]];   // start the buffer from the new spot
     } else {
-      Vector3.LerpToRef(g.position, this.target, Math.min(1, dt * 12), g.position);
-      g.rotation.y += wrapAngle((n.facing || 0) - g.rotation.y) * Math.min(1, dt * 12);
+      const p = sampleSnaps(this.snaps, performance.now() - INTERP_DELAY_MS);
+      if (p) {
+        g.position.set(p.x, p.y, p.z);
+        g.rotation.y = p.f;
+      }
     }
     this.update(dt, {
       grounded: n.grounded !== false, vy: n.vy || 0, speed: n.speed || 0,
