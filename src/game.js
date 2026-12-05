@@ -1089,7 +1089,7 @@ function pickUp(def) {
 // COMBAT //
 // ---------------- SHOOTING ----------------
 const GUNS = {
-  primary:   { mag: 30, reserve: 210, size: 30, delay: 0.10, reloadTime: 2.0 },
+  primary:   { mag: 30, reserve: 10210, size: 30, delay: 0.10, reloadTime: 2.0 },
   secondary: { mag: 12, reserve: 48,  size: 12, delay: 0.25, reloadTime: 1.5 }
 };
 let gunSlot = "primary", firing = false, fireCd = 0, reloadT = 0;
