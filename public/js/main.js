@@ -30,8 +30,24 @@ const dots        = document.querySelectorAll(".dot");
 // ---------- Supabase ----------
 const SUPABASE_URL = "https://uofckfczijzudppqhzdq.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVvZmNrZmN6aWp6dWRwcHFoemRxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ2NDc0MjAsImV4cCI6MjExMDIyMzQyMH0.dTcuQV8ETUcAnkvznybDLdqACIY661p2KQJSueCnt2s";
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-window.sb = sb;   // social.html (an iframe on the same site) reuses this client
+// the Supabase library is downloaded only when the player taps TAP TO START (not on page load)
+let sb = null;
+let sbLoading = null;
+function loadSupabase() {
+  if (sbLoading) return sbLoading;
+  sbLoading = new Promise(function (resolve, reject) {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
+    s.onload = function () {
+      sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      window.sb = sb;   // social.html (an iframe on the same site) reuses this client
+      resolve(sb);
+    };
+    s.onerror = function () { reject(new Error("could not load the login library")); };
+    document.head.appendChild(s);
+  });
+  return sbLoading;
+}
 
 // text shown to a banned player
 function banText(b) {
@@ -549,7 +565,9 @@ async function beginStart() {
 
   let profile;
   try {
-    await withTimeout(waitForServer(), CONNECT_TIMEOUT);          // game server (WebSocket)
+    await withTimeout(loadSupabase(), CONNECT_TIMEOUT);   // login library
+    await import("/src/game.js");                          // game code: 3D engine + server connection
+    await withTimeout(waitForServer(), CONNECT_TIMEOUT);   // game server (WebSocket) is open
     profile = await withTimeout(restoreSession(), CONNECT_TIMEOUT); // login check (Supabase)
   } catch (e) {
     hideStartSpinner();
