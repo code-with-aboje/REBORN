@@ -134,3 +134,6 @@ body.hud-editing #emoteBtn {
   animation: ewFloat 1.4s ease-out forwards; text-shadow: 0 2px 8px rgba(0, 0, 0, .6);
 }
 @keyframes ewFloat { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.6); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -70px) scale(1); } }
+
+/* animation-only emote: its name is shown in the wheel instead of a picture */
+#emoteWheel .ew-slot text.ew-name { font-size: 9px; font-weight: 800; fill: #fff; font-family: Orbitron, system-ui, sans-serif; letter-spacing: .05em; }

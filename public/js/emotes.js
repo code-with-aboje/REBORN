@@ -4,11 +4,13 @@
 //  Tap the face button > a circle split into 4 sections appears with the emotes you own.
 //  Tap an emote to use it, or tap anywhere else to close.
 //
-//  Give the wheel the player's emotes (max 4) from anywhere in the game:
-//      Emotes.set([ { id: "laugh", emoji: "😂" }, { id: "gg", img: "images/emotes/gg.png" }, ... ]);
-//  Listen for the pick:
-//      window.addEventListener("emote-select", e => console.log(e.detail));   // { id, emoji, img, slot }
-//  Less than 4 emotes: the empty sections are shown dimmed and can't be picked.
+//  The 4 sections are the 4 slots the player equipped in the PROFILE > Emotes tab:
+//    - profile.html saves them in localStorage "reborn_emotes" and posts {type:"emoteLoadout", slots:[...]} to the game
+//    - this file reads that on load and again whenever the message arrives
+//    - a slot is { id, n:"name", img:"optional picture url" } or null (empty sections are shown dimmed)
+//  When an emote is tapped the game gets an event, so the animation can be played:
+//      window.addEventListener("emote-select", e => playEmote(e.detail.id));   // { id, n, emoji, img, slot }
+//  (you can also set slots by hand:  Emotes.set([ {id:"wave", n:"Wave"}, null, null, null ]) )
 // =====================================================================
 (function () {
   "use strict";
@@ -17,13 +19,14 @@
   var hud = document.getElementById("hud");
   if (!btn || !hud) return;
 
-  // default set until the game feeds the real owned emotes in with Emotes.set()
-  var owned = [
-    { id: "laugh", emoji: "\uD83D\uDE02" },
-    { id: "like",  emoji: "\uD83D\uDC4D" },
-    { id: "angry", emoji: "\uD83D\uDE21" },
-    { id: "wave",  emoji: "\uD83D\uDC4B" },
-  ];
+  var STORE_KEY = "reborn_emotes";
+  var owned = [null, null, null, null];          // the 4 equipped slots, in wheel order (top, right, bottom, left)
+  function clean(list) {
+    var out = [null, null, null, null];
+    if (Array.isArray(list)) for (var i = 0; i < 4; i++) out[i] = (list[i] && list[i].id) ? list[i] : null;
+    return out;
+  }
+  try { owned = clean(JSON.parse(localStorage.getItem(STORE_KEY) || "null")); } catch (e) {}
 
   var NS = "http://www.w3.org/2000/svg";
   var wheel = document.createElement("div");
@@ -59,7 +62,8 @@
         g.appendChild(el("image", { href: em.img, x: p[0] - 16, y: p[1] - 16, width: 32, height: 32, "pointer-events": "none" }));
       } else {
         var t = el("text", { x: p[0], y: p[1] });
-        t.textContent = em ? (em.emoji || "?") : "+";
+        if (em && !em.emoji) { t.setAttribute("class", "ew-name"); t.textContent = String(em.n || em.id).toUpperCase().slice(0, 9); }   // animation-only emote: show its name
+        else t.textContent = em ? em.emoji : "+";
         g.appendChild(t);
       }
       svg.appendChild(g);
@@ -83,7 +87,8 @@
   function pick(i) {
     var em = owned[i];
     if (!em) return;                                               // empty section: ignore
-    window.dispatchEvent(new CustomEvent("emote-select", { detail: { id: em.id, emoji: em.emoji || null, img: em.img || null, slot: i } }));
+    window.dispatchEvent(new CustomEvent("emote-select", { detail: { id: em.id, n: em.n || "", emoji: em.emoji || null, img: em.img || null, slot: i } }));
+    if (!em.emoji && !em.img) return;                              // animation-only emote: the game plays it, nothing to float
     var f = document.createElement("div");                         // little pop so you see that it worked
     f.className = "ew-float";
     if (em.img) { var im = document.createElement("img"); im.src = em.img; im.style.cssText = "width:1.2em;height:1.2em"; f.appendChild(im); }
@@ -108,8 +113,15 @@
 
   btn.addEventListener("click", function () { wheel.hidden ? open() : close(); });
 
+  // the profile page (an iframe on this same site) tells us whenever the loadout changes
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin) return;
+    var d = e.data;
+    if (d && d.type === "emoteLoadout") window.Emotes.set(d.slots);
+  });
+
   window.Emotes = {
-    set: function (list) { owned = (list || []).slice(0, 4); if (!wheel.hidden) build(); },
+    set: function (list) { owned = clean(list); if (!wheel.hidden) build(); },
     open: open,
     close: close,
   };

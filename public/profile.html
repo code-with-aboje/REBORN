@@ -512,6 +512,61 @@ function renderProfile(){
     return wrap;
   }
 
+  // ---- EMOTE LOADOUT: the 4 slots = the 4 sections of the in-game emote wheel ----
+  // owned emotes can be many; only the 4 in these slots show up in the game. Saved on this device
+  // (localStorage "reborn_emotes") and sent to the game page, which fills its wheel from it.
+  var EM_KEY = "reborn_emotes";
+  var emSlots = [null, null, null, null], emTarget = 0, emUserPicked = false;
+  try {
+    var emSv = JSON.parse(localStorage.getItem(EM_KEY) || "null");
+    if(Array.isArray(emSv)) for(var emI = 0; emI < 4; emI++) emSlots[emI] = (emSv[emI] && emSv[emI].id) ? emSv[emI] : null;
+  } catch(e){}
+  function emSlotOf(it){ for(var i = 0; i < 4; i++) if(emSlots[i] && emSlots[i].id === it.id) return i; return -1; }
+  function emFirstEmpty(){ for(var i = 0; i < 4; i++) if(!emSlots[i]) return i; return -1; }
+  function emSave(){
+    var out = emSlots.map(function(s){ return s ? {id:s.id, n:s.n, c:s.c || "", img:s.img || ""} : null; });
+    try{ localStorage.setItem(EM_KEY, JSON.stringify(out)); }catch(e){}
+    try{ parent.postMessage({type:"emoteLoadout", slots: out}, "*"); }catch(e){}
+  }
+  // the sample wheel: same 4 sections as in the game. Tap a section to choose where the next emote goes.
+  function emWheelBox(){
+    var NS = "http://www.w3.org/2000/svg";
+    var box = document.createElement("div"); box.className = "sbox";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 200 200");
+    svg.style.cssText = "position:absolute;left:4%;top:3%;width:92%;height:82%";
+    function pt(r, d){ var a = d * Math.PI / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; }
+    function mk(n, at){ var e = document.createElementNS(NS, n); for(var k in at) e.setAttribute(k, at[k]); return e; }
+    [-90, 0, 90, 180].forEach(function(c, i){
+      var p1 = pt(96, c - 43), p2 = pt(96, c + 43), p3 = pt(30, c + 43), p4 = pt(30, c - 43);
+      var on = i === emTarget, s = emSlots[i];
+      var g = mk("g", {style:"cursor:pointer"});
+      var path = {d:"M" + p1 + " A96 96 0 0 1 " + p2 + " L" + p3 + " A30 30 0 0 0 " + p4 + " Z",
+                  fill: on ? "rgba(255,210,26,.22)" : "rgba(12,11,10,.9)", stroke: on ? "#ffd21a" : "#4a3f22", "stroke-width": on ? 2 : 1};
+      if(!s) path["stroke-dasharray"] = "3 3";
+      g.appendChild(mk("path", path));
+      var p = pt(63, c);
+      if(s && s.img){
+        g.appendChild(mk("image", {href:s.img, x:p[0] - 17, y:p[1] - 17, width:34, height:34, "pointer-events":"none"}));
+      } else {
+        var t = mk("text", {x:p[0], y:p[1], "text-anchor":"middle", "dominant-baseline":"central", fill: s ? "#fff" : "#6b6248",
+                            "font-size": s ? 10 : 20, "font-weight":800, "pointer-events":"none"});
+        t.textContent = s ? String(s.n).toUpperCase().slice(0, 9) : "+";
+        g.appendChild(t);
+      }
+      var q = pt(87, c);
+      var nb = mk("text", {x:q[0], y:q[1], "text-anchor":"middle", "dominant-baseline":"central", fill:"#ffd21a", "font-size":8, "font-weight":800, "pointer-events":"none"});
+      nb.textContent = i + 1; g.appendChild(nb);
+      g.addEventListener("click", function(){ emTarget = i; emUserPicked = true; view(); });
+      svg.appendChild(g);
+    });
+    svg.appendChild(mk("circle", {cx:100, cy:100, r:26, fill:"rgba(12,11,10,.95)", stroke:"#4a3f22"}));
+    var h = mk("text", {x:100, y:100, "text-anchor":"middle", "dominant-baseline":"central", fill:"#ffd21a", "font-size":7, "font-weight":800, "letter-spacing":1});
+    h.textContent = "EMOTES"; svg.appendChild(h);
+    box.appendChild(svg);
+    return box;
+  }
+
   function view(){
     var key = tab.toLowerCase();
     var prev = mid.querySelector(".igrid"), keep = prev ? prev.scrollTop : 0;
@@ -528,7 +583,7 @@ function renderProfile(){
     var cur = sel[ekey] || eq[ekey] || null;
     var isCar = key === "vehicles";
     var stgSym = isCar ? "car" : key === "weapons" ? "gun" : "char";
-    var stg2 = stageBox(stgSym, cur ? cur.c : null, isCar ? "car" : key === "weapons" ? "gun" : "");
+    var stg2 = key === "emotes" ? emWheelBox() : stageBox(stgSym, cur ? cur.c : null, isCar ? "car" : key === "weapons" ? "gun" : "");
     if(key === "outfits"){
       var ot = document.createElement("div"); ot.className = "emtag";
       ot.textContent = ofG.toUpperCase() + " \u00b7 " + ofS.toUpperCase();
@@ -536,7 +591,8 @@ function renderProfile(){
     }
     if(key === "emotes"){
       var et = document.createElement("div"); et.className = "emtag";
-      et.textContent = cur ? "EMOTE \u00b7 " + cur.n.toUpperCase() : "TAP AN EMOTE";
+      var emShow = sel.emotes || emSlots[emTarget];
+      et.textContent = "SLOT " + (emTarget + 1) + " \u00b7 " + (emShow ? emShow.n.toUpperCase() : "TAP AN EMOTE");
       stg2.appendChild(et);
     }
     mid.appendChild(stg2);
@@ -561,7 +617,19 @@ function renderProfile(){
       c.querySelector(".pic").replaceWith(picEl(it, SYM[key]));
       c.querySelector(".pnm").textContent = it.n;
       c.querySelector(".eq").hidden = eq[ekey] !== it;
-      c.addEventListener("click", function(){ sel[ekey] = it; view(); });
+      if(key === "emotes"){
+        var at = emSlotOf(it), eqb = c.querySelector(".eq");
+        eqb.hidden = at < 0; eqb.textContent = "SLOT " + (at + 1);
+      }
+      c.addEventListener("click", function(){
+        sel[ekey] = it;
+        if(key === "emotes"){
+          var at2 = emSlotOf(it);
+          if(at2 >= 0) emTarget = at2;                                   // already in a slot: point at it
+          else if(!emUserPicked && emSlots[emTarget]){ var fe = emFirstEmpty(); if(fe >= 0) emTarget = fe; }   // else go to the first free slot
+        }
+        view();
+      });
       return c;
     };
     if(key === "weapons"){
@@ -584,10 +652,30 @@ function renderProfile(){
     }
     if(!list.length) grid.appendChild(lbMk("div", "nsub", "No items yet."));
     var btn = document.createElement("button"); btn.className = "eqbtn";
-    var done = sel[ekey] && eq[ekey] === sel[ekey];
-    btn.textContent = done ? "Equipped" : "Equip";
-    btn.disabled = !sel[ekey] || done;
-    btn.addEventListener("click", function(){ eq[ekey] = sel[ekey]; if(key === "outfits") eq.outfits = sel[ekey]; view(); });
+    if(key === "emotes"){
+      var pick = sel.emotes, inSlot = emSlots[emTarget];
+      if(pick){
+        var same = !!(inSlot && inSlot.id === pick.id);
+        btn.textContent = same ? "Equipped" : "Equip to slot " + (emTarget + 1);
+        btn.disabled = same;
+        btn.addEventListener("click", function(){
+          var old = emSlotOf(pick); if(old >= 0) emSlots[old] = null;     // one emote = one slot: moving it frees the old slot
+          emSlots[emTarget] = pick; emSave();
+          sel.emotes = null; emUserPicked = false;
+          var nx = emFirstEmpty(); if(nx >= 0) emTarget = nx;             // next free slot, ready for the next emote
+          view();
+        });
+      } else {
+        btn.textContent = inSlot ? "Remove slot " + (emTarget + 1) : "Equip";
+        btn.disabled = !inSlot;
+        btn.addEventListener("click", function(){ emSlots[emTarget] = null; emSave(); view(); });
+      }
+    } else {
+      var done = sel[ekey] && eq[ekey] === sel[ekey];
+      btn.textContent = done ? "Equipped" : "Equip";
+      btn.disabled = !sel[ekey] || done;
+      btn.addEventListener("click", function(){ eq[ekey] = sel[ekey]; if(key === "outfits") eq.outfits = sel[ekey]; view(); });
+    }
     panel.appendChild(grid); panel.appendChild(btn);
     mid.appendChild(panel);
     grid.scrollTop = keep;
@@ -649,6 +737,19 @@ async function loadWeapons(){
   }catch(e){}
 }
 
+// owned emotes for the signed-in player.  ASSUMPTION: a table "owned_emotes" shaped like owned_weapons
+// (emote_id, name, color, image_url). Change the names below if yours differ. If the table is missing the list stays empty.
+async function loadEmotes(){
+  try{
+    var sb = parent.sb; if(!sb) return;
+    if(!(await getLiveSession())) return;
+    var r = await sb.from("owned_emotes").select("emote_id, name, color, image_url").order("name");
+    if(!r.error && r.data) ITEMS.emotes = r.data.map(function(e){
+      return { id: e.emote_id, n: e.name, c: e.color || "#ffd21a", img: e.image_url || "" };
+    });
+  }catch(e){}
+}
+
 var firstLoad = true;
 async function loadMyProfile(){
   try {
@@ -661,7 +762,7 @@ async function loadMyProfile(){
                     .eq("id", ses.user.id).single();   // own row only, so .single() never sees many rows
     if(r.error || !r.data) return;
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
-    if(firstLoad) await Promise.all([loadBoards(), loadWeapons()]);
+    if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadEmotes()]);
     PLAYERS.forEach(function(p){ p.isMe = p.uid === uid; });
     var idx = -1;
     PLAYERS.forEach(function(p, i){ if(p.uid === uid) idx = i; });
