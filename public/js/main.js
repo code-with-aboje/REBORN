@@ -579,7 +579,6 @@ async function beginStart() {
   // connected: the loading bar covers the screen while the game assets finish loading
   hideStartSpinner();
   starting = false;
-  if (window.ffLoadStart) window.ffLoadStart();
   if (profile) {
     enterGame(profile);
   } else {
