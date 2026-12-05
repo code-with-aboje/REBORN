@@ -566,7 +566,7 @@ async function beginStart() {
   let profile;
   try {
     await withTimeout(loadSupabase(), CONNECT_TIMEOUT);   // login library
-    await import("/src/game.js");                          // game code: 3D engine + server connection
+    await window.loadGame();                         // game code: 3D engine + server connection
     await withTimeout(waitForServer(), CONNECT_TIMEOUT);   // game server (WebSocket) is open
     profile = await withTimeout(restoreSession(), CONNECT_TIMEOUT); // login check (Supabase)
   } catch (e) {
