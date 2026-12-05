@@ -83,11 +83,7 @@ socket.addEventListener("message", ev => {
     toSocial(m);
   }
 });
-socket.onopen = () => {
-  console.log("connected to server");
-  window.serverOpen = true;                              // main.js waits for this on TAP TO START
-  window.dispatchEvent(new Event("server-open"));
-};
+socket.onopen = () => console.log("connected to server");
 // posts to the social panel's iframe, if there is one
 function toSocial(m) {
   const f = document.getElementById("socialFrame")?.querySelector("iframe");
@@ -1123,7 +1119,7 @@ function syncAmmo() {
 function startReload() {
   if (!gunInHand()) return;                        // gun is on the back
   const g = GUNS[gunSlot];
-  if (reloadT > 0 || g.mag === g.size || g.reserve === 0) return;
+  if (reloadT > 0 || g.mag === g.size) return;
   reloadT = g.reloadTime;
   Player.playReload(g.reloadTime);
   Sfx.playReload();
@@ -1138,8 +1134,7 @@ function cancelReload() {
 
 function finishReload() {
   const g = GUNS[gunSlot];
-  const take = Math.min(g.size - g.mag, g.reserve);
-  g.mag += take; g.reserve -= take;
+  g.mag = g.size;                                  // refill the magazine; the reserve is never used up
   syncAmmo();
   cancelReload();
 }
@@ -1187,8 +1182,7 @@ function shoot() {
   if (dead || gliding) return;   // no shooting during the sky drop
   const g = GUNS[gunSlot];
   if (g.mag <= 0) {
-    if (g.reserve > 0) startReload();
-    else { Sfx.playEmpty(); fireCd = 0.4; }
+    startReload();
     return;
   }
   g.mag--; fireCd = g.delay; syncAmmo();
