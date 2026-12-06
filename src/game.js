@@ -2602,7 +2602,8 @@ window.addEventListener("skill-state", e => {
 //  to place a wall in front of him; the server tells everyone (him included) with "gloo_add".
 // ---------------------------------------------------------------
 const glooBtn = document.getElementById("btnGloo");
-const glooWalls = new Map();     // id -> { holder, col, timer }
+const glooWalls = new Map();     // id -> { idx, holder, col, timer }   (idx = this wall's slot in the thin-instance buffer)
+const glooIds = [];              // slot -> wall id (same order as the thin-instance matrices)
 let glooTpl = null, glooLoading = null;
 let glooLast = 0;
 
@@ -2648,15 +2649,33 @@ function loadGlooTemplate() {
       max.maximizeInPlace(b.maximumWorld);
     }
     const h = max.y - min.y;
-    root.setEnabled(false);   // the template itself is never drawn
-    // compile the wall shader now, not on the first throw
-    for (const m of res.meshes) if (m.material && m.material.forceCompilationAsync) m.material.forceCompilationAsync(m).catch(() => {});
+    // THIN INSTANCES: every wall is one more matrix on this single mesh, so all walls cost ONE draw call
+    const src = res.meshes.find(m => m.getTotalVertices && m.getTotalVertices() > 0);
+    let thin = null, W = Matrix.Identity();
+    if (src) {
+      src.computeWorldMatrix(true);
+      W = src.getWorldMatrix().clone();                    // the model's own transform, applied inside every wall matrix
+      thin = src.clone("gloo_thin", null);
+      thin.parent = null;
+      thin.position.setAll(0); thin.rotationQuaternion = null; thin.rotation.setAll(0); thin.scaling.setAll(1);   // identity: the matrices carry everything
+      thin.setEnabled(true);
+      thin.isPickable = false;
+      thin.checkCollisions = false;
+      thin.freezeWorldMatrix();
+    }
+    root.setEnabled(false);   // the template itself is never drawn (the ghost copies it)
     glooTpl = {
-      root,
+      root, thin, W,
+      cap: 64, buf: new Float32Array(64 * 16),     // room for 64 walls, grows by itself
       scale: h > 0 ? C.GLOO_WALL_HEIGHT / h : 1,    // makes the wall GLOO_WALL_HEIGHT meters tall
       cx: (min.x + max.x) / 2, cz: (min.z + max.z) / 2, baseY: min.y   // centre of the base
     };
-    return glooTpl;
+    if (!thin) return glooTpl;
+    // compile the wall shader now (with one instance, so the thin-instance version is built), not on the first throw
+    thin.thinInstanceSetBuffer("matrix", glooTpl.buf, 16, false);
+    thin.thinInstanceCount = 1;
+    const compiled = thin.material && thin.material.forceCompilationAsync ? thin.material.forceCompilationAsync(thin).catch(() => {}) : Promise.resolve();
+    return compiled.then(() => { thin.thinInstanceCount = glooIds.length; return glooTpl; });
   }).catch(err => {
     console.warn("gloo wall model failed to load:", err);
     glooLoading = null;
@@ -2747,7 +2766,6 @@ function startGlooAim(e) {
   if (glooAim) endGlooAim(false);
   glooBtn.setPointerCapture(e.pointerId);
   glooAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, dist: GLOO_DEFAULT, side: 0, ghost: null, raf: 0 };
-  showGlooNub(e.clientX, e.clientY);
   const mine = glooAim;
   getGlooGhost().then(g => {
     if (!g || glooAim !== mine) return;
@@ -2757,23 +2775,19 @@ function startGlooAim(e) {
   updateGlooGhost();
 }
 
-// the ring and knob under the finger, like the joystick: the knob follows the finger inside the ring
-function showGlooNub(x, y) {
-  hideGlooNub();
-  const R = GLOO_DRAG_PX;
-  const ring = document.createElement("div");
-  ring.style.cssText = "position:fixed;pointer-events:none;z-index:99999;border-radius:50%;" +
-    "border:2px solid rgba(255,255,255,0.55);background:rgba(255,255,255,0.12);" +
-    "width:" + (R * 2) + "px;height:" + (R * 2) + "px;left:" + (x - R) + "px;top:" + (y - R) + "px;";
-  const knob = document.createElement("div");
-  knob.style.cssText = "position:absolute;border-radius:50%;width:46px;height:46px;left:" + (R - 23) + "px;top:" + (R - 23) + "px;" +
-    "background:rgba(255,255,255,0.85);box-shadow:0 0 8px rgba(0,0,0,0.5);";
-  ring.appendChild(knob);
-  document.body.appendChild(ring);
-  glooNub = { ring, knob };
+// the knob is the icon INSIDE the button, exactly like the shoot button: it slides around in the button while you drag
+function glooKnob() {
+  if (glooNub) return glooNub;
+  const span = document.createElement("span");
+  span.style.cssText = "display:flex;align-items:center;justify-content:center;pointer-events:none;will-change:transform;";
+  while (glooBtn.firstChild) span.appendChild(glooBtn.firstChild);   // move the shield icon into the knob
+  glooBtn.appendChild(span);
+  glooNub = span;
+  return span;
 }
-function hideGlooNub() {
-  if (glooNub) { glooNub.ring.remove(); glooNub = null; }
+function nudgeGlooKnob(fx, fy) {          // fx, fy = -1..1 (fy up = positive)
+  const lim = glooBtn.getBoundingClientRect().width * 0.5;   // how far it can leave the circle (same as the shoot button)
+  glooKnob().style.transform = "translate(" + (fx * lim) + "px," + (-fy * lim) + "px)";
 }
 
 function moveGlooAim(e) {
@@ -2781,8 +2795,8 @@ function moveGlooAim(e) {
   let dx = e.clientX - glooAim.startX;
   let dy = glooAim.startY - e.clientY;                             // up = forward
   const len = Math.hypot(dx, dy);
-  if (len > GLOO_DRAG_PX) { dx = dx / len * GLOO_DRAG_PX; dy = dy / len * GLOO_DRAG_PX; }   // knob stays inside the ring
-  if (glooNub) glooNub.knob.style.transform = "translate(" + dx + "px," + (-dy) + "px)";
+  if (len > GLOO_DRAG_PX) { dx = dx / len * GLOO_DRAG_PX; dy = dy / len * GLOO_DRAG_PX; }   // never past the full range
+  nudgeGlooKnob(dx / GLOO_DRAG_PX, dy / GLOO_DRAG_PX);
   const tx = dx / GLOO_DRAG_PX, ty = dy / GLOO_DRAG_PX;            // -1 .. 1
   const lowest = GLOO_BACK > 0 ? -GLOO_BACK : GLOO_MIN;            // how close/behind a full pull-down goes
   let dist = ty >= 0 ? GLOO_DEFAULT + ty * (GLOO_MAX - GLOO_DEFAULT) : GLOO_DEFAULT + ty * (GLOO_DEFAULT - lowest);
@@ -2796,7 +2810,7 @@ function endGlooAim(drop, e) {
   if (!glooAim || (e && e.pointerId !== glooAim.id)) return;
   const a = glooAim;
   glooAim = null;
-  hideGlooNub();
+  if (glooNub) glooNub.style.transform = "";                     // knob springs back to the centre
   cancelAnimationFrame(a.raf);
   if (a.ghost) a.ghost.setEnabled(false);
   if (drop) {
@@ -2873,15 +2887,33 @@ function makeGlooCollider(parent) {
   return mesh;
 }
 
+// the world matrix of a wall: model transform, centre the base, scale to GLOO_WALL_HEIGHT, turn, move
+function glooMatrix(tpl, x, y, z, yaw) {
+  return tpl.W
+    .multiply(Matrix.Translation(-tpl.cx, -tpl.baseY, -tpl.cz))
+    .multiply(Matrix.Scaling(tpl.scale, tpl.scale, tpl.scale))
+    .multiply(Matrix.RotationY(yaw))
+    .multiply(Matrix.Translation(x, y, z));
+}
+// tells the GPU that the wall matrices changed
+function glooThinUpdate(tpl) {
+  if (!tpl.thin) return;
+  tpl.thin.thinInstanceCount = glooIds.length;
+  tpl.thin.thinInstanceBufferUpdated("matrix");
+  if (glooIds.length) tpl.thin.thinInstanceRefreshBoundingInfo(false);   // so the walls are never culled by mistake
+}
+
 async function addGlooWall(m) {
   if (!scene || glooWalls.has(m.id)) return;
   // is this the server confirming a wall I already showed? Then keep that wall and just give it the server's id
-  const pi = glooPending.findIndex(p => Math.abs(p.x - m.x) < 0.01 && Math.abs(p.z - m.z) < 0.01 && Math.abs(p.f - m.f) < 0.01);
+  // loose match: the server may round the numbers a little, so an exact match would never be found
+  const pi = glooPending.findIndex(p => Math.hypot(p.x - m.x, p.z - m.z) < 0.5 && Math.abs(Math.atan2(Math.sin(p.f - m.f), Math.cos(p.f - m.f))) < 0.1);
   if (pi >= 0) {
     const p = glooPending.splice(pi, 1)[0];
     const w = glooWalls.get(p.tmp);
     if (w) {
       glooWalls.delete(p.tmp);
+      glooIds[w.idx] = m.id;                              // same slot, now under the server's id
       clearTimeout(w.timer);
       w.timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
       glooWalls.set(m.id, w);
@@ -2892,23 +2924,34 @@ async function addGlooWall(m) {
   const tpl = await loadGlooTemplate();
   if (!tpl || !glooWalls.has(m.id)) { glooWalls.delete(m.id); return; }   // failed, or removed while loading
 
-  const holder = new TransformNode("gloo_" + m.id, scene);
-  const copy = tpl.root.instantiateHierarchy(holder, { doNotInstantiate: true });
-  if (!copy) { holder.dispose(); glooWalls.delete(m.id); return; }
-  copy.setEnabled(true);
-  copy.position.set(-tpl.cx, -tpl.baseY, -tpl.cz);        // base centre sits on the holder
-  holder.position.set(m.x, m.y, m.z);
-  holder.rotation.y = m.f + C.GLOO_WALL_YAW_OFFSET;       // wall faces the way Dario faces
-  holder.scaling.setAll(tpl.scale);
-  updateTree(holder);
+  const yaw = m.f + C.GLOO_WALL_YAW_OFFSET;               // wall faces the way Dario faces
+
+  // the look: one more thin instance (no new mesh, no new draw call)
+  const idx = glooIds.length;
+  if (tpl.thin) {
+    if (idx >= tpl.cap) {                                  // buffer full: make it twice as big
+      const bigger = new Float32Array(tpl.cap * 2 * 16);
+      bigger.set(tpl.buf);
+      tpl.buf = bigger; tpl.cap *= 2;
+      tpl.thin.thinInstanceSetBuffer("matrix", tpl.buf, 16, false);
+    }
+    glooMatrix(tpl, m.x, m.y, m.z, yaw).copyToArray(tpl.buf, idx * 16);
+  }
+  glooIds.push(m.id);
+  glooThinUpdate(tpl);
 
   // collision uses a small hidden copy (256 triangles), not the visual wall
-  const collider = makeGlooCollider(copy);
+  const holder = new TransformNode("gloo_" + m.id, scene);
+  holder.position.set(m.x, m.y, m.z);
+  holder.rotation.y = yaw;
+  holder.scaling.setAll(tpl.scale);
+  const collider = makeGlooCollider(holder);
+  collider.position.set(-tpl.cx, -tpl.baseY, -tpl.cz);     // base centre sits on the holder
   updateTree(holder);
   const col = Physics.addStaticMap([collider]);            // solid: nobody walks through it
-  for (const n of [holder, copy, ...holder.getChildMeshes(false)]) n.freezeWorldMatrix();   // walls never move: saves work every frame
+  holder.freezeWorldMatrix(); collider.freezeWorldMatrix();   // walls never move: saves work every frame
   const timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
-  glooWalls.set(m.id, { holder, col, timer });
+  glooWalls.set(m.id, { idx, holder, col, timer });
 }
 
 function removeGlooWall(id) {
@@ -2917,7 +2960,18 @@ function removeGlooWall(id) {
   if (!w) return;
   clearTimeout(w.timer);
   try { Physics.removeStaticMap(w.col); } catch (e) {}
-  w.holder.dispose(false, true);
+  w.holder.dispose(false, false);   // the hidden collider only. false = never free materials (walls share one)
+  // thin instance: the last wall's matrix moves into the freed slot, then the count goes down by one
+  const last = glooIds.length - 1, i = w.idx;
+  if (i !== last) {
+    glooTpl.buf.copyWithin(i * 16, last * 16, last * 16 + 16);
+    const lastId = glooIds[last];
+    glooIds[i] = lastId;
+    const lw = glooWalls.get(lastId);
+    if (lw) lw.idx = i;
+  }
+  glooIds.pop();
+  glooThinUpdate(glooTpl);
 }
 
 function clearGlooWalls() {

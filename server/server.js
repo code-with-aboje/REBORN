@@ -1003,7 +1003,7 @@ async function onChatHistory(socket, msg) {
 //  DARIO'S GLOO WALLS (server decides if a wall may be placed, then tells everyone in that world)
 // ---------------------------------------------------------------
 const GLOO_LIFE_MS = 30000;        // how long a wall lasts (keep in step with GLOO_WALL_LIFETIME in config.js)
-const GLOO_MAX_PER_PLAYER = 20;    // oldest wall goes away when a player goes over this
+const GLOO_MAX_PER_PLAYER = 4;     // each player can have this many walls at once. Placing one more removes his oldest wall
 const GLOO_REACH = 18;              // a wall must be placed this close to its owner (meters)
 const glooWalls = new Map();       // id -> { id, world, owner, x, y, z, f, expiresAt }
 let glooSeq = 1;
