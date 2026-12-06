@@ -1,4 +1,4 @@
-const CACHE = "reborn-v1"; // bump to reborn-v2, v3... on every release
+const CACHE = "reborn-v2"; // bump to reborn-v2, v3... on every release
 
 // Every site that serves your files. Add your R2 custom domain here later.
 const ASSET_HOSTS = [

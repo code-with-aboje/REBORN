@@ -2668,6 +2668,7 @@ function loadGlooTemplate() {
       root, thin, W,
       cap: 64, buf: new Float32Array(64 * 16),     // room for 64 walls, grows by itself
       scale: h > 0 ? C.GLOO_WALL_HEIGHT / h : 1,    // makes the wall GLOO_WALL_HEIGHT meters tall
+      depth: (h > 0 ? C.GLOO_WALL_HEIGHT / h : 1) * (max.z - min.z),   // how thick the wall is, in metres
       cx: (min.x + max.x) / 2, cz: (min.z + max.z) / 2, baseY: min.y   // centre of the base
     };
     if (!thin) return glooTpl;
@@ -2705,6 +2706,28 @@ function glooSpot(dist, side = 0) {      // dist = forward (negative = behind), 
   const z = p.z + Math.cos(facing) * dist - Math.sin(facing) * side;
   const gy = Physics.groundBelow(x, p.y + 3, z);
   return { x, y: gy === null ? p.y : gy, z };
+}
+
+// If a wall already stands on this spot, push the new one further along the way it faces, one wall-thickness at a time,
+// so you can always see there are two walls.
+function glooSeparate(s, f) {
+  const step = glooTpl ? Math.max(0.5, glooTpl.depth * 0.8) : 0.7;   // how far each push is (metres)
+  let moved = false;
+  for (let i = 0; i < 12; i++) {
+    let clash = false;
+    for (const w of glooWalls.values()) {
+      if (w && Math.hypot(w.x - s.x, w.z - s.z) < step * 0.75) { clash = true; break; }
+    }
+    if (!clash) break;
+    s.x += Math.sin(f) * step;
+    s.z += Math.cos(f) * step;
+    moved = true;
+  }
+  if (moved) {
+    const gy = Physics.groundBelow(s.x, Player.group.position.y + 3, s.z);
+    if (gy !== null) s.y = gy;
+  }
+  return s;
 }
 
 // the wall faces the direction it was dragged to (Dario -> wall), not where Dario's body points.
@@ -2752,8 +2775,10 @@ function updateGlooGhost() {
   if (!glooAim) return;
   if (glooAim.ghost) {
     const s = glooSpot(glooAim.dist, glooAim.side);
+    const wf = glooYaw(s);
+    glooSeparate(s, wf);                                         // the preview shows where it will REALLY land
     glooAim.ghost.position.set(s.x, s.y, s.z);
-    glooAim.ghost.rotation.y = glooYaw(s) + C.GLOO_WALL_YAW_OFFSET;
+    glooAim.ghost.rotation.y = wf + C.GLOO_WALL_YAW_OFFSET;
   }
   glooAim.raf = requestAnimationFrame(updateGlooGhost);
 }
@@ -2838,6 +2863,7 @@ function placeGlooWall(dist, side = 0) {
   glooLast = now;
   const s = glooSpot(typeof dist === "number" ? dist : GLOO_DEFAULT, side);
   const wf = glooYaw(s);                // the wall faces the way it was dragged
+  glooSeparate(s, wf);                  // already a wall there? this one lands a bit further out
   socket.send(JSON.stringify({ type: "gloo", x: s.x, y: s.y, z: s.z, f: wf }));
   predictGlooWall(s, wf);           // show it right now, without waiting for the server
 }
@@ -2951,7 +2977,7 @@ async function addGlooWall(m) {
   const col = Physics.addStaticMap([collider]);            // solid: nobody walks through it
   holder.freezeWorldMatrix(); collider.freezeWorldMatrix();   // walls never move: saves work every frame
   const timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
-  glooWalls.set(m.id, { idx, holder, col, timer });
+  glooWalls.set(m.id, { idx, holder, col, timer, x: m.x, z: m.z });
 }
 
 function removeGlooWall(id) {

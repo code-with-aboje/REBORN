@@ -1004,7 +1004,7 @@ async function onChatHistory(socket, msg) {
 // ---------------------------------------------------------------
 const GLOO_LIFE_MS = 30000;        // how long a wall lasts (keep in step with GLOO_WALL_LIFETIME in config.js)
 const GLOO_MAX_PER_PLAYER = 4;     // each player can have this many walls at once. Placing one more removes his oldest wall
-const GLOO_REACH = 18;              // a wall must be placed this close to its owner (meters)
+const GLOO_REACH = 20;              // a wall must be placed this close to its owner (meters)
 const glooWalls = new Map();       // id -> { id, world, owner, x, y, z, f, expiresAt }
 let glooSeq = 1;
 
@@ -1026,7 +1026,7 @@ function placeGloo(s, msg) {
   s.lastGloo = now;
 
   const mine = [...glooWalls.values()].filter(w => w.owner === s.id);
-  if (mine.length >= GLOO_MAX_PER_PLAYER) removeGloo(mine[0].id);
+  while (mine.length >= GLOO_MAX_PER_PLAYER) removeGloo(mine.shift().id);   // oldest first, until there is room for the new one
 
   const w = { id: String(glooSeq++), world: s.world, owner: s.id, x: msg.x, y: msg.y, z: msg.z, f: msg.f, expiresAt: now + GLOO_LIFE_MS };
   glooWalls.set(w.id, w);
@@ -1241,6 +1241,7 @@ wss.on("connection", (socket) => {
   socket.on("close", () => {
     console.log("player disconnected:", socket.id);
     endSkill(socket);   // removes anything his skill left in the world
+    for (const w of [...glooWalls.values()]) if (w.owner === socket.id) removeGloo(w.id);   // his gloo walls go with him (a page refresh = a new player id, so old walls would never count toward the limit)
     byId.delete(socket.id);
     socket.voice = null;   // his voice peers are told on the next voice tick
     if (socket.uid && online.get(socket.uid) === socket) online.delete(socket.uid);
