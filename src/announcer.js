@@ -10,7 +10,7 @@
 // If a file is missing or blocked, the game still loads, that one sound is just silent (see the console).
 
 // ---- numbers you can change ----
-const SFX_BASE = "https://YOUR-R2-PUBLIC-URL/sfx/battle/";   // <-- CHANGE THIS
+const SFX_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/sfx/battle/";
 const EXT = ".mp3";            // the file ending of your sounds (.mp3, .wav, .ogg)
 const VOLUME = 0.9;            // 0 to 1
 // key (what the server sends) -> file name in the bucket, without the ending
