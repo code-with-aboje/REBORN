@@ -1867,6 +1867,9 @@ function update(dt) {
   // input: joystick + keyboard
   const ix = joyX + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
   const iz = joyY + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
+  // Free Fire style: in the air the joystick still moves her (forward = where the camera looks),
+  // but her body does NOT turn while you rotate the camera. She turns only after landing.
+  const airLocked = !grounded && !gliding && !skyActive && !emerging;
   const my = freeLook ? lockYaw : yaw;
   let mx = ix * Math.cos(my) + iz * Math.sin(my);
   let mz = -ix * Math.sin(my) + iz * Math.cos(my);
@@ -1905,13 +1908,15 @@ const baseTop = stance === "lay" ? 0
     hx = (mx / len) * speed * dt;
     hz = (mz / len) * speed * dt;
 
-    // turn toward the walking direction
+    // turn toward the walking direction (only on the ground: no turning in the air)
+    if (!airLocked) {
     const target = Math.atan2(mx, mz) + C.FACING_OFFSET;
     let diff = target - facing;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     facing += diff * Math.min(1, dt * 12);
     Player.group.rotation.y = facing;
+    }
   }
 
   if (firing && stance !== "lay" && !Player.isSliding()) {
@@ -2014,7 +2019,7 @@ let playerShown = true;
 
 let aimBlend = 0;
 const AIM_SHIFT = 0.65;  // battle mode: she stands this many meters to the LEFT of the crosshair (bigger = further apart, negative = right side)
-const AIM_RISE = 0;      // battle mode: crosshair sits this many meters higher than her head. 0 = same height as her head (bigger = she appears lower on screen)
+const AIM_RISE = -0.3;      // battle mode: crosshair sits this many meters higher than her head. 0 = same height as her head (bigger = she appears lower on screen)
 let recoil = 0;
 let wasSliding = false;
 
