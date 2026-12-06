@@ -1,23 +1,23 @@
 // src/leaderboard.js
-// The HIGH SCORES screen of Planet Doom: a big wide TV floating in the sky showing the Top 10.
+// The HIGH SCORES board of Planet Doom: 3 big wide screens joined into a triangle (a triangular prism),
+// floating high in the sky over the CENTRE of Planet Doom. Every screen shows the same Top 10.
 // - Built by doom.js (so it only exists in Planet Doom and is removed when she leaves).
-// - It hangs high in the sky, TV_DIST metres in front of where the camera looks, and it always
-//   faces her. When she turns, it swings round with her (a little smoothed), so it is never left behind.
+// - It stays where it is. It never follows or turns, so walk round it and read it from any side.
 // - Server sends { type:"leaderboard", n, top:[{id,name,score}, ...] } (see server.js).
 //   game.js passes it on with onLeaderboard(msg, myId). Rows slide into their new rank,
 //   scores count up, and a row flashes when its score goes up.
-// - Lightweight: 1 screen + a few boxes, 1 canvas texture that is only redrawn while something moves.
-//   The screen uses a tiny unlit shader, so the Doom lights and fog can't make it dim.
-// - The game uses useRightHandedSystem = true. The screen is turned so that its READABLE side faces her.
-import { Effect, ShaderMaterial, MeshBuilder, TransformNode, DynamicTexture, Texture, Color3 } from "@babylonjs/core";
+// - Lightweight: 3 planes sharing ONE canvas texture that is only redrawn while something moves.
+//   The screens use a tiny unlit shader, so the Doom lights and fog can't make them dim.
+// - The game uses useRightHandedSystem = true. Each screen is turned so that its READABLE side faces outwards.
+import { Effect, ShaderMaterial, Mesh, MeshBuilder, VertexData, TransformNode, DynamicTexture, Texture, Color3 } from "@babylonjs/core";
 
 // ---- numbers you can change ----
-const TV_W = 20;             // screen width (metres). Longer = more like a TV
-const TV_H = 10;             // screen height (metres)
-const TV_DIST = 55;          // how far in front of her it hangs (metres)
-const TV_Y = 24;             // height of the middle of the screen above the ground (metres). Higher = more "in the sky"
-const TURN_SPEED = 6;        // how fast it swings round when she turns (higher = sticks closer to the view)
-const PX_PER_M = 80;         // texture sharpness. 80 = 1600x800. Use 64 for a lighter texture
+const FACE_W = 28;           // width of each of the 3 screens (metres). Also the length of each side of the triangle
+const FACE_H = 14;           // height of each screen (metres)
+const CENTER_X = 0;          // where it hangs: the centre of Planet Doom (the spawn point)
+const CENTER_Z = 0;
+const SKY_Y = 26;            // height of the middle of the screens above the ground (metres). Higher = more "in the sky"
+const PX_PER_M = 68;         // texture sharpness. 68 = 1904x952. Raise for crisper (heavier on phones), lower for lighter
 const BRIGHT = 1.2;          // 1 = texture as drawn, higher = brighter
 const ROWS = 10;             // top 10 (5 on the left, 5 on the right)
 const GROUND_Y = 0;          // keep the same as GROUND_Y in doom.js
@@ -26,8 +26,8 @@ const COUNT_SPEED = 8;       // how fast scores count up
 const REDRAW_FPS = 30;       // texture redraws per second while something is moving
 // --------------------------------
 
-const TEX_W = Math.round(TV_W * PX_PER_M);
-const TEX_H = Math.round(TV_H * PX_PER_M);
+const TEX_W = Math.round(FACE_W * PX_PER_M);
+const TEX_H = Math.round(FACE_H * PX_PER_M);
 
 // layout inside the texture (pixels for a 800 high texture. Everything scales with `u`)
 const L = { margin: 40, colGap: 32, headTop: 28, headH: 90, subY: 144, rowsTop: 176, rowH: 108, rowGap: 12 };
@@ -113,10 +113,10 @@ export function drawFace(ctx, W, H, st) {
   ctx.save();
   if (pulse > 0) { ctx.shadowColor = "#ffc414"; ctx.shadowBlur = 24 * u * pulse; }
   ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = "800 " + Math.round(62 * u) + "px " + FONT;
+  ctx.font = "800 " + Math.round(78 * u) + "px " + FONT;
   ctx.fillText("HIGH SCORES", W / 2, (L.headTop + L.headH / 2 + 2) * u);
   ctx.restore();
-  ctx.fillStyle = "#c3c9d6"; ctx.font = "600 " + Math.round(26 * u) + "px " + FONT;
+  ctx.fillStyle = "#c3c9d6"; ctx.font = "700 " + Math.round(32 * u) + "px " + FONT;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText("PLAYERS IN DOOM: " + (st.n || 0), W / 2, L.subY * u);
 
@@ -125,7 +125,7 @@ export function drawFace(ctx, W, H, st) {
     const s = slot(i);
     ctx.fillStyle = "#0a0c10"; rr(ctx, s.x, s.y, colW, rowH, 6 * u); ctx.fill();
     ctx.strokeStyle = "#20232b"; ctx.lineWidth = 2 * u; rr(ctx, s.x, s.y, colW, rowH, 6 * u); ctx.stroke();
-    ctx.fillStyle = "#2a2e38"; ctx.font = "700 " + Math.round(38 * u) + "px " + FONT;
+    ctx.fillStyle = "#2a2e38"; ctx.font = "700 " + Math.round(44 * u) + "px " + FONT;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(String(i + 1), s.x + 50 * u, s.y + rowH / 2 + 1 * u);
   }
@@ -158,13 +158,13 @@ export function drawFace(ctx, W, H, st) {
     ctx.restore();
 
     // rank tile
-    const tile = 82 * u, tx = x0 + 14 * u, ty = y + (rowH - tile) / 2;
+    const tile = 90 * u, tx = x0 + 14 * u, ty = y + (rowH - tile) / 2;
     ctx.fillStyle = gold ? "#ffc414" : rank === 1 ? "#b4bac8" : rank === 2 ? "#c48a60" : "#3d414c";
     rr(ctx, tx, ty, tile, tile, 6 * u); ctx.fill();
-    if (gold) { ctx.fillStyle = "#2a1c00"; crown(ctx, tx + tile / 2, ty + tile / 2, 1.8 * u); }
+    if (gold) { ctx.fillStyle = "#2a1c00"; crown(ctx, tx + tile / 2, ty + tile / 2, 2.0 * u); }
     else {
       ctx.fillStyle = rank <= 2 ? "#14161c" : "#e6e9f0";
-      ctx.font = "800 " + Math.round(46 * u) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "800 " + Math.round(54 * u) + "px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(String(rank + 1), tx + tile / 2, ty + tile / 2 + 1 * u);
     }
 
@@ -172,11 +172,11 @@ export function drawFace(ctx, W, H, st) {
     const score = Math.round(r.disp).toLocaleString("en-US");
     ctx.textBaseline = "middle";
     ctx.textAlign = "right"; ctx.fillStyle = gold ? "#ffd44d" : "#f2f4f8";
-    ctx.font = "700 " + Math.round((gold ? 48 : 44) * u) + "px " + FONT;
+    ctx.font = "700 " + Math.round((gold ? 58 : 54) * u) + "px " + FONT;
     ctx.fillText(score, x0 + colW - 20 * u, y + rowH / 2 + 1 * u);
     const scoreW = ctx.measureText(score).width;
-    const nameX = tx + tile + 22 * u, maxName = x0 + colW - 20 * u - scoreW - 18 * u - nameX;
-    let size = (gold ? 52 : 46) * u;
+    const nameX = tx + tile + 20 * u, maxName = x0 + colW - 20 * u - scoreW - 18 * u - nameX;
+    let size = (gold ? 60 : 54) * u;
     ctx.textAlign = "left"; ctx.fillStyle = gold ? "#fff1b8" : me ? "#8fe3ff" : "#ffffff";
     ctx.font = "800 " + Math.round(size) + "px " + FONT;
     const name = String(r.name || "PLAYER").toUpperCase();
@@ -227,22 +227,41 @@ export function createLeaderboard(scene) {
 
   // one canvas for the screen
   const tex = new DynamicTexture("lbTex", { width: TEX_W, height: TEX_H }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
-  tex.anisotropicFilteringLevel = 4;
+  tex.anisotropicFilteringLevel = 8;
   const matScreen = new ShaderMaterial("lbFace", scene, "lbFace", { attributes: ["position", "uv"], uniforms: ["worldViewProjection", "bright"], samplers: ["tex"] });
   matScreen.setTexture("tex", tex);
   matScreen.setFloat("bright", BRIGHT);
   matScreen.backFaceCulling = false;     // the readable side is chosen by how we turn the screen (see update)
 
-  // The screen. Its readable side is local +z (we turn it to face her in update).
-  // Everything is built around the middle of the screen, so root.position = middle of the TV.
-  const screen = mk(MeshBuilder.CreatePlane("lbScreen", { width: TV_W, height: TV_H }, scene));
-  screen.material = matScreen; screen.parent = root;
-
-  // thin TV body behind the screen + a white outline around it
-  const body = mk(MeshBuilder.CreateBox("lbBody", { width: TV_W + 0.5, height: TV_H + 0.5, depth: 0.4 }, scene));
-  body.position.set(0, 0, -0.22); body.material = matDark; body.parent = root;
-  const outline = mk(MeshBuilder.CreateBox("lbOutline", { width: TV_W + 0.8, height: TV_H + 0.8, depth: 0.1 }, scene));
-  outline.position.set(0, 0, -0.3); outline.material = matWhite; outline.parent = root;
+  // 3 screens in a triangle. Each one is a plain rectangle; the three meet at the corners.
+  // A screen's readable side is its local +z, and rotation.y = angle turns +z to point outwards.
+  const R = FACE_W / Math.sqrt(3);          // centre of the triangle -> a corner
+  const APO = R / 2;                        // centre of the triangle -> the middle of a side
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
+    const f = mk(MeshBuilder.CreatePlane("lbFace" + i, { width: FACE_W, height: FACE_H }, scene));
+    f.material = matScreen; f.parent = root;
+    f.rotation.y = a;
+    f.position.set(Math.sin(a) * (APO + 0.03), 0, Math.cos(a) * (APO + 0.03));
+  }
+  // white edges (3 corner pillars) and a dark top + bottom, so it looks like one solid triangle
+  const corner = (i) => { const b = Math.PI / 3 + i * Math.PI * 2 / 3; return [Math.sin(b) * R, Math.cos(b) * R]; };
+  for (let i = 0; i < 3; i++) {
+    const [cx, cz] = corner(i);
+    const p = mk(MeshBuilder.CreateBox("lbPillar" + i, { width: 0.35, height: FACE_H + 0.5, depth: 0.35 }, scene));
+    p.material = matWhite; p.parent = root; p.position.set(cx, 0, cz);
+  }
+  const tri = (name, y, mat) => {
+    const m = mk(new Mesh(name, scene));
+    const c = [corner(0), corner(1), corner(2)];
+    const vd = new VertexData();
+    vd.positions = [c[0][0], y, c[0][1], c[1][0], y, c[1][1], c[2][0], y, c[2][1]];
+    vd.indices = [0, 1, 2];
+    vd.applyToMesh(m);
+    m.material = mat; m.parent = root;
+  };
+  tri("lbTop", FACE_H / 2 + 0.25, matWhite);
+  tri("lbBottom", -FACE_H / 2 - 0.25, matDark);
 
   // ---- the data and its animation ----
   const rows = new Map();        // id -> { id, name, score, disp, y, target, alpha, flash, leaving }
@@ -276,26 +295,11 @@ export function createLeaderboard(scene) {
     tex.update();
   }
 
-  let placed = false, ang = 0;     // ang = the direction (compass angle) the TV hangs in, around her
+  // it hangs in one place, over the centre of Planet Doom
+  root.position.set(CENTER_X, GROUND_Y + SKY_Y, CENTER_Z);
+
   function update(dt, pp, cam) {
     dt = Math.min(dt, 0.1);
-
-    // where is she looking? (flat direction of the camera)
-    let target = ang;
-    if (cam && cam.getForwardRay) {
-      const d = cam.getForwardRay(1).direction;
-      if (Math.hypot(d.x, d.z) > 0.2) target = Math.atan2(d.x, d.z);
-    }
-    if (!placed) { ang = target; placed = true; }
-    else {
-      let diff = target - ang;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));          // shortest way round
-      ang += diff * (1 - Math.exp(-dt * TURN_SPEED));
-    }
-
-    // hang it high in the sky in that direction, and turn it so the readable side faces her
-    root.position.set(pp.x + Math.sin(ang) * TV_DIST, GROUND_Y + TV_Y, pp.z + Math.cos(ang) * TV_DIST);
-    root.rotation.y = ang + Math.PI;
 
     // rows slide, fade, count up; flashes fade
     const ks = 1 - Math.exp(-dt * SLIDE_SPEED), ka = 1 - Math.exp(-dt * 7), kc = 1 - Math.exp(-dt * COUNT_SPEED);

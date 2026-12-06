@@ -732,24 +732,23 @@ function bodyHit(c, o, d, dist) {
 //  ANNOUNCER: voice lines for the killer (the client plays them, see announcer.js)
 //  Sent only to the player who earned it: { type:"announce", sound:"headshot" }
 // ---------------------------------------------------------------
-const MULTI_WINDOW = 4000;              // ms: kills this close together count as a double / triple kill
+const STREAK_DOUBLE = 2;                // kills in a row (without dying): no timer, only dying resets it
+const STREAK_TRIPLE = 3;
 const STREAK_UNSTOPPABLE = 5;           // kills in a row (without dying)
 const STREAK_GODLIKE = 8;
 const FIRSTBLOOD_QUIET = 10 * 60 * 1000; // ms without any kill in a world: the next kill is "first blood"
-const CONTACT_RANGE = 40;               // metres: an enemy this close = "contact with enemy"
-const CONTACT_COOLDOWN = 20000;         // ms between two contact calls for the same player
+const CONTACT_MISS = 3;                 // metres: a bullet passing this close to you (or hitting you) = "contact with enemy"
+const CONTACT_COOLDOWN = 8000;          // ms between two contact calls for the same player
 const lastKillIn = {};                  // world -> time of its last kill
 
 function announceKill(victim, killer, kind, zone) {
   const now = Date.now();
-  victim.streak = 0; victim.multi = 0;
+  victim.streak = 0;
   if (killer === victim) return;
   victim.lastKiller = killer.id;                       // so he can get "revenge" later
   const quiet = now - (lastKillIn[victim.world] || 0) > FIRSTBLOOD_QUIET;
   lastKillIn[victim.world] = now;
   killer.streak = (killer.streak || 0) + 1;
-  killer.multi = now - (killer.lastKillAt || 0) < MULTI_WINDOW ? (killer.multi || 0) + 1 : 1;
-  killer.lastKillAt = now;
   const revenge = killer.lastKiller === victim.id;     // he just killed the one who killed him last
   if (revenge) killer.lastKiller = null;
   // a headshot kill plays "headshot" FIRST, then the biggest other line (if the kill earned one)
@@ -757,8 +756,8 @@ function announceKill(victim, killer, kind, zone) {
   if (quiet) sound = "firstblood";
   else if (killer.streak === STREAK_GODLIKE) sound = "god_like";
   else if (killer.streak === STREAK_UNSTOPPABLE) sound = "unstoppable";
-  else if (killer.multi >= 3) sound = "triple_kill";
-  else if (killer.multi === 2) sound = "double_kill";
+  else if (killer.streak === STREAK_TRIPLE) sound = "triple_kill";
+  else if (killer.streak === STREAK_DOUBLE) sound = "double_kill";
   else if (revenge) sound = "revenge";
   const sounds = [];
   if (kind === "bullet" && zone === "head") sounds.push("headshot");
@@ -766,22 +765,25 @@ function announceKill(victim, killer, kind, zone) {
   if (sounds.length) send(killer, { type: "announce", sounds });
 }
 
-// "contact with enemy": checked twice a second, only inside Planet Doom
-setInterval(() => {
+// "contact with enemy": only when somebody SHOOTS AT you (the bullet hits you or passes close)
+function contactCall(p) {
   const now = Date.now();
-  for (const a of wss.clients) {
-    if (a.readyState !== 1 || a.world !== DOOM_WORLD || !a.pos || a.corpse) continue;
-    if (now - (a.lastContact || 0) < CONTACT_COOLDOWN) continue;
-    for (const b of wss.clients) {
-      if (b === a || b.readyState !== 1 || b.world !== a.world || !b.pos || b.corpse) continue;
-      if (Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < CONTACT_RANGE) {
-        a.lastContact = now;
-        send(a, { type: "announce", sounds: ["contact"] });
-        break;
-      }
-    }
+  if (now - (p.lastContact || 0) < CONTACT_COOLDOWN) return;
+  p.lastContact = now;
+  send(p, { type: "announce", sounds: ["contact"] });
+}
+function bulletContacts(shooter, o, d, dist) {
+  const len = Math.hypot(d.x, d.y, d.z) || 1;
+  const dx = d.x / len, dy = d.y / len, dz = d.z / len;
+  for (const c of wss.clients) {
+    if (c === shooter || c.readyState !== 1 || !c.pos || c.hp <= 0 || c.world !== shooter.world) continue;
+    const rx = c.pos.x - o.x, ry = c.pos.y + 1 - o.y, rz = c.pos.z - o.z;   // from the muzzle to his chest
+    const t = rx * dx + ry * dy + rz * dz;                                   // how far along the bullet's path
+    if (t < 0 || t > dist) continue;
+    const px = rx - dx * t, py = ry - dy * t, pz = rz - dz * t;              // how far the path passes from him
+    if (px * px + py * py + pz * pz < CONTACT_MISS * CONTACT_MISS) contactCall(c);
   }
-}, 500);
+}
 
 // one place for damage: shooting and Soul Drain both use it
 function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
@@ -1218,6 +1220,7 @@ wss.on("connection", (socket) => {
       let dist = Math.min(msg.dist, 300);
       dist = Math.min(dist, corridor.blockDistance(socket.world, o, d));   // corridor walls stop shots
       dist = Math.min(dist, clones.blockDistance(socket, o, d, dist));    // clones soak up shots
+      bulletContacts(socket, o, d, dist);                                 // anyone it hits or passes close to hears "contact with enemy"
 
       let best = null, bestT = Infinity, bestZone = "chest";
       for (const c of wss.clients) {
