@@ -728,6 +728,61 @@ function bodyHit(c, o, d, dist) {
   return { t, zone: rel >= body.len * ZONE_CHEST ? "chest" : "legs" };    // neck down to the hips = body (chest), hips down to the toes = legs
 }
 
+// ---------------------------------------------------------------
+//  ANNOUNCER: voice lines for the killer (the client plays them, see announcer.js)
+//  Sent only to the player who earned it: { type:"announce", sound:"headshot" }
+// ---------------------------------------------------------------
+const MULTI_WINDOW = 4000;              // ms: kills this close together count as a double / triple kill
+const STREAK_UNSTOPPABLE = 5;           // kills in a row (without dying)
+const STREAK_GODLIKE = 8;
+const FIRSTBLOOD_QUIET = 10 * 60 * 1000; // ms without any kill in a world: the next kill is "first blood"
+const CONTACT_RANGE = 40;               // metres: an enemy this close = "contact with enemy"
+const CONTACT_COOLDOWN = 20000;         // ms between two contact calls for the same player
+const lastKillIn = {};                  // world -> time of its last kill
+
+function announceKill(victim, killer, kind, zone) {
+  const now = Date.now();
+  victim.streak = 0; victim.multi = 0;
+  if (killer === victim) return;
+  victim.lastKiller = killer.id;                       // so he can get "revenge" later
+  const quiet = now - (lastKillIn[victim.world] || 0) > FIRSTBLOOD_QUIET;
+  lastKillIn[victim.world] = now;
+  killer.streak = (killer.streak || 0) + 1;
+  killer.multi = now - (killer.lastKillAt || 0) < MULTI_WINDOW ? (killer.multi || 0) + 1 : 1;
+  killer.lastKillAt = now;
+  const revenge = killer.lastKiller === victim.id;     // he just killed the one who killed him last
+  if (revenge) killer.lastKiller = null;
+  // a headshot kill plays "headshot" FIRST, then the biggest other line (if the kill earned one)
+  let sound = null;
+  if (quiet) sound = "firstblood";
+  else if (killer.streak === STREAK_GODLIKE) sound = "god_like";
+  else if (killer.streak === STREAK_UNSTOPPABLE) sound = "unstoppable";
+  else if (killer.multi >= 3) sound = "triple_kill";
+  else if (killer.multi === 2) sound = "double_kill";
+  else if (revenge) sound = "revenge";
+  const sounds = [];
+  if (kind === "bullet" && zone === "head") sounds.push("headshot");
+  if (sound) sounds.push(sound);
+  if (sounds.length) send(killer, { type: "announce", sounds });
+}
+
+// "contact with enemy": checked twice a second, only inside Planet Doom
+setInterval(() => {
+  const now = Date.now();
+  for (const a of wss.clients) {
+    if (a.readyState !== 1 || a.world !== DOOM_WORLD || !a.pos || a.corpse) continue;
+    if (now - (a.lastContact || 0) < CONTACT_COOLDOWN) continue;
+    for (const b of wss.clients) {
+      if (b === a || b.readyState !== 1 || b.world !== a.world || !b.pos || b.corpse) continue;
+      if (Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < CONTACT_RANGE) {
+        a.lastContact = now;
+        send(a, { type: "announce", sounds: ["contact"] });
+        break;
+      }
+    }
+  }
+}, 500);
+
 // one place for damage: shooting and Soul Drain both use it
 function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   if (victim.hp <= 0) return;
@@ -736,6 +791,9 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   if (victim.hp > 0) return;
 
   endSkill(victim);   // an active skill stops when its owner dies, cooldown starts
+  if (killer !== victim && killer.uid && killer.world === DOOM_WORLD) killer.score = (killer.score || 0) + SCORE_PER_KILL;
+  boardDirty = true;
+  announceKill(victim, killer, kind, zone);
   broadcast({ type: "kill", victim: victim.id, killer: killer.id,
               x: victim.pos.x, y: victim.pos.y, z: victim.pos.z }, null, victim.world);
   const carried = victim.pendingDc || 0;     // everything the victim was carrying
@@ -761,6 +819,40 @@ const DOOM_WORLD = "doom";       // zone id from zones.js
 const DC_PER_KILL = 25;
 const DC_SHOW_MIN = 100;         // others only see your bounty from this much carried DC
 const DC_COL = "doom_credits";   // your DC column in profiles
+
+// ---------------------------------------------------------------
+//  LEADERBOARD: the HIGH SCORES tower in Planet Doom
+//  Score = kills x SCORE_PER_KILL, counted only while the player is in Planet Doom (it resets when he leaves).
+//  Everyone in Doom gets the Top 10 whenever it changes (checked 4 times a second, sent only if different).
+// ---------------------------------------------------------------
+const SCORE_PER_KILL = 100;   // THE number to change
+const BOARD_SIZE = 10;        // keep the same as ROWS in leaderboard.js
+const BOARD_TICK_MS = 250;
+let boardDirty = false;
+let boardLast = "";
+
+function boardMsg() {
+  const list = [];
+  for (const c of wss.clients) {
+    if (c.readyState !== 1 || c.world !== DOOM_WORLD || !c.uid) continue;   // logged-in players who are in Doom
+    list.push({ id: c.id, name: c.name, score: c.score || 0 });
+  }
+  list.sort((a, b) => b.score - a.score || a.id - b.id);   // same score: the one who came first stays higher
+  return JSON.stringify({ type: "leaderboard", n: list.length, top: list.slice(0, BOARD_SIZE) });
+}
+
+function sendBoard(s) {
+  if (s.readyState === 1) s.send(boardMsg());
+}
+
+setInterval(() => {
+  if (!boardDirty) return;
+  boardDirty = false;
+  const out = boardMsg();
+  if (out === boardLast) return;
+  boardLast = out;
+  for (const c of wss.clients) if (c.readyState === 1 && c.world === DOOM_WORLD) c.send(out);
+}, BOARD_TICK_MS);
 
 // tells the owner what they carry, and (above the threshold) tells everyone in Doom
 function announceCarry(s) {
@@ -1001,6 +1093,7 @@ wss.on("connection", (socket) => {
   socket.coins = 0;
   socket.dc = 0;
   socket.pendingDc = 0;
+  socket.score = 0;        // Planet Doom score (see LEADERBOARD)
   socket.portal = null;
   socket.uid = null;
   socket.name = "PLAYER";
@@ -1049,6 +1142,9 @@ wss.on("connection", (socket) => {
       }
       broadcast({ type: "leave", id: socket.id }, socket, socket.world);   // old world: he disappears
       socket.world = newWorld;
+      socket.score = 0;                                  // the score is per visit to Planet Doom
+      boardDirty = true;                                 // the board changes for whoever is in Doom
+      if (newWorld === DOOM_WORLD) sendBoard(socket);    // he gets the board straight away
       socket.pos = null;
       socket.lastState = null;
       // new world: forget who he could see. The range filter shows him the ones near him on his first move
@@ -1145,6 +1241,7 @@ wss.on("connection", (socket) => {
     byId.delete(socket.id);
     socket.voice = null;   // his voice peers are told on the next voice tick
     if (socket.uid && online.get(socket.uid) === socket) online.delete(socket.uid);
+    boardDirty = true;   // he leaves the board
     const call = calls.get(socket.id);
     if (call) endCall(call, "call-ended");   // the other player is not left stuck on "Ringing"
     broadcast({ type: "leave", id: socket.id }, null, socket.world);

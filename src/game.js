@@ -26,8 +26,10 @@ import { onClones, tickClones, swapClone, cloneDots, clearClones, makeCloneButto
 import { onDrain, tickDrain, clearDrain, prewarmDrain } from "./drain.js";
 import { onHitFx, tickHitFx, clearHitFx, prewarmHitFx } from "./hitfx.js";
 import { aimZone } from "./aimlock.js";
+import { onLeaderboard } from "./leaderboard.js";
 import { tuneNode } from "./guntune.js";
 import { showHitMarker } from "./hitmarker.js";
+import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -422,6 +424,7 @@ socket.onmessage = (e) => {
 
 
   if (msg.type === "welcome") { myId = msg.id; return; }
+  if (msg.type === "leaderboard") { onLeaderboard(msg, myId); return; }   // HIGH SCORES tower in Planet Doom
   if (msg.type === "chat_history") { toSocial(msg); return; }
   if (msg.type === "presence") { toSocial(msg); return; }   // who is online, for the friends list
   if (msg.type === "coins") helloOk = true;   // the server only sends this after a good hello
@@ -524,6 +527,9 @@ if (msg.type === "kill") {
   if (msg.victim === myId) { Player.group.setEnabled(false); playerShown = false; }
   else if (others[msg.victim]) { others[msg.victim].dead = true; others[msg.victim].group.setEnabled(false); }
 }
+
+// the server tells ME which voice line to play (headshot, double_kill, ...), see announceKill in server.js
+if (msg.type === "announce") Announcer.announce(msg.sounds || msg.sound);   // a list plays one after the other
 
 if (msg.type === "loot") {
   spawnLoot(msg.coins);
@@ -1683,7 +1689,8 @@ async function loadWorld() {
   // no ground_tile.glb any more: the ground is made in code (createEndlessGround)
   await Promise.all([
     Physics.initPhysics(),
-    Player.loadCharacter(scene)
+    Player.loadCharacter(scene),
+    Announcer.loadAnnouncer()      // downloads the battle sfx from R2 (never fails the load)
   ]);
   window.setLoadProgress?.(0.55);
   // warm up Dario's gloo wall now (download + parse, kept hidden) so the first throw doesn't lag
@@ -1834,7 +1841,7 @@ function tickOthers(dt) {
 
 // ---------------------------------------------------------------
 //  EACH FRAME
-// ---------------------------------------------------------------
+
 function update(dt) {
   dt = Math.min(dt, 0.05);
   updateLoot(dt);

@@ -9,12 +9,14 @@
 import { Effect, ShaderMaterial, Mesh, MeshBuilder, Vector2, Vector3, Color3, Color4, ParticleSystem, DynamicTexture } from "@babylonjs/core";
 import { snowWeight } from "./biome.js";
 import { createSnow } from "./snow.js";
+import { createLeaderboard } from "./leaderboard.js";
 
 // ---- switches ----
 const USE_BOULDERS = true;  // dark snowy rocks around the spawn (decoration only, no collision)
 const USE_DUST = true;      // pale dust drifting around you (fades out inside the snow lands)
 const USE_LIGHTS = true;    // make the character lighting cold and dim to match the sky
 const USE_FOG = true;       // the far ground fades into the haze
+const USE_BOARD = true;     // the HIGH SCORES tower that follows the player (only exists in Planet Doom)
 const USE_SNOW = true;      // the snow lands (set false to get the old Doom back, nothing else changes)
 // ---- numbers you can change ----
 const GROUND_Y = 0;                    // height of the ground
@@ -176,6 +178,9 @@ export function initDoom(scene, opts = {}) {
   // the snow lands: ground tiles, trees, snowfall
   const snow = USE_SNOW ? createSnow(scene) : null;
 
+  // the HIGH SCORES tower (data comes from the server, see onLeaderboard in game.js)
+  const board = USE_BOARD ? createLeaderboard(scene) : null;
+
   // cold, dim light on the character (we remember the old values so we can put them back)
   const hemi = scene.getLightByName("hemi");
   const sun = scene.getLightByName("sun");
@@ -205,7 +210,8 @@ export function initDoom(scene, opts = {}) {
   const fogSE = new Vector2(FOG_START, FOG_END);
   let t = 0;
   const observer = scene.onBeforeRenderObservable.add(() => {
-    t += scene.getEngine().getDeltaTime() / 1000;
+    const dt = scene.getEngine().getDeltaTime() / 1000;
+    t += dt;
     const c = cam();
     if (!c) return;
     const p = getPos();
@@ -237,6 +243,7 @@ export function initDoom(scene, opts = {}) {
     }
     if (ps) { dustPos.copyFrom(c.position); ps.emitRate = DUST_RATE * (1 - sw); }
     if (snow) snow.update(p, c.position, sw);
+    if (board) board.update(dt, p, c);
   });
 
   // call this to remove Planet Doom again
@@ -249,6 +256,7 @@ export function initDoom(scene, opts = {}) {
     if (ps) { ps.stop(); ps.dispose(); }
     if (dotTex) dotTex.dispose();
     if (snow) snow.dispose();
+    if (board) board.dispose();
     if (saved.hemi && hemi) { hemi.intensity = saved.hemi.i; hemi.diffuse = saved.hemi.d; hemi.groundColor = saved.hemi.g; }
     if (saved.sun && sun) { sun.intensity = saved.sun.i; sun.diffuse = saved.sun.d; sun.direction = saved.sun.dir; }
     scene.fogMode = oldFog.mode;
