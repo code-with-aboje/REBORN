@@ -23,11 +23,7 @@ const BACK_FIX = { pos: [-5.7705, -2.6584, -22.987], rot: [-1.7802, 2.5307, 0.57
 // bone names (cleaned: lowercase, no punctuation) the gun can be slung on, first one found is used
 const BACK_BONES = ["spine2", "spine3", "upperchest", "chest", "spine1", "spine"];
 
-// hang time at the top of a jump (game.js reads these two too, so the jump clip always matches the real air time)
-export const HANG_ZONE = 0.4;        // the top part of the jump where she floats (fraction of jump speed)
-export const HANG_GRAVITY = 0.25;    // gravity during that float (smaller = floats longer, 1 = no float)
-// how long a jump lasts (seconds), including the float at the top
-const JUMP_AIR_TIME = (2 * JUMP_SPEED * Math.sqrt(K) / GRAVITY) * (HANG_ZONE / HANG_GRAVITY + (1 - HANG_ZONE));
+const JUMP_AIR_TIME = 2 * JUMP_SPEED * Math.sqrt(K) / GRAVITY;   // how long a jump lasts (seconds)
 const JUMP_MAX_SPEED = 1;    // the jump clip never plays faster than this, however long the clip is (1 = normal speed)
 const JUMP_ANIM_SCALE = 0.7;   // jump animation speed: 1 = clip fits the jump exactly, lower = slower, higher = faster
 // ---- RIFLE ANIMATIONS (used while the gun is in her hand) ----
@@ -436,6 +432,17 @@ export class Character {
   isSliding() { return this.sliding; }
 
   // ---------- every frame ----------
+  // shooting while moving sideways with the rifle out: returns the strafe clip name, or null
+  strafeName(s) {
+    if (!this.gunInHand || !s.moving || this.shootTimer <= 0 || s.moveAngle === undefined || s.stance !== "stand") return null;
+    let rel = s.moveAngle - s.facing;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    const side = Math.abs(rel);
+    if (side > STRAFE_MIN && side < STRAFE_MAX) return rel > 0 ? "rifleStrafeRight" : "rifleStrafeLeft";
+    return null;
+  }
+
   pickState(s) {
     const rifle = this.gunInHand;   // gun in her hand = rifle animations
     if (!s.grounded) {
@@ -446,14 +453,8 @@ export class Character {
     if (s.stance === "lay") return "layIdle";
     if (s.stance === "crouch") return s.moving ? "crouchWalk" : "crouchIdle";
     if (s.moving) {
-      // shooting while moving left/right: she faces the aim, so play the strafe clip
-      if (rifle && this.shootTimer > 0 && s.moveAngle !== undefined) {
-        let rel = s.moveAngle - s.facing;
-        while (rel > Math.PI) rel -= Math.PI * 2;
-        while (rel < -Math.PI) rel += Math.PI * 2;
-        const side = Math.abs(rel);
-        if (side > STRAFE_MIN && side < STRAFE_MAX) return rel > 0 ? "rifleStrafeRight" : "rifleStrafeLeft";
-      }
+      const strafe = this.strafeName(s);   // shooting while moving left/right: she faces the aim, so play the strafe clip
+      if (strafe) return strafe;
       if (rifle) return s.sprint ? "rifleRun" : "rifleWalk";
       return s.sprint ? "run" : "walk";
     }
@@ -506,7 +507,7 @@ export class Character {
     let name = this.sliding ? "slide"
       : (this.throwTimer > 0 && canAct && this.actions.throwWall) ? "throwWall"
       : (this.reloadTimer > 0 && canAct) ? (s.moving ? "reload" : "standReload")
-      : (this.shootTimer > 0 && canAct) ? "standShoot"
+      : (this.shootTimer > 0 && canAct) ? (this.strafeName(s) || "standShoot")
       : this.pickState(s);
     while (!this.actions[name] && FALLBACK[name]) name = FALLBACK[name];
     // an emote keeps playing until it ends or the player moves, jumps, shoots, reloads, or lies down

@@ -998,8 +998,6 @@ let facing = 0, vy = 0, grounded = false;
 const AIR_TURN_BOOST = 1.3;   // camera sensitivity while in the air (1 = same as ground, bigger = faster)
 const AIR_MOVE_MULT = 1.6;    // how fast the joystick moves her in the air (bigger = more noticeable)
 const AIR_MIN_SPEED = C.SPRINT_SPEED;   // in the air she never moves slower than this when you push the joystick
-const HANG_ZONE = Player.HANG_ZONE;          // float settings live in player.js so the jump animation matches the air time
-const HANG_GRAVITY = Player.HANG_GRAVITY;
 let jumpedUp = false;         // true from the moment she jumps until she lands
 let stance = "stand";            // "stand" | "crouch" | "lay"
 let sprintOn = false;
@@ -1976,10 +1974,7 @@ const baseTop = stance === "lay" ? 0
       vy -= C.GRAVITY * (SKY_FALL_MULT - 1) * dt;
     }
   }
-  // hang time: near the top of a jump gravity is weaker, so she floats a moment like in Free Fire
-  let gMul = 1;
-  if (jumpedUp && !grounded && !gliding && !skyActive && Math.abs(vy) < C.JUMP_SPEED * Math.sqrt(C.K) * HANG_ZONE) gMul = HANG_GRAVITY;
-  vy = Math.max(vy - C.GRAVITY * gMul * dt, -40);
+  vy = Math.max(vy - C.GRAVITY * dt, -40);
 if (gliding) {
   const h = Player.group.position.y - dropBaseY;
   const s = Math.min(1, Math.max(0, h / BRAKE_H));
