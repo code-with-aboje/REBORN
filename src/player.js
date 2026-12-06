@@ -23,16 +23,36 @@ const BACK_FIX = { pos: [-5.7705, -2.6584, -22.987], rot: [-1.7802, 2.5307, 0.57
 // bone names (cleaned: lowercase, no punctuation) the gun can be slung on, first one found is used
 const BACK_BONES = ["spine2", "spine3", "upperchest", "chest", "spine1", "spine"];
 
-const JUMP_AIR_TIME = 2 * JUMP_SPEED * Math.sqrt(K) / GRAVITY;   // how long a jump lasts (seconds)
+// hang time at the top of a jump (game.js reads these two too, so the jump clip always matches the real air time)
+export const HANG_ZONE = 0.4;        // the top part of the jump where she floats (fraction of jump speed)
+export const HANG_GRAVITY = 0.25;    // gravity during that float (smaller = floats longer, 1 = no float)
+// how long a jump lasts (seconds), including the float at the top
+const JUMP_AIR_TIME = (2 * JUMP_SPEED * Math.sqrt(K) / GRAVITY) * (HANG_ZONE / HANG_GRAVITY + (1 - HANG_ZONE));
 const JUMP_MAX_SPEED = 1;    // the jump clip never plays faster than this, however long the clip is (1 = normal speed)
 const JUMP_ANIM_SCALE = 0.7;   // jump animation speed: 1 = clip fits the jump exactly, lower = slower, higher = faster
+// ---- RIFLE ANIMATIONS (used while the gun is in her hand) ----
+// These are DEFAULT file names inside your animation folder. Rename them to match your files,
+// or add the same keys to ANIMS in config.js (config.js wins if both exist).
+// A missing file is fine: that clip falls back to the normal one (see FALLBACK below).
+const RIFLE_ANIMS = {
+  rifleIdle: "rifleIdle.glb",
+  rifleWalk: "rifleWalk.glb",
+  rifleRun: "rifleRun.glb",
+  rifleJump: "rifleJump.glb",
+  rifleStrafeLeft: "rifleStrafeLeft.glb",
+  rifleStrafeRight: "rifleStrafeRight.glb",
+};
+const ALL_ANIMS = { ...RIFLE_ANIMS, ...ANIMS };
+const STRAFE_MIN = 0.7, STRAFE_MAX = 2.45;   // radians (about 40 to 140 degrees): how sideways the joystick must be to strafe
 const FPS = 60;                                             // Babylon reads glTF animations at 60 frames per second
 const DEBUG_ANIM = false;   // logs every animation switch in the console. Set to false when done testing
 const BLEND = 0.08;                                         // how fast animations blend into each other
-const ONCE = new Set(["jump", "land", "slide", "reload", "standReload", "throwWall"]);
+const ONCE = new Set(["jump", "rifleJump", "land", "slide", "reload", "standReload", "throwWall"]);
 const FALLBACK = {
   run: "walk", crouchWalk: "crouchIdle", crouchIdle: "idle",
   layIdle: "idle", jump: "fall", fall: "idle", land: "idle",
+  rifleIdle: "idle", rifleWalk: "walk", rifleRun: "run", rifleJump: "jump",
+  rifleStrafeLeft: "rifleWalk", rifleStrafeRight: "rifleWalk",
   slide: "run", standShoot: "shoot", reload: "idle", standReload: "reload", throwWall: "idle"
 };
 // ground speed (m/s) at which each clip plays at normal speed. Raise a number = slower clip, lower = faster clip.
@@ -208,7 +228,7 @@ export class Character {
   // loads one GLB per action and takes the first clip from each
   async loadClips() {
     const containers = {};
-    const files = [...new Set(Object.values(ANIMS))];   // each file loaded once, even if used twice
+    const files = [...new Set(Object.values(ALL_ANIMS))];   // each file loaded once, even if used twice
 
     await Promise.all(files.map(async file => {
       try {
@@ -223,8 +243,8 @@ export class Character {
       return;
     }
 
-    for (const key of Object.keys(ANIMS)) {
-      const container = containers[ANIMS[key]];
+    for (const key of Object.keys(ALL_ANIMS)) {
+      const container = containers[ALL_ANIMS[key]];
       const src = container && container.animationGroups[0];
       if (!src) { console.warn("No clip found for:", key, ANIMS[key]); continue; }
       this.actions[key] = this.retarget(src, key);
@@ -417,15 +437,27 @@ export class Character {
 
   // ---------- every frame ----------
   pickState(s) {
+    const rifle = this.gunInHand;   // gun in her hand = rifle animations
     if (!s.grounded) {
       if (s.dropping) return "fall";   // only the initial sky drop plays the fall animation
-      if (this.airTime > 0.12) return "jump";   // ignore tiny 1-frame "not grounded" flickers while running
+      if (this.airTime > 0.12) return rifle ? "rifleJump" : "jump";   // ignore tiny 1-frame "not grounded" flickers while running
     }
     if (this.landTimer > 0 && !s.moving) return "land";
     if (s.stance === "lay") return "layIdle";
     if (s.stance === "crouch") return s.moving ? "crouchWalk" : "crouchIdle";
-    if (s.moving) return s.sprint ? "run" : "walk";
-    return "idle";
+    if (s.moving) {
+      // shooting while moving left/right: she faces the aim, so play the strafe clip
+      if (rifle && this.shootTimer > 0 && s.moveAngle !== undefined) {
+        let rel = s.moveAngle - s.facing;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        const side = Math.abs(rel);
+        if (side > STRAFE_MIN && side < STRAFE_MAX) return rel > 0 ? "rifleStrafeRight" : "rifleStrafeLeft";
+      }
+      if (rifle) return s.sprint ? "rifleRun" : "rifleWalk";
+      return s.sprint ? "run" : "walk";
+    }
+    return rifle ? "rifleIdle" : "idle";
   }
 
   switchTo(name) {
@@ -486,12 +518,14 @@ export class Character {
 
     const cur = this.current, cn = this.currentName;
     if (cur) {
-      if (cn === "run") {
+      if (cn === "run" || cn === "rifleRun") {
         cur.speedRatio = Math.min(2.5, Math.max(0.5, s.speed / (ANIM_SPEED.run * K)));
+      } else if (cn === "rifleWalk" || cn === "rifleStrafeLeft" || cn === "rifleStrafeRight") {
+        cur.speedRatio = Math.min(1.3, Math.max(0.4, s.speed / (ANIM_SPEED.walk * K)));
       } else if (ANIM_SPEED[cn]) {
         cur.speedRatio = Math.min(1.3, Math.max(0.4, s.speed / (ANIM_SPEED[cn] * K)));
       }
-      if (cn === "jump") cur.speedRatio = Math.min(JUMP_MAX_SPEED, dur(cur) / JUMP_AIR_TIME * JUMP_ANIM_SCALE);
+      if (cn === "jump" || cn === "rifleJump") cur.speedRatio = Math.min(JUMP_MAX_SPEED, dur(cur) / JUMP_AIR_TIME * JUMP_ANIM_SCALE);
       if (cn === "reload" || cn === "standReload") cur.speedRatio = Math.min(1, dur(cur) / this.reloadDur);
     }
 

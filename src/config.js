@@ -18,19 +18,26 @@ export const ANIM_DIR = ASSET_BASE + "animations/";
 export const ANIMS = {
   idle:        "idle2.glb",
   walk:        "walking.glb",
-  run:         "run4.glb",               // or "running.glb", try both and keep the one you like
+  run:         "run4.glb",
   crouchIdle:  "crouch_idle.glb",
   crouchWalk:  "crouch_walk.glb",
   layIdle:     "laying_Idle.glb",
-  jump:        "Standing_Torch_Jump.glb",             // keep the capital J, it matches your file name
+  jump:        "Standing_Torch_Jump.glb",
   fall:        "sky_dive.glb",
   land:        "falling_to_landing.glb",
   shoot:       "shoot.glb",
   standShoot:  "stand_shooting.glb",
   reload:      "reload.glb",
   standReload: "stand_reload.glb",
-  slide:       "slide.glb"
-  // throwWall:   "throw.glb",              // Dario's gloo wall throw: upload your file to animations/ and put its exact name here
+  slide:       "slide.glb",
+
+  // rifle set (used while the gun is in her hand). Change the names to your real files.
+  rifleIdle:        "rifle_idle.glb",
+  rifleWalk:        "rifle_walk.glb",
+  rifleRun:         "rifle_run.glb",
+  rifleJump:        "rifle_jump.glb",
+  rifleStrafeLeft:  "rifle_strafe_left.glb",
+  rifleStrafeRight: "rifle_strafe_right.glb"
 };
 // helper so main code can do: loader.load(animUrl("idle"))
 export const animUrl = (key) => ANIM_DIR + ANIMS[key];

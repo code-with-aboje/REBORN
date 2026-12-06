@@ -994,6 +994,13 @@ function updateLoot(dt) {
 
 
 let facing = 0, vy = 0, grounded = false;
+// ---- JUMP FEEL (Free Fire style) - tune these ----
+const AIR_TURN_BOOST = 1.8;   // camera sensitivity while in the air (1 = same as ground, bigger = faster)
+const AIR_MOVE_MULT = 1.6;    // how fast the joystick moves her in the air (bigger = more noticeable)
+const AIR_MIN_SPEED = C.SPRINT_SPEED;   // in the air she never moves slower than this when you push the joystick
+const HANG_ZONE = Player.HANG_ZONE;          // float settings live in player.js so the jump animation matches the air time
+const HANG_GRAVITY = Player.HANG_GRAVITY;
+let jumpedUp = false;         // true from the moment she jumps until she lands
 let stance = "stand";            // "stand" | "crouch" | "lay"
 let sprintOn = false;
 const eyeEl = document.getElementById("btnEye");
@@ -1389,7 +1396,8 @@ function setupInput(canvas) {
     return { x: x / pointers.size, y: y / pointers.size };
   };
   const turn = (dx, dy, k = 1) => {
-    yaw -= dx * 0.006 * k;
+    const air = (!grounded && !gliding) ? AIR_TURN_BOOST : 1;     // faster camera while jumping
+    yaw -= dx * 0.006 * k * air;
     pitch = Math.max(gliding ? -1.3 : -0.5, Math.min(1.2, pitch + dy * 0.005 * k));
   };
 
@@ -1694,7 +1702,7 @@ async function loadWorld() {
   ]);
   window.setLoadProgress?.(0.55);
   // warm up Dario's gloo wall now (download + parse, kept hidden) so the first throw doesn't lag
-  if (window.selectedCharacter === "dario") await loadGlooTemplate();
+  if (window.selectedCharacter === "dario") { await loadGlooTemplate(); await getGlooGhost(); }
   window.setLoadProgress?.(0.62);
   const cityRoot = new TransformNode("city_root", scene);
   const mapRes = { meshes: [], animationGroups: [] };
@@ -1905,8 +1913,10 @@ const baseTop = stance === "lay" ? 0
   if (moving) {
     const amount = Math.min(len, 1);
     speed = topSpeed * amount;
-    hx = (mx / len) * speed * dt;
-    hz = (mz / len) * speed * dt;
+    let moveSpeed = speed;
+    if (airLocked) moveSpeed = Math.max(topSpeed, AIR_MIN_SPEED) * AIR_MOVE_MULT * amount;   // clear movement in the air
+    hx = (mx / len) * moveSpeed * dt;
+    hz = (mz / len) * moveSpeed * dt;
 
     // turn toward the walking direction (only on the ground: no turning in the air)
     if (!airLocked) {
@@ -1942,7 +1952,7 @@ const baseTop = stance === "lay" ? 0
     hz = Math.cos(facing) * EMERGE_SPEED * dt;
   }
   // gravity + jumping, then let Rapier move the capsule (walls, stairs, slopes)
-  if (jumpReq && grounded && stance === "stand") vy = C.JUMP_SPEED * Math.sqrt(C.K);
+  if (jumpReq && grounded && stance === "stand") { vy = C.JUMP_SPEED * Math.sqrt(C.K); jumpedUp = true; }
   if (skyBoostReq) {                                   // Maeto's Skybreak
     skyBoostReq = false;
     vy = C.JUMP_SPEED * Math.sqrt(C.K) * SKY_BOOST;
@@ -1966,7 +1976,10 @@ const baseTop = stance === "lay" ? 0
       vy -= C.GRAVITY * (SKY_FALL_MULT - 1) * dt;
     }
   }
-  vy = Math.max(vy - C.GRAVITY * dt, -40);
+  // hang time: near the top of a jump gravity is weaker, so she floats a moment like in Free Fire
+  let gMul = 1;
+  if (jumpedUp && !grounded && !gliding && !skyActive && Math.abs(vy) < C.JUMP_SPEED * Math.sqrt(C.K) * HANG_ZONE) gMul = HANG_GRAVITY;
+  vy = Math.max(vy - C.GRAVITY * gMul * dt, -40);
 if (gliding) {
   const h = Player.group.position.y - dropBaseY;
   const s = Math.min(1, Math.max(0, h / BRAKE_H));
@@ -1977,6 +1990,7 @@ if (gliding) {
 
   const res = Physics.move(hx, vy * dt, hz);
   grounded = res.grounded;
+  if (grounded && vy <= 0) jumpedUp = false;
 if (glideGrace > 0) glideGrace -= dt;
 if (grounded && glideGrace <= 0) gliding = false;
   updateDropFog();
@@ -1990,7 +2004,8 @@ if (grounded && glideGrace <= 0) gliding = false;
   updateBuildColliders(dt, Player.group.position.x, Player.group.position.z);
   if (Player.group.position.y < mapBox.min.y - 50) respawn();       // fell off the map
 
-  Player.update(dt, { grounded, vy: vyNow, speed, moving, stance, sprint: sprinting, facing, dropping: gliding });
+  Player.update(dt, { grounded, vy: vyNow, speed, moving, stance, sprint: sprinting, facing, dropping: gliding,
+    moveAngle: moving ? Math.atan2(mx, mz) + C.FACING_OFFSET : facing });   // joystick direction, same convention as facing (for strafing)
 netState = {
   facing, stance, moving, sprint: !!sprinting, grounded, speed,
   vy: vyNow,
@@ -2629,14 +2644,6 @@ function loadGlooTemplate() {
   glooLoading = loadModel(C.GLOO_WALL_URL).then(res => {
     res.animationGroups.forEach(g => g.stop());
     const root = res.meshes[0];
-    // keep the glass see-through: by default the sky reflection ignores the wall's transparency,
-    // so once the environment texture loads the wall turns white
-    for (const m of res.meshes) {
-      const mat = m.material;
-      if (!mat) continue;
-      if ("useRadianceOverAlpha" in mat) { mat.useRadianceOverAlpha = false; mat.useSpecularOverAlpha = false; }
-      if ("environmentIntensity" in mat) mat.environmentIntensity = 0.35;
-    }
     updateTree(root);
     const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);
     for (const m of res.meshes) {
@@ -2647,6 +2654,8 @@ function loadGlooTemplate() {
     }
     const h = max.y - min.y;
     root.setEnabled(false);   // the template itself is never drawn
+    // compile the wall shader now, not on the first throw
+    for (const m of res.meshes) if (m.material && m.material.forceCompilationAsync) m.material.forceCompilationAsync(m).catch(() => {});
     glooTpl = {
       root,
       scale: h > 0 ? C.GLOO_WALL_HEIGHT / h : 1,    // makes the wall GLOO_WALL_HEIGHT meters tall
@@ -2663,24 +2672,43 @@ function loadGlooTemplate() {
 
 // ---- HOLD TO AIM, RELEASE TO DROP (like Free Fire) ----
 // Hold the button: a see-through ghost wall appears in front of Dario.
-// Drag your finger UP to push it farther, DOWN to pull it closer. Let go and the wall drops there.
+// Drag the knob UP to push it farther, DOWN to pull it closer (or behind you), LEFT / RIGHT to move it sideways. Let go and the wall drops there.
 // A quick tap drops it at the default distance.
 const GLOO_DEFAULT = 6;      // meters in front of Dario on a plain tap
 const GLOO_THROW_DELAY = 0; // ms between the throw animation starting and the wall appearing (match it to the moment his hand lets go)
 const GLOO_MIN = 3;          // closest the wall can be dropped
 const GLOO_MAX = 16;         // farthest the wall can be dropped
-let glooAim = null;          // { id, startY, dist, ghost, raf } while the button is held
+const GLOO_BACK = 3;         // how far BEHIND Dario it can be dropped (drag down past the middle). 0 = never behind him
+const GLOO_SIDE_MAX = 8;     // farthest left / right
+const GLOO_DRAG_PX = 110;    // finger travel in pixels for the full range = size of the ring. SMALLER = MORE SENSITIVE
+let glooAim = null;          // { id, startX, startY, dist, side, ghost, raf } while the button is held
+let glooNub = null;          // the ring + knob shown under the finger while aiming
 
 // where a wall at `dist` meters in front of Dario would stand
-function glooSpot(dist) {
+function glooSpot(dist, side = 0) {      // dist = forward (negative = behind), side = right (negative = left)
   const p = Player.group.position;
-  const x = p.x + Math.sin(facing) * dist;
-  const z = p.z + Math.cos(facing) * dist;
+  const x = p.x + Math.sin(facing) * dist + Math.cos(facing) * side;
+  const z = p.z + Math.cos(facing) * dist - Math.sin(facing) * side;
   const gy = Physics.groundBelow(x, p.y + 3, z);
   return { x, y: gy === null ? p.y : gy, z };
 }
 
+// the wall faces the direction it was dragged to (Dario -> wall), not where Dario's body points.
+// A plain tap drops it straight ahead, same as before.
+function glooYaw(s) {
+  const p = Player.group.position;
+  const dx = s.x - p.x, dz = s.z - p.z;
+  if (Math.hypot(dx, dz) < 0.5) return facing;
+  return Math.atan2(dx, dz);
+}
+
 // builds the see-through preview (own materials, so the real walls are not affected)
+let glooGhostNode = null, glooGhostBuilding = null;
+function getGlooGhost() {                       // built once, then reused: pressing the button never has to build anything
+  if (glooGhostNode) return Promise.resolve(glooGhostNode);
+  if (!glooGhostBuilding) glooGhostBuilding = makeGlooGhost().then(g => { glooGhostNode = g; return g; });
+  return glooGhostBuilding;
+}
 async function makeGlooGhost() {
   const tpl = await loadGlooTemplate();
   if (!tpl) return null;
@@ -2699,17 +2727,19 @@ async function makeGlooGhost() {
       mat.alpha = 0.28;
       if ("emissiveColor" in mat) mat.emissiveColor = new Color3(0.25, 0.75, 1);
       m.material = mat;
+      if (mat.forceCompilationAsync) mat.forceCompilationAsync(m).catch(() => {});   // compile the see-through shader early too
     }
   }
+  holder.setEnabled(false);                    // hidden until the button is held
   return holder;
 }
 
 function updateGlooGhost() {
   if (!glooAim) return;
   if (glooAim.ghost) {
-    const s = glooSpot(glooAim.dist);
+    const s = glooSpot(glooAim.dist, glooAim.side);
     glooAim.ghost.position.set(s.x, s.y, s.z);
-    glooAim.ghost.rotation.y = facing + C.GLOO_WALL_YAW_OFFSET;
+    glooAim.ghost.rotation.y = glooYaw(s) + C.GLOO_WALL_YAW_OFFSET;
   }
   glooAim.raf = requestAnimationFrame(updateGlooGhost);
 }
@@ -2721,37 +2751,69 @@ function startGlooAim(e) {
   e.preventDefault(); e.stopPropagation();
   if (glooAim) endGlooAim(false);
   glooBtn.setPointerCapture(e.pointerId);
-  glooAim = { id: e.pointerId, startY: e.clientY, dist: GLOO_DEFAULT, ghost: null, raf: 0 };
+  glooAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, dist: GLOO_DEFAULT, side: 0, ghost: null, raf: 0 };
+  showGlooNub(e.clientX, e.clientY);
   const mine = glooAim;
-  makeGlooGhost().then(g => {
-    if (!g) return;
-    if (glooAim !== mine) { g.dispose(false, true); return; }   // released before it finished loading
+  getGlooGhost().then(g => {
+    if (!g || glooAim !== mine) return;
     mine.ghost = g;
+    g.setEnabled(true);
   });
   updateGlooGhost();
 }
 
+// the ring and knob under the finger, like the joystick: the knob follows the finger inside the ring
+function showGlooNub(x, y) {
+  hideGlooNub();
+  const R = GLOO_DRAG_PX;
+  const ring = document.createElement("div");
+  ring.style.cssText = "position:fixed;pointer-events:none;z-index:99999;border-radius:50%;" +
+    "border:2px solid rgba(255,255,255,0.55);background:rgba(255,255,255,0.12);" +
+    "width:" + (R * 2) + "px;height:" + (R * 2) + "px;left:" + (x - R) + "px;top:" + (y - R) + "px;";
+  const knob = document.createElement("div");
+  knob.style.cssText = "position:absolute;border-radius:50%;width:46px;height:46px;left:" + (R - 23) + "px;top:" + (R - 23) + "px;" +
+    "background:rgba(255,255,255,0.85);box-shadow:0 0 8px rgba(0,0,0,0.5);";
+  ring.appendChild(knob);
+  document.body.appendChild(ring);
+  glooNub = { ring, knob };
+}
+function hideGlooNub() {
+  if (glooNub) { glooNub.ring.remove(); glooNub = null; }
+}
+
 function moveGlooAim(e) {
   if (!glooAim || e.pointerId !== glooAim.id) return;
-  const range = Math.max(160, window.innerHeight * 0.45);          // finger travel for min -> max
-  const t = (glooAim.startY - e.clientY) / range;                  // up = positive
-  glooAim.dist = Math.min(GLOO_MAX, Math.max(GLOO_MIN, GLOO_DEFAULT + t * (GLOO_MAX - GLOO_MIN)));
+  let dx = e.clientX - glooAim.startX;
+  let dy = glooAim.startY - e.clientY;                             // up = forward
+  const len = Math.hypot(dx, dy);
+  if (len > GLOO_DRAG_PX) { dx = dx / len * GLOO_DRAG_PX; dy = dy / len * GLOO_DRAG_PX; }   // knob stays inside the ring
+  if (glooNub) glooNub.knob.style.transform = "translate(" + dx + "px," + (-dy) + "px)";
+  const tx = dx / GLOO_DRAG_PX, ty = dy / GLOO_DRAG_PX;            // -1 .. 1
+  const lowest = GLOO_BACK > 0 ? -GLOO_BACK : GLOO_MIN;            // how close/behind a full pull-down goes
+  let dist = ty >= 0 ? GLOO_DEFAULT + ty * (GLOO_MAX - GLOO_DEFAULT) : GLOO_DEFAULT + ty * (GLOO_DEFAULT - lowest);
+  let side = tx * GLOO_SIDE_MAX;
+  const reach = Math.hypot(dist, side);                            // never farther than GLOO_MAX from him
+  if (reach > GLOO_MAX) { dist *= GLOO_MAX / reach; side *= GLOO_MAX / reach; }
+  glooAim.dist = dist; glooAim.side = side;
 }
 
 function endGlooAim(drop, e) {
   if (!glooAim || (e && e.pointerId !== glooAim.id)) return;
   const a = glooAim;
   glooAim = null;
+  hideGlooNub();
   cancelAnimationFrame(a.raf);
-  if (a.ghost) a.ghost.dispose(false, true);
+  if (a.ghost) a.ghost.setEnabled(false);
   if (drop) {
     if (dead || window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
     Player.playThrow();                                          // throw animation
-    setTimeout(() => placeGlooWall(a.dist), GLOO_THROW_DELAY);   // the wall drops when his hand lets go
+    if (GLOO_THROW_DELAY > 0) setTimeout(() => placeGlooWall(a.dist, a.side), GLOO_THROW_DELAY);
+    else placeGlooWall(a.dist, a.side);                          // instantly
   }
 }
 
 if (glooBtn) {
+  glooBtn.style.touchAction = "none";                    // dragging on the button must not scroll the page
   glooBtn.addEventListener("pointerdown", startGlooAim);
   glooBtn.addEventListener("pointermove", moveGlooAim);
   glooBtn.addEventListener("pointerup", e => endGlooAim(true, e));
@@ -2759,30 +2821,45 @@ if (glooBtn) {
 }
 
 // asks the server for a wall `dist` meters in front of Dario
-function placeGlooWall(dist) {
+function placeGlooWall(dist, side = 0) {
   if (dead || !ready || socket.readyState !== WebSocket.OPEN) return;
   if (window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
   const now = performance.now();
   if (now - glooLast < 300) return;     // no accidental double taps
   glooLast = now;
-  const s = glooSpot(typeof dist === "number" ? dist : GLOO_DEFAULT);
-  socket.send(JSON.stringify({ type: "gloo", x: s.x, y: s.y, z: s.z, f: facing }));
+  const s = glooSpot(typeof dist === "number" ? dist : GLOO_DEFAULT, side);
+  const wf = glooYaw(s);                // the wall faces the way it was dragged
+  socket.send(JSON.stringify({ type: "gloo", x: s.x, y: s.y, z: s.z, f: wf }));
+  predictGlooWall(s, wf);           // show it right now, without waiting for the server
 }
 
-// Low-poly stand-in for collision only. Same shape and size as gloo_wall.glb (curve 75, 2.6 m wide, 2 m tall),
+// walls shown before the server confirmed them. When the server's "gloo_add" for the same spot arrives
+// the wall just takes the server's id. If the server never answers (refused), it is taken back.
+const glooPending = [];
+let glooTmp = 0;
+function predictGlooWall(s, f) {
+  const tmp = "tmp" + (++glooTmp);
+  glooPending.push({ tmp, x: s.x, z: s.z, f });
+  addGlooWall({ id: tmp, x: s.x, y: s.y, z: s.z, f, life: C.GLOO_WALL_LIFETIME * 1000 });
+  setTimeout(() => {
+    const i = glooPending.findIndex(p => p.tmp === tmp);
+    if (i >= 0) { glooPending.splice(i, 1); removeGlooWall(tmp); }
+  }, 2500);
+}
+
+// Low-poly stand-in for collision only (256 triangles). Same shape as the ice gloo_wall.glb (3 m wide, 1.9 m tall, curved),
 // built in the model's own coordinates and parented to the wall, so it moves and turns with it.
 function makeGlooCollider(parent) {
-  const A = 1.3, B = 1.0, D = 0.16, R = 2.6, E = 0.5, NT = 12, NP = 24;
+  const A = 1.5, B = 1.0, D = 0.12, R = 2.4, E1 = 0.40, E2 = 0.45, NT = 8, NP = 16;
   const sp = (w, m) => Math.sign(w) * Math.pow(Math.abs(w), m);
   const pos = [], idx = [];
   for (let i = 0; i <= NT; i++) {
     const th = -Math.PI / 2 + Math.PI * i / NT;
-    const ct = Math.pow(Math.max(Math.cos(th), 0), E), st = sp(Math.sin(th), E);
+    const ct = Math.pow(Math.max(Math.cos(th), 0), E1), st = sp(Math.sin(th), E1);
     for (let j = 0; j < NP; j++) {
       const ph = -Math.PI + 2 * Math.PI * j / NP;
-      let x = A * ct * sp(Math.cos(ph), E), y = B * st, z = D * ct * sp(Math.sin(ph), E);
-      x *= 1 - 0.1 * (y / B);
-      y += B;
+      const x = A * ct * sp(Math.cos(ph), E2), z = D * ct * sp(Math.sin(ph), E2);
+      const y = Math.max(B * st + B - 0.10, 0);   // flat base on the ground
       const ang = x / R, r = R + z;
       pos.push(r * Math.sin(ang), y, r * Math.cos(ang) - R);
     }
@@ -2803,6 +2880,19 @@ function makeGlooCollider(parent) {
 
 async function addGlooWall(m) {
   if (!scene || glooWalls.has(m.id)) return;
+  // is this the server confirming a wall I already showed? Then keep that wall and just give it the server's id
+  const pi = glooPending.findIndex(p => Math.abs(p.x - m.x) < 0.01 && Math.abs(p.z - m.z) < 0.01 && Math.abs(p.f - m.f) < 0.01);
+  if (pi >= 0) {
+    const p = glooPending.splice(pi, 1)[0];
+    const w = glooWalls.get(p.tmp);
+    if (w) {
+      glooWalls.delete(p.tmp);
+      clearTimeout(w.timer);
+      w.timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
+      glooWalls.set(m.id, w);
+      return;
+    }
+  }
   glooWalls.set(m.id, null);   // reserve the id so a repeat message can't build it twice
   const tpl = await loadGlooTemplate();
   if (!tpl || !glooWalls.has(m.id)) { glooWalls.delete(m.id); return; }   // failed, or removed while loading
@@ -2817,10 +2907,11 @@ async function addGlooWall(m) {
   holder.scaling.setAll(tpl.scale);
   updateTree(holder);
 
-  // collision uses a small hidden copy (~600 triangles), NOT the 10,000-triangle visual wall
+  // collision uses a small hidden copy (256 triangles), not the visual wall
   const collider = makeGlooCollider(copy);
   updateTree(holder);
   const col = Physics.addStaticMap([collider]);            // solid: nobody walks through it
+  for (const n of [holder, copy, ...holder.getChildMeshes(false)]) n.freezeWorldMatrix();   // walls never move: saves work every frame
   const timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
   glooWalls.set(m.id, { holder, col, timer });
 }
