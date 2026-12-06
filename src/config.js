@@ -32,12 +32,12 @@ export const ANIMS = {
   slide:       "slide.glb",
 
   // rifle set (used while the gun is in her hand). Change the names to your real files.
-  rifleIdle:        "rifle_idle.glb",
-  rifleWalk:        "rifle_walk.glb",
-  rifleRun:         "rifle_run.glb",
-  rifleJump:        "rifle_jump.glb",
-  rifleStrafeLeft:  "rifle_strafe_left.glb",
-  rifleStrafeRight: "rifle_strafe_right.glb"
+  rifleIdle:        "rifleIdle.glb",
+  rifleWalk:        "rifleWalk.glb",
+  rifleRun:         "rifleRun.glb",
+  rifleJump:        "rifleJump.glb",
+  rifleStrafeLeft:  "rifleStrafeLeft.glb",
+  rifleStrafeRight: "rifleStrafeRight.glb"
 };
 // helper so main code can do: loader.load(animUrl("idle"))
 export const animUrl = (key) => ANIM_DIR + ANIMS[key];

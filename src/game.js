@@ -995,7 +995,7 @@ function updateLoot(dt) {
 
 let facing = 0, vy = 0, grounded = false;
 // ---- JUMP FEEL (Free Fire style) - tune these ----
-const AIR_TURN_BOOST = 1.8;   // camera sensitivity while in the air (1 = same as ground, bigger = faster)
+const AIR_TURN_BOOST = 1.3;   // camera sensitivity while in the air (1 = same as ground, bigger = faster)
 const AIR_MOVE_MULT = 1.6;    // how fast the joystick moves her in the air (bigger = more noticeable)
 const AIR_MIN_SPEED = C.SPRINT_SPEED;   // in the air she never moves slower than this when you push the joystick
 const HANG_ZONE = Player.HANG_ZONE;          // float settings live in player.js so the jump animation matches the air time
@@ -1396,7 +1396,7 @@ function setupInput(canvas) {
     return { x: x / pointers.size, y: y / pointers.size };
   };
   const turn = (dx, dy, k = 1) => {
-    const air = (!grounded && !gliding) ? AIR_TURN_BOOST : 1;     // faster camera while jumping
+    const air = (jumpedUp && !grounded && !gliding) ? AIR_TURN_BOOST : 1;   // faster camera only during a real jump, never on the ground or when falling
     yaw -= dx * 0.006 * k * air;
     pitch = Math.max(gliding ? -1.3 : -0.5, Math.min(1.2, pitch + dy * 0.005 * k));
   };
@@ -2680,7 +2680,7 @@ const GLOO_MIN = 3;          // closest the wall can be dropped
 const GLOO_MAX = 16;         // farthest the wall can be dropped
 const GLOO_BACK = 3;         // how far BEHIND Dario it can be dropped (drag down past the middle). 0 = never behind him
 const GLOO_SIDE_MAX = 8;     // farthest left / right
-const GLOO_DRAG_PX = 110;    // finger travel in pixels for the full range = size of the ring. SMALLER = MORE SENSITIVE
+const GLOO_DRAG_PX = 180;    // finger travel in pixels for the full range = size of the ring. SMALLER = MORE SENSITIVE
 let glooAim = null;          // { id, startX, startY, dist, side, ghost, raf } while the button is held
 let glooNub = null;          // the ring + knob shown under the finger while aiming
 
