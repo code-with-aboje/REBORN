@@ -79,6 +79,7 @@ h2{font:700 34px var(--head)}
 .card .tag{position:absolute;top:8px;left:8px;background:#000c;border:1px solid var(--c);color:var(--c);font-size:11px;padding:1px 8px;border-radius:10px}
 .card .body{padding:12px;display:flex;flex-direction:column;gap:2px;flex:1}
 .card .n{font:700 19px var(--head)}
+.card .n.dim{opacity:.45;font-style:italic}
 .card .s{color:var(--mute);font-size:13px}
 .card .foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:10px}
 .price{font:700 18px var(--head);color:var(--c)}
@@ -399,7 +400,7 @@ function drawCards() {
     if (it.tag) art.append(el("span", "tag", it.tag));
     const sub = it.category === "topup" ? fmt(it.stats && it.stats.t) + " T + " + fmt(it.stats && it.stats.b) + " bonus" : it.sub;
     const body = el("div", "body");
-    body.append(el("div", "n", it.name), el("div", "s", sub || (it.is_active ? "" : "Hidden from shop")));
+    body.append(el("div", "n" + (it.name ? "" : " dim"), it.name || "Unnamed"), el("div", "s", sub || (it.is_active ? "" : "Hidden from shop")));
     const foot = el("div", "foot");
     foot.append(el("span", "price", money(it)));
     const edit = el("button", "btn mini", "Edit"); edit.onclick = () => openDrawer(it);
@@ -414,7 +415,7 @@ function drawCards() {
 const fld = (id, label, attrs = "") => `<label>${label}<input id="f_${id}" ${attrs}></label>`;
 function formHTML(cat) {
   const pack = cat === "topup";
-  let h = fld("name", "Name", 'maxlength="60" required');
+  let h = fld("name", "Name (optional)", 'maxlength="60"');
   if (!pack && cat !== "emotes") h += fld("sub", "Subtitle", 'maxlength="60" placeholder="e.g. Character skin"');
   if (cat !== "emotes") h += fld("tag", "Tag", `maxlength="20" placeholder="${pack ? "e.g. Popular, Best value" : "e.g. New, Legendary"}"`);
   const priceAttrs = pack ? 'type="number" min="0" step="1" required' : 'type="number" min="0" step="1" placeholder="Empty = no token price"';
@@ -449,7 +450,7 @@ function openDrawer(it) {
   $("#dSave").textContent = "Save item";
   $("#dDelete").hidden = !it;
   showDrawer();
-  $("#f_name").focus();
+  $("#f_" + (tab === "topup" ? "price" : "name")).focus();
 }
 
 async function saveItem() {
@@ -457,7 +458,7 @@ async function saveItem() {
   if (!form.reportValidity()) return;
   const { tab } = route(), v = (id) => $("#f_" + id)?.value ?? "", n = (id) => Number(v(id) || 0), opt = (id) => (v(id).trim() === "" ? null : Number(v(id)));
   const item = {
-    id: editing?.id, category: tab, name: v("name"), sub: v("sub"), tag: v("tag"),
+    id: editing?.id, category: tab, name: v("name").trim(), sub: v("sub"), tag: v("tag"),
     price: tab === "topup" ? n("price") : opt("price"), price_dc: tab === "topup" ? null : opt("price_dc"),
     color: v("color"), img: v("img"), sort: n("sort"), is_active: $("#f_active").checked,
   };
@@ -473,18 +474,18 @@ async function saveItem() {
     const before = editing;
     await rpc("admin_save", { item });
     await logShop(before ? (before.is_active !== item.is_active ? (item.is_active ? "shown" : "hidden") : "edited") : "added", item);
-    closeDrawer(); say("Saved " + item.name + "."); await loadItems();
+    closeDrawer(); say(item.name ? "Saved " + item.name + "." : "Saved."); await loadItems();
   } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
 
 async function deleteItem() {
-  if (!editing || !confirm("Delete " + editing.name + "? This cannot be undone.")) return;
+  if (!editing || !confirm("Delete " + (editing.name || "this item") + "? This cannot be undone.")) return;
   try {
     busy(true);
     const name = editing.name;
     await rpc("admin_delete", { item_id: editing.id });
     await logShop("deleted", { name, category: editing.category, price: editing.price });
-    closeDrawer(); say("Deleted " + name + "."); await loadItems();
+    closeDrawer(); say(name ? "Deleted " + name + "." : "Deleted."); await loadItems();
   } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
 

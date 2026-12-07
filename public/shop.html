@@ -474,7 +474,7 @@ async function claimItem(it, btn){
   var sb = parent.sb;
   if(!sb){ toastMsg("Log in to claim items.", true); return; }
   btn.disabled = true;
-  uxBusy(true, "Claiming " + it.n + "...");
+  uxBusy(true, (it.n ? "Claiming " + it.n + "..." : "Claiming..."));
   try{
     var r = await sb.rpc("claim_item", {p_item: it.id});
     if(r.error || !r.data){ console.error("claim_item failed", r); toastMsg("Claim failed: " + (r.error ? r.error.message : "no data"), true); return; }
@@ -503,7 +503,7 @@ function celebrate(it){
     box.appendChild(cf);
   }
   var h = document.createElement("div"); h.className = "cele-h"; h.textContent = "CONGRATULATIONS!";
-  var n = document.createElement("div"); n.className = "cele-n"; n.textContent = it.n;
+  var n = document.createElement("div"); n.className = "cele-n"; n.textContent = it.n || ""; n.hidden = !it.n;
   var sub = document.createElement("div"); sub.className = "cele-s"; sub.textContent = "Added to your collection.";
   var row = document.createElement("div"); row.className = "cele-row";
   var close = document.createElement("button"); close.type = "button"; close.textContent = "Close";
@@ -524,7 +524,7 @@ async function equipItem(it, ov){
   var sb = parent.sb;
   if(!sb){ toastMsg("Log in to equip items.", true); return; }
   var eqb = ov && ov.querySelector(".cele-eq"); if(eqb) eqb.disabled = true;
-  uxBusy(true, "Equipping " + it.n + "...");
+  uxBusy(true, (it.n ? "Equipping " + it.n + "..." : "Equipping..."));
   try{
     var r = await sb.rpc("equip_emote", {p_item: it.id, p_slot: -1});
     if(r.error || !r.data || r.data.error){
@@ -533,7 +533,7 @@ async function equipItem(it, ov){
       return;
     }
     ov.remove();
-    toastMsg("Equipped " + it.n + ".");
+    toastMsg(it.n ? "Equipped " + it.n + "." : "Equipped.");
     try{ window.parent.postMessage("emote-equipped", "*"); }catch(e){}
   }catch(e){
     console.error("equip_emote threw", e);
@@ -546,7 +546,7 @@ async function equipItem(it, ov){
 
 function fill(el, it){
   el.style.setProperty("--c", it.c || "#ffd21a");
-  var n = el.querySelector(".n"); if(n) n.textContent = it.n;
+  var n = el.querySelector(".n"); if(n){ n.textContent = it.n || ""; n.hidden = !it.n; }
   var s = el.querySelector(".s"); if(s) s.textContent = it.s || "";
   var p = el.querySelector(".p"); if(p) p.textContent = it.p;
   var t = el.querySelector(".tag"); if(t) t.textContent = it.t || "";
@@ -757,7 +757,7 @@ function renderGifts(){
       var n = $("#tpl-gifts-item").content.firstElementChild.cloneNode(true);
       n.style.setProperty("--c", it.c);
       n.querySelector("use").setAttribute("href", "#s-" + sym);
-      n.querySelector(".n").textContent = it.n;
+      n.querySelector(".n").textContent = it.n || ""; n.querySelector(".n").hidden = !it.n;
       n.querySelector(".s").textContent = it.s || "Emote";
       n.querySelector(".p").textContent = it.p;
       n._it = it;
@@ -792,7 +792,7 @@ function renderGifts(){
     Array.prototype.forEach.call(gi.children, function(c){ c.classList.toggle("sel", c._it === selItem); });
     Array.prototype.forEach.call(gf.children, function(c){ c.classList.toggle("sel", c._f === selFriend); });
     kbtns.forEach(function(b, i){ b.classList.toggle("on", KINDS[i][0] === kind); });
-    pay.querySelector(".what").textContent = selItem ? selItem.n : "Pick an item";
+    pay.querySelector(".what").textContent = selItem ? (selItem.n || "Selected item") : "Pick an item";
     pay.querySelector(".who").textContent = selFriend ? selFriend.n : "Pick a friend";
     pay.querySelector(".cost").textContent = selItem ? fmt(cost) + " T" : "-";
     var poor = selItem && cost > BALANCE;
@@ -844,7 +844,7 @@ async function loadShop(){
         return;
       }
       if(!map[i.category]) return;
-      map[i.category].push({id:i.id, cat:i.category, n:i.name, s:i.sub||"", t:i.tag||"", p:priceText(i.price, i.price_dc),
+      map[i.category].push({id:i.id, cat:i.category, n:(i.name||"").trim(), s:i.sub||"", t:i.tag||"", p:priceText(i.price, i.price_dc),
         pt:i.price||0, pd:i.price_dc||0,
         c:i.color, img:i.img||"", k:i.kind, st:i.stats||undefined, power:i.power||undefined});
     });
