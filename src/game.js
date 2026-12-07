@@ -99,6 +99,12 @@ function toSocial(m) {
 }
 const others = {};   // id -> capsule mesh
 
+// TEMPORARY TEST SWITCHES: open the game with ?off=sfx,cross,ammo,anim,send,ray (or ?off=all) in the address bar
+// and each named part of shooting is skipped, so you can see which one costs the FPS.
+const OFF_RAW = (new URLSearchParams(location.search).get("off") || "").toLowerCase();
+const OFF = new Set(OFF_RAW === "all" ? ["sfx", "cross", "ammo", "anim", "send", "ray"] : OFF_RAW.split(",").filter(Boolean));
+const sfxLoop = on => { if (!OFF.has("sfx")) Sfx.shootLoop(on); };
+
 // PERF: camera.getForwardRay() makes a new Ray every call. We read it once, then everyone reuses this vector.
 const camFwd = new Vector3(0, 0, -1);
 function refreshCamFwd() {
@@ -1232,15 +1238,15 @@ function shoot() {
     startReload();
     return;
   }
-  g.mag--; fireCd = g.delay; syncAmmo();
+  g.mag--; fireCd = g.delay; if (!OFF.has("ammo")) syncAmmo();
   crosshairSpread = Math.min(1, crosshairSpread + CROSSHAIR_KICK);
-  Player.playShoot(g.delay + 0.1);
+  if (!OFF.has("anim")) Player.playShoot(g.delay + 0.1);
   // ray goes where the camera looks, starting just in front of the player
   fireDir.copyFrom(camFwd);
   fireOrigin.copyFrom(camera.position).addInPlace(fireDir.scale(camDistNow + 0.5));
-  const d = Physics.raycast(fireOrigin.x, fireOrigin.y, fireOrigin.z,
+  const d = OFF.has("ray") ? -1 : Physics.raycast(fireOrigin.x, fireOrigin.y, fireOrigin.z,
                             fireDir.x, fireDir.y, fireDir.z, 300);
-  if (socket.readyState === WebSocket.OPEN) {
+  if (socket.readyState === WebSocket.OPEN && !OFF.has("send")) {
   socket.send(JSON.stringify({
     type: "shoot",
     ox: fireOrigin.x, oy: fireOrigin.y, oz: fireOrigin.z,
@@ -1345,7 +1351,7 @@ function updateFire(dt) {
   }
   tickHits(dt);
   if (!crosshairEl) crosshairEl = document.getElementById("crosshair");
-  if (crosshairEl) {
+  if (crosshairEl && !OFF.has("cross")) {
     crosshairSpread *= Math.max(0, 1 - dt * CROSSHAIR_SETTLE);
     const q = Math.round(crosshairSpread * 40) / 40;          // only touch the page when the ring really changed
     if (q !== crosshairShown) { crosshairShown = q; crosshairEl.style.setProperty("--spread", q.toFixed(3)); }
@@ -1358,7 +1364,7 @@ function updateFire(dt) {
   if (gliding) {                       // sky drop: stop shooting, reloading and the gun sound
     firing = false;
     if (reloadT > 0) { cancelReload(); Sfx.stopReload(); }
-    Sfx.shootLoop(false);
+    sfxLoop(false);
     return;
   }
  if (reloadT > 0) {
@@ -1371,7 +1377,7 @@ function updateFire(dt) {
   aimAssist(dt);
   const armed = gunInHand();                       // no shooting while the gun is on the back
   if (firing && armed && fireCd <= 0 && document.body.dataset.hud === "battle") shoot();
-  Sfx.shootLoop(firing && armed && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
+  sfxLoop(firing && armed && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
 }
 
 
@@ -2300,7 +2306,7 @@ function createWorld() {
             "font:10px/1.25 monospace;color:#7CFF7C;background:rgba(0,0,0,.65);padding:3px 5px;border-radius:3px";
           document.body.appendChild(perfBox);
         }
-        perfBox.textContent = "FIRING\n" + (perfShown.fire || "(not fired yet)") + "\n\nIDLE\n" + (perfShown.idle || "(waiting)");
+        perfBox.textContent = "OFF: " + (OFF_RAW || "none") + "\nFIRING\n" + (perfShown.fire || "(not fired yet)") + "\n\nIDLE\n" + (perfShown.idle || "(waiting)");
         for (const k in P) P[k] = 0;
       }
     }
