@@ -781,6 +781,31 @@ async function loadEmotes(){
   }catch(e){}
 }
 
+// ---------- keep owned + equipped emotes in step with the database ----------
+// The profile page stays loaded, so without this it only ever saw the emotes that existed when it first opened.
+var __emSyncAt = 0, __emSyncing = false, __emSig = "";
+async function syncEmotes(force){
+  if(__emSyncing) return;
+  if(typeof __uxBusy !== "undefined" && __uxBusy > 0) return;      // don't overwrite while an equip is saving
+  if(!force && Date.now() - __emSyncAt < 1500) return;
+  __emSyncing = true;
+  try{
+    var sb = parent.sb; if(!sb) return;
+    var ses = await getLiveSession(); if(!ses) return;
+    await loadEmotes();                                            // refresh the owned list (new buys, etc.)
+    var eqr = await sb.from("profiles").select("equipped_emotes").eq("id", ses.user.id).single();
+    if(eqr.error || !eqr.data) return;
+    var ids = eqr.data.equipped_emotes || [];
+    var sig = JSON.stringify(ids) + "|" + (ITEMS.emotes || []).length;
+    if(sig !== __emSig){
+      __emSig = sig;
+      if(window.emSetFromDb) window.emSetFromDb(ids);
+      if(window.refreshProfile) window.refreshProfile();
+    }
+  }catch(e){}
+  finally{ __emSyncing = false; __emSyncAt = Date.now(); }
+}
+
 // ---------- spinner + popups (shared look) ----------
 var __uxBusy = 0;
 function uxInit(){
@@ -856,13 +881,8 @@ async function loadMyProfile(){
                     .eq("id", ses.user.id).single();   // own row only, so .single() never sees many rows
     if(r.error || !r.data){ if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); return; }
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
-    if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadEmotes()]);
-    if(firstLoad){
-      try{
-        var eqr = await sb.from("profiles").select("equipped_emotes").eq("id", ses.user.id).single();
-        if(!eqr.error && eqr.data && window.emSetFromDb) window.emSetFromDb(eqr.data.equipped_emotes || []);
-      }catch(e){}
-    }
+    if(firstLoad) await Promise.all([loadBoards(), loadWeapons()]);
+    if(firstLoad) await syncEmotes(true); else syncEmotes();
     PLAYERS.forEach(function(p){ p.isMe = p.uid === uid; });
     var idx = -1;
     PLAYERS.forEach(function(p, i){ if(p.uid === uid) idx = i; });
@@ -875,6 +895,22 @@ async function loadMyProfile(){
 loadMyProfile();
 setInterval(loadMyProfile, 60000);   // the page stays loaded, so keep the coin balance fresh
 
+
+// re-sync emotes whenever the profile is shown again, the window is focused, or the game/shop tells us something changed
+window.addEventListener("message", function(e){
+  var d = e.data;
+  if(d === "emote-equipped" || (d && (d.type === "refreshEmotes" || d.type === "emote-equipped"))) syncEmotes(true);
+});
+window.addEventListener("focus", function(){ syncEmotes(); });
+document.addEventListener("visibilitychange", function(){ if(!document.hidden) syncEmotes(); });
+try{
+  var __wasHidden = !(document.body.clientWidth > 0);
+  new ResizeObserver(function(){
+    var vis = document.body.clientWidth > 0 && document.body.clientHeight > 0;
+    if(vis && __wasHidden) syncEmotes(true);                       // the iframe was hidden and is visible again
+    __wasHidden = !vis;
+  }).observe(document.body);
+}catch(e){}
 
 // tell the game to close this page (title button or Esc)
 function closeProfile(){ try{ parent.postMessage({type:"closeProfile"}, "*"); }catch(e){} }

@@ -158,6 +158,28 @@ font-size:10px;font-weight:900;color:#fff}
 .price{box-sizing:border-box;max-width:100%}
 .price.dual{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:6px;row-gap:3px;width:100%;padding:5px 8px}
 </style>
+<style>
+/* emotes page: list (left) + preview panel (right) */
+#view.fill{overflow:hidden;display:flex;flex-direction:column}
+#view.fill #vBody{flex:1;min-height:0;overflow:auto}
+#view.fill h1{font-size:clamp(26px,5vh,42px)}
+.emosplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;height:100%;min-height:0}
+.emolist{min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent}
+.ecell.sel{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 6px 20px rgba(255,210,26,.2)}
+.art svg.own{inset:auto;top:6px;right:6px;width:22px;height:22px;z-index:3}
+.emoprev{min-height:0;display:flex;flex-direction:column;gap:10px;border:1px solid #3a3020;background:#0c0b0a;padding:10px}
+.estage{position:relative;flex:1;min-height:0;background:radial-gradient(60% 50% at 50% 45%,rgba(255,210,26,.14),rgba(12,11,10,.9) 75%)}
+.ehost{position:absolute;inset:0;cursor:pointer}
+.ehint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:13px;letter-spacing:3px;color:var(--mute);font-weight:600;pointer-events:none}
+.emeta b{display:block;font-size:22px;font-style:italic;font-weight:800;text-transform:uppercase;line-height:1.1}
+.emeta span{font-size:12px;color:var(--mute);letter-spacing:1px;text-transform:uppercase}
+.ebuy{display:flex;gap:8px}
+.ebuy .price{flex:1;justify-content:center;padding:8px 6px}
+@media(max-width:700px) and (orientation:portrait){
+  .emosplit{grid-template-columns:1fr;grid-template-rows:minmax(200px,42%) minmax(0,1fr)}
+  .emoprev{order:-1}
+}
+</style>
 </head>
 <body>
 
@@ -252,6 +274,21 @@ font-size:10px;font-weight:900;color:#fff}
     <div class="info"><b class="n"></b>
       <button class="price"><i class="coin">T</i><span class="p"></span></button></div>
   </article>
+</template>
+
+<template id="tpl-emote-cell">
+  <article class="tile ecell">
+    <div class="art"><img class="aimg" alt="" hidden><svg><use href="#s-emote" width="100%" height="100%"/></svg><svg class="own" viewBox="0 0 24 24" hidden><circle cx="12" cy="12" r="11" fill="#4cd964"/><path d="M6.5 12.5l3.5 3.5 7.5-8" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="info"><b class="n"></b></div>
+  </article>
+</template>
+
+<template id="tpl-emote-panel">
+  <section class="emoprev">
+    <div class="estage"><div class="ehost"></div><div class="ehint">TAP AN EMOTE TO PREVIEW</div></div>
+    <div class="emeta"><b class="en"></b><span class="es"></span></div>
+    <div class="ebuy"></div>
+  </section>
 </template>
 
 <template id="tpl-topup">
@@ -612,15 +649,81 @@ function renderWeapons(){
   });
 }
 
+// ===== emotes page: list on the left, live preview + buy buttons on the right =====
+var EMO_SEL = null;
+function withPrev(fn){
+  if(window.EmoPrev) fn(window.EmoPrev);
+  else window.addEventListener("emoprev-ready", function(){ fn(window.EmoPrev); }, {once:true});
+}
+function renderEmotes(){
+  if(DATA.emotes === null){ body.appendChild(pending("emotes", 6, 130)); return; }
+  if(!DATA.emotes.length){ body.appendChild(emptyNote("NOTHING HERE YET")); return; }
+  var split = document.createElement("div"); split.className = "emosplit";
+  var list = document.createElement("div"); list.className = "emolist";
+  var panel = $("#tpl-emote-panel").content.firstElementChild.cloneNode(true);
+  var host = panel.querySelector(".ehost"), hint = panel.querySelector(".ehint"), buy = panel.querySelector(".ebuy");
+  var cellTpl = $("#tpl-emote-cell");
+
+  var cells = DATA.emotes.map(function(it){
+    var c = cellTpl.content.firstElementChild.cloneNode(true);
+    c.style.setProperty("--c", it.c || "#ffd21a");
+    var n = c.querySelector(".n"); n.textContent = it.n || ""; n.hidden = !it.n;
+    setArt(c.querySelector(".art"), it.img);
+    c.querySelector(".own").hidden = !OWNED.has(it.id);       // green check on emotes you own
+    c._it = it;
+    c.addEventListener("click", function(){ select(it); });
+    list.appendChild(c);
+    return c;
+  });
+
+  function mk(cls, coinCls, coinTxt, text){
+    var b = document.createElement("button"); b.type = "button"; b.className = "price" + cls;
+    if(coinTxt){ var c = document.createElement("i"); c.className = "coin" + coinCls; c.textContent = coinTxt; b.appendChild(c); }
+    var s = document.createElement("span"); s.textContent = text; b.appendChild(s);
+    return b;
+  }
+  function drawBuy(it){
+    buy.innerHTML = "";
+    if(OWNED.has(it.id)){ var o = mk(" owned", "", "", "OWNED"); o.disabled = true; buy.appendChild(o); return; }
+    if(!it.pt && !it.pd){ var g = mk(" free", "", "", "GET"); g.onclick = function(){ claimItem(it, g, null); }; buy.appendChild(g); return; }
+    if(it.pt){ var t = mk("", "", "T", Number(it.pt).toLocaleString("en-US")); t.onclick = function(){ claimItem(it, t, "coins"); }; buy.appendChild(t); }
+    if(it.pd){ var d = mk("", " dc", "DC", Number(it.pd).toLocaleString("en-US")); d.onclick = function(){ claimItem(it, d, "dc"); }; buy.appendChild(d); }
+  }
+  function select(it){
+    EMO_SEL = it.id;
+    cells.forEach(function(c){ c.classList.toggle("sel", c._it === it); });
+    panel.querySelector(".en").textContent = it.n || "";
+    panel.querySelector(".es").textContent = it.s || "";
+    drawBuy(it);
+    hint.hidden = false;
+    if(!it.mdl){ hint.textContent = "NO PREVIEW FOR THIS EMOTE"; withPrev(function(P){ P.clear(); }); return; }
+    hint.textContent = "LOADING...";
+    withPrev(function(P){
+      P.show(assetUrl(it.mdl), it.id).then(function(ok){
+        if(EMO_SEL !== it.id) return;
+        if(ok) hint.hidden = true; else hint.textContent = "PREVIEW UNAVAILABLE";
+      });
+    });
+  }
+  host.addEventListener("click", function(){ withPrev(function(P){ P.replay(); }); });   // tap the stage to replay
+
+  split.appendChild(list); split.appendChild(panel);
+  body.appendChild(split);
+  withPrev(function(P){ P.mount(host); });
+  select(DATA.emotes.filter(function(x){ return x.id === EMO_SEL; })[0] || DATA.emotes[0]);
+}
+
 function render(key){
   if(!ROUTES[key]) key = "bundles";
   document.querySelectorAll(".tab").forEach(function(b){ b.classList.toggle("on", b.dataset.key === key); });
   $("#vTitle").textContent = ROUTES[key].title;
   $("#vSub").textContent = ROUTES[key].sub;
+  $("#view").classList.toggle("fill", key === "emotes");
   body.innerHTML = "";
   if(key === "topup"){ renderTopup(); $("#view").scrollTop = 0; return; }
   if(key === "gifts"){ renderGifts(); $("#view").scrollTop = 0; return; }
   if(key === "weapons"){ renderWeapons(); $("#view").scrollTop = 0; return; }
+  if(key === "emotes"){ renderEmotes(); $("#view").scrollTop = 0; return; }
   if(Object.prototype.hasOwnProperty.call(DATA, key) && DATA[key] === null){
     body.appendChild(pending(key, 8, key === "characters" ? 300 : (key === "emotes" ? 130 : 210)));
     $("#view").scrollTop = 0; return;
@@ -866,7 +969,7 @@ async function loadShop(){
       if(!map[i.category]) return;
       map[i.category].push({id:i.id, cat:i.category, n:(i.name||"").trim(), s:i.sub||"", t:i.tag||"", p:priceText(i.price, i.price_dc),
         pt:i.price||0, pd:i.price_dc||0,
-        c:i.color, img:i.img||"", k:i.kind, st:i.stats||undefined, power:i.power||undefined});
+        c:i.color, img:i.img||"", k:i.kind, st:i.stats||undefined, power:i.power||undefined, mdl:i.model_url||""});
     });
     Object.keys(map).forEach(function(k){ DATA[k] = map[k]; });
     PACKS = packs;
@@ -899,6 +1002,137 @@ loadShop();
       await new Promise(function(ok){ setTimeout(ok, 3000); });
     }
   } catch(e){ console.error("payment check failed", e); }
+})();
+</script>
+<script>
+// Emote preview, Babylon.js (loaded on first use from the CDN).
+// R2 path of your character .glb (e.g. "models/character.glb").
+// Leave "" if each emote .glb already contains the character mesh + its animation.
+var CHAR_MODEL = "";
+(function(){
+  var BJS = "https://cdn.jsdelivr.net/npm/babylonjs@7.30.0/babylon.js";
+  var LDR = "https://cdn.jsdelivr.net/npm/babylonjs-loaders@7.30.0/babylonjs.loaders.min.js";
+  var libP = null;
+  function addScript(src){
+    return new Promise(function(ok, bad){
+      var s = document.createElement("script"); s.src = src; s.onload = ok;
+      s.onerror = function(){ bad(new Error("could not load " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function lib(){
+    if(!libP){
+      var fromGame = false;
+      try{ if(!window.BABYLON && parent.BABYLON && parent.BABYLON.SceneLoader){ window.BABYLON = parent.BABYLON; fromGame = true; } }catch(e){}
+      // prefer the game's own Babylon (already loaded, GLB loader included); the CDN is only a fallback
+      libP = (window.BABYLON ? Promise.resolve() : addScript(BJS)).then(function(){
+        return (fromGame || (BABYLON.SceneLoader && BABYLON.GLTFFileLoader)) ? 0 : addScript(LDR);
+      });
+    }
+    return libP;
+  }
+
+  var engine = null, scene = null, cam = null, canvas = null, host = null, ro = null;
+  var cont = null, charCont = null, groups = [], curId = null, token = 0, running = false;
+  var cache = {};
+
+  function ensure(){
+    if(engine) return;
+    canvas = document.createElement("canvas");
+    canvas.style.cssText = "width:100%;height:100%;display:block;outline:none;touch-action:none";
+    engine = new BABYLON.Engine(canvas, true, {alpha:true, preserveDrawingBuffer:false, stencil:true});
+    scene = new BABYLON.Scene(engine);
+    scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
+    cam = new BABYLON.ArcRotateCamera("c", -Math.PI / 2, Math.PI / 2.15, 4, BABYLON.Vector3.Zero(), scene);
+    cam.minZ = 0.05; cam.fov = 0.6;
+    var h = new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0, 1, 0.3), scene); h.intensity = 1.1;
+    var d = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, 0.8), scene); d.intensity = 1.6;
+  }
+  function loop(){
+    if(running) return;
+    running = true;
+    engine.runRenderLoop(function(){
+      if(!host || !host.isConnected){ engine.stopRenderLoop(); running = false; return; }
+      scene.render();
+    });
+  }
+  function mount(el){
+    lib().then(function(){
+      ensure();
+      host = el;
+      host.appendChild(canvas);               // the shop redraws its page: move the one canvas into the new panel
+      if(ro) ro.disconnect();
+      ro = new ResizeObserver(function(){ engine.resize(); }); ro.observe(host);
+      engine.resize();
+      loop();
+    });
+  }
+  function load(url){                          // returns a fresh AssetContainer each time
+    var i = url.lastIndexOf("/");
+    return BABYLON.SceneLoader.LoadAssetContainerAsync(url.slice(0, i + 1), url.slice(i + 1).split("?")[0], scene);
+  }
+  function stopAnims(){ groups.forEach(function(g){ g.stop(); g.dispose(); }); groups = []; }
+  function clear(){
+    token++;
+    stopAnims();
+    if(cont){ cont.dispose(); cont = null; }
+    if(charCont){ charCont.dispose(); charCont = null; }
+    curId = null;
+  }
+  function frame(root){
+    var b = root.getHierarchyBoundingVectors(true);
+    var c = b.min.add(b.max).scale(0.5), size = b.max.subtract(b.min);
+    var h = Math.max(size.y, 0.5);
+    cam.target = new BABYLON.Vector3(c.x, b.min.y + h * 0.5, c.z);
+    cam.radius = (h * 0.5) / Math.tan(cam.fov / 2) * 1.5 + size.z;
+    cam.alpha = -Math.PI / 2; cam.beta = Math.PI / 2.15;
+    cam.lowerRadiusLimit = cam.upperRadiusLimit = cam.radius;   // fixed distance, no user zoom
+  }
+  function replay(){
+    groups.forEach(function(g){ g.stop(); g.start(true); });
+  }
+  async function show(url, id){
+    try{
+      await lib(); ensure();
+      if(id === curId && groups.length){ replay(); return true; }
+      var my = ++token;
+      var ec = await load(url);
+      var cc = CHAR_MODEL ? await load(window.assetUrl ? window.assetUrl(CHAR_MODEL) : CHAR_MODEL) : null;
+      if(my !== token){ ec.dispose(); if(cc) cc.dispose(); return false; }
+      stopAnims();
+      if(cont){ cont.dispose(); cont = null; }
+      if(charCont){ charCont.dispose(); charCont = null; }
+      if(!ec.animationGroups.length){ ec.dispose(); if(cc) cc.dispose(); throw new Error("this file has no animation"); }
+      var root, gs = [];
+      if(cc){
+        // play the emote's animation on the character: bind each animated node by name
+        cc.addAllToScene(); charCont = cc;
+        var nodes = {};
+        cc.transformNodes.concat(cc.meshes).forEach(function(n){ nodes[n.name] = n; });
+        cc.skeletons.forEach(function(s){ s.bones.forEach(function(b){ var t = b.getTransformNode(); if(t) nodes[t.name] = t; }); });
+        ec.animationGroups.forEach(function(ag){
+          var g = ag.clone(ag.name + "_c", function(t){ return nodes[t.name] || t; });
+          gs.push(g);
+        });
+        ec.dispose();
+        root = cc.meshes[0];
+      }else{
+        ec.addAllToScene(); cont = ec;
+        gs = ec.animationGroups.slice();
+        root = ec.meshes[0];
+      }
+      groups = gs;
+      frame(root);
+      groups.forEach(function(g){ g.start(true); });
+      curId = id;
+      return true;
+    }catch(e){
+      console.error("emote preview failed", e);
+      return false;
+    }
+  }
+  window.EmoPrev = { mount: mount, show: show, replay: replay, clear: clear };
+  window.dispatchEvent(new Event("emoprev-ready"));
 })();
 </script>
 </body>
