@@ -2702,8 +2702,10 @@ let glooNub = null;          // the ring + knob shown under the finger while aim
 // where a wall at `dist` meters in front of Dario would stand
 function glooSpot(dist, side = 0) {      // dist = forward (negative = behind), side = right (negative = left)
   const p = Player.group.position;
-  const x = p.x + Math.sin(facing) * dist + Math.cos(facing) * side;
-  const z = p.z + Math.cos(facing) * dist - Math.sin(facing) * side;
+  // measured from where the CAMERA looks (yaw), not from where Dario's body points.
+  // forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw): the same directions the joystick uses
+  const x = p.x - Math.sin(yaw) * dist + Math.cos(yaw) * side;
+  const z = p.z - Math.cos(yaw) * dist - Math.sin(yaw) * side;
   const gy = Physics.groundBelow(x, p.y + 3, z);
   return { x, y: gy === null ? p.y : gy, z };
 }
@@ -2735,7 +2737,7 @@ function glooSeparate(s, f) {
 function glooYaw(s) {
   const p = Player.group.position;
   const dx = s.x - p.x, dz = s.z - p.z;
-  if (Math.hypot(dx, dz) < 0.5) return facing;
+  if (Math.hypot(dx, dz) < 0.5) return Math.atan2(-Math.sin(yaw), -Math.cos(yaw));   // straight where the camera looks
   return Math.atan2(dx, dz);
 }
 
@@ -2804,12 +2806,10 @@ function startGlooAim(e) {
 // the knob is the icon INSIDE the button, exactly like the shoot button: it slides around in the button while you drag
 function glooKnob() {
   if (glooNub) return glooNub;
-  const span = document.createElement("span");
-  span.style.cssText = "display:flex;align-items:center;justify-content:center;pointer-events:none;will-change:transform;";
-  while (glooBtn.firstChild) span.appendChild(glooBtn.firstChild);   // move the shield icon into the knob
-  glooBtn.appendChild(span);
-  glooNub = span;
-  return span;
+  // move the icon itself (no wrapper added), so the button's own CSS keeps sizing it exactly the same
+  glooNub = glooBtn.querySelector("svg, img") || glooBtn.firstElementChild;
+  glooNub.style.willChange = "transform";
+  return glooNub;
 }
 function nudgeGlooKnob(fx, fy) {          // fx, fy = -1..1 (fy up = positive)
   const lim = glooBtn.getBoundingClientRect().width * 0.5;   // how far it can leave the circle (same as the shoot button)
@@ -2841,6 +2841,8 @@ function endGlooAim(drop, e) {
   if (a.ghost) a.ghost.setEnabled(false);
   if (drop) {
     if (dead || window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
+    facing = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)) + C.FACING_OFFSET;   // Dario turns to where the camera looks, then throws
+    Player.group.rotation.y = facing;
     Player.playThrow();                                          // throw animation
     if (GLOO_THROW_DELAY > 0) setTimeout(() => placeGlooWall(a.dist, a.side), GLOO_THROW_DELAY);
     else placeGlooWall(a.dist, a.side);                          // instantly
