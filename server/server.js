@@ -233,6 +233,20 @@ const paystackHandler = createPaystack({
 });
 const httpServer = http.createServer(async (req, res) => {
   if (await paystackHandler(req, res)) return;
+  // live player count for the admin panel (needs ADMIN_STATS_KEY set in Railway; the panel sends its access key)
+  if (req.url.split("?")[0] === "/admin/stats") {
+    res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN?.split(",")[0].trim() || "*");
+    res.setHeader("Access-Control-Allow-Headers", "x-admin-key");
+    if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+    const want = process.env.ADMIN_STATS_KEY || "";
+    const got = String(req.headers["x-admin-key"] || "");
+    const ok = want && got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
+    if (!ok) { res.writeHead(401); return res.end(); }
+    let connected = 0, loggedIn = 0;
+    for (const s of wss.clients) { if (s.readyState === 1) { connected++; if (s.authId) loggedIn++; } }
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ connected, loggedIn }));
+  }
   res.writeHead(200, { "Content-Type": "text/plain" });
   res.end("ok");
 });

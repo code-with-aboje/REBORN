@@ -171,8 +171,9 @@ input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-a
 <script>
 // 1) Paste your Supabase project URL and anon (public) key:
 const SUPABASE_URL = "https://uofckfczijzudppqhzdq.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVvZmNrZmN6aWp6dWRwcHFoemRxIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5NDY0NzQyMCwiZXhwIjoyMTEwMjIzNDIwfQ.ypAUmCIAVz7KxZ3GtpCd7kTAWVemONDSZvwqyign5yY";
+const SUPABASE_ANON_KEY = "sb_publishable_vbYniamaGpeEvebLg_p2og_ydQoX313";
 
+const SERVER_URL = "https://reborn-production-b99f19ef.up.railway.app";   // your Railway server
 const SECTIONS = [
   { id: "overview", label: "Overview", live: true },
   { id: "shop", label: "Shop", live: true },
@@ -201,7 +202,7 @@ const route = () => {
 async function rpc(fn, args) {
   const res = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, {
     method: "POST",
-    headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: "Bearer " + SUPABASE_ANON_KEY },
+    headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
     body: JSON.stringify({ k: key, ...args }),
   });
   const data = await res.json().catch(() => ({}));
@@ -304,9 +305,16 @@ async function loadOverview() {
   try {
     const o = await rpc("admin_overview", {});
     const box = $("#stats"); if (!box) return;
+    // real-time connections straight from the game server
+    const liveCard = statCard("In game now", "-", "live");
+    fetch(SERVER_URL + "/admin/stats", { headers: { "x-admin-key": key } })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((j) => { liveCard.firstChild.textContent = fmt(j.connected); liveCard.lastChild.textContent = "In game now (" + fmt(j.loggedIn) + " signed in)"; })
+      .catch(() => { liveCard.lastChild.textContent = "In game now (server key not set)"; });
     box.replaceChildren(
       statCard("Signed players", o.signed),
       statCard("Online now", o.online, "live"),
+      liveCard,
       statCard("Banned", o.banned, "bad"),
       statCard("Players warned", o.warned, "warn"),
       statCard("Shop items live", o.items),
