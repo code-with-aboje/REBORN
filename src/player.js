@@ -537,8 +537,14 @@ export class Character {
     this.groundT += dt;
     if (s.grounded && this.groundT > 0.2 && (this.clipSeen[cn] || 0) < 2.5) {   // skip the blend, measure ~2.5s per clip
       this.clipSeen[cn] = (this.clipSeen[cn] || 0) + dt;
-      const low = this.lowestBone();
-      if (this.clipLow[cn] === undefined || low < this.clipLow[cn]) this.clipLow[cn] = low;
+      // PERF: lowestBone() recomputes the whole skeleton's matrices. Doing that EVERY frame for 2.5 s each time a new clip
+      // first plays (standShoot, strafe clips...) made the first shots lag. 12 samples a second finds the same lowest point.
+      this.measureAcc = (this.measureAcc || 0) + dt;
+      if (this.measureAcc >= 1 / 12 || this.clipLow[cn] === undefined) {
+        this.measureAcc = 0;
+        const low = this.lowestBone();
+        if (this.clipLow[cn] === undefined || low < this.clipLow[cn]) this.clipLow[cn] = low;
+      }
     }
     if (s.grounded && this.clipLow[cn] !== undefined) {
       const sole = SOLE_OVERRIDE[cn] ?? SOLE_HEIGHT;
