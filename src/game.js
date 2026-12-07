@@ -2740,6 +2740,8 @@ function glooYaw(s) {
 }
 
 // builds the see-through preview (own materials, so the real walls are not affected)
+// 1 = the preview looks exactly like the real wall (cheapest). Lower, like 0.6, = see-through, but see-through is slow on phones
+const GLOO_GHOST_ALPHA = 1;
 let glooGhostNode = null, glooGhostBuilding = null;
 function getGlooGhost() {                       // built once, then reused: pressing the button never has to build anything
   if (glooGhostNode) return Promise.resolve(glooGhostNode);
@@ -2759,12 +2761,11 @@ async function makeGlooGhost() {
   for (const m of holder.getChildMeshes(false)) {
     m.isPickable = false;
     m.checkCollisions = false;
-    if (m.material) {
+    if (GLOO_GHOST_ALPHA < 1 && m.material) {       // only when you ask for a see-through preview
       const mat = m.material.clone("gloo_ghost_mat");
-      mat.alpha = 0.28;
-      if ("emissiveColor" in mat) mat.emissiveColor = new Color3(0.25, 0.75, 1);
+      mat.alpha = GLOO_GHOST_ALPHA;
       m.material = mat;
-      if (mat.forceCompilationAsync) mat.forceCompilationAsync(m).catch(() => {});   // compile the see-through shader early too
+      if (mat.forceCompilationAsync) mat.forceCompilationAsync(m).catch(() => {});
     }
   }
   holder.setEnabled(false);                    // hidden until the button is held

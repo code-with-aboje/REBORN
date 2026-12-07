@@ -1,4 +1,4 @@
-const CACHE = "reborn-v2"; // bump to reborn-v2, v3... on every release
+const CACHE = "reborn-v3"; // bump to reborn-v3, v4... on every release
 
 // Every site that serves your files. Add your R2 custom domain here later.
 const ASSET_HOSTS = [
@@ -34,12 +34,14 @@ self.addEventListener("fetch", (e) => {
   if (isOwn && url.pathname.startsWith("/api")) return;
 
   if (isR2 || HEAVY.test(url.pathname)) {
-    // Models, animations, images, icons: cache first
+    // Models, animations, images, icons: cache first.
+    // On a cache miss, ask the server "did this file change?" ("no-cache") instead of trusting the browser's own
+    // hidden cache. That hidden cache is why a bumped CACHE name could still hand back the OLD model.
     e.respondWith(
       caches.match(req).then(
         (hit) =>
           hit ||
-          fetch(req).then((res) => {
+          fetch(req, { cache: "no-cache" }).then((res) => {
             if (res.ok && !res.redirected) {
               const copy = res.clone();
               caches.open(CACHE).then((c) => c.put(req, copy));
