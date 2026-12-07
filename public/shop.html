@@ -400,7 +400,7 @@ var OWNED = new Set();   // item ids the player already has (from inventory)
 var CLAIM_ERR = {
   not_enough_tokens: "Not enough tokens.", not_enough_dc: "Not enough DC.",
   already_owned: "You already own this.", not_logged_in: "Log in to claim items.",
-  not_found: "This item is no longer available."
+  not_found: "This item is no longer available.", wrong_currency: "This item can't be bought that way."
 };
 
 // ---------- spinner + popups (shared look) ----------
@@ -411,7 +411,7 @@ function uxInit(){
   st.textContent = ".ux-busy{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;align-items:center;gap:10px;padding:8px 16px;background:#15110a;border:1.5px solid #ffd21a;color:#fff;font:700 16px 'Barlow Condensed',sans-serif;letter-spacing:1px;box-shadow:0 6px 20px rgba(0,0,0,.6)}"
     + ".ux-spin{width:16px;height:16px;border:2px solid #4a3f1c;border-top-color:#ffd21a;border-radius:50%;animation:uxSpin .7s linear infinite;flex:none}"
     + "@keyframes uxSpin{to{transform:rotate(360deg)}}"
-    + ".ux-toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;max-width:calc(100vw - 24px)}"
+    + ".ux-toasts{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;max-width:calc(100vw - 24px)}"
     + ".ux-toast{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#15110a;border:1.5px solid #ffd21a;color:#fff;font:700 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;box-shadow:0 6px 20px rgba(0,0,0,.6);animation:uxIn .2s ease-out;transition:opacity .25s,transform .25s}"
     + ".ux-toast.bad{border-color:#ff5a4d}"
     + ".ux-toast b{font-size:18px;color:#4cd964}.ux-toast.bad b{color:#ff5a4d}"
@@ -459,33 +459,44 @@ function priceText(pt, pd){
 function setBuy(el, it){
   if(!it.id) return;
   var b = el.querySelector(".price"); if(!b) return;
+  var old = el.querySelectorAll(".price.extra"); for(var k = 0; k < old.length; k++) old[k].remove();
   var owned = OWNED.has(it.id), free = !it.pt && !it.pd;
-  b.className = "price" + (owned ? " owned" : (free ? " free" : (it.pt && it.pd ? " dual" : "")));
+  b.className = "price" + (owned ? " owned" : (free ? " free" : ""));
   b.disabled = owned;
   b.textContent = "";
-  if(owned){ b.textContent = "OWNED"; }
-  else if(free){ b.textContent = "GET"; }
+  function coinBtn(btn, cls, label, amount, cur){
+    var c = document.createElement("i"); c.className = "coin" + cls; c.textContent = label;
+    var sp = document.createElement("span"); sp.textContent = Number(amount).toLocaleString("en-US");
+    btn.append(c, sp);
+    btn.onclick = function(e){ e.stopPropagation(); claimItem(it, btn, cur); };
+  }
+  if(owned){ b.textContent = "OWNED"; b.onclick = function(e){ e.stopPropagation(); }; }
+  else if(free){ b.textContent = "GET"; b.onclick = function(e){ e.stopPropagation(); claimItem(it, b, null); }; }
   else {
-    if(it.pt){ var c1 = document.createElement("i"); c1.className = "coin"; c1.textContent = "T";
-      var s1 = document.createElement("span"); s1.textContent = Number(it.pt).toLocaleString("en-US"); b.append(c1, s1); }
-    if(it.pd){ var c2 = document.createElement("i"); c2.className = "coin dc"; c2.textContent = "DC";
-      var s2 = document.createElement("span"); s2.textContent = Number(it.pd).toLocaleString("en-US"); b.append(c2, s2); }
+    // one separate button per price: tokens pays with tokens only, DC pays with DC only
+    var first = true;
+    if(it.pt){ coinBtn(b, "", "T", it.pt, "coins"); first = false; }
+    if(it.pd){
+      var d = b;
+      if(!first){ d = document.createElement("button"); d.type = "button"; d.className = "price extra"; b.after(d); }
+      coinBtn(d, " dc", "DC", it.pd, "dc");
+    }
   }
   if(free){
     var art = el.querySelector(".art"), tg = el.querySelector(".tag");
     if(!tg && art){ tg = document.createElement("span"); tg.className = "tag"; art.insertBefore(tg, art.firstChild); }
     if(tg) tg.textContent = "FREE";
   }
-  b.onclick = function(e){ e.stopPropagation(); if(!owned) claimItem(it, b); };
 }
 
-async function claimItem(it, btn){
+async function claimItem(it, btn, cur){
   var sb = parent.sb;
   if(!sb){ toastMsg("Log in to claim items.", true); return; }
-  btn.disabled = true;
+  var group = btn.parentNode ? btn.parentNode.querySelectorAll(".price") : [btn];
+  for(var g = 0; g < group.length; g++) group[g].disabled = true;
   uxBusy(true, (it.n ? "Claiming " + it.n + "..." : "Claiming..."));
   try{
-    var r = await sb.rpc("claim_item", {p_item: it.id});
+    var r = await sb.rpc("claim_item", {p_item: it.id, p_currency: cur || null});
     if(r.error || !r.data){ console.error("claim_item failed", r); toastMsg("Claim failed: " + (r.error ? r.error.message : "no data"), true); return; }
     if(r.data.error){ toastMsg(CLAIM_ERR[r.data.error] || "Could not claim this item.", true); return; }
     OWNED.add(it.id);
@@ -495,7 +506,7 @@ async function claimItem(it, btn){
     console.error("claim_item threw", e);
     toastMsg("Something went wrong. Check your connection and try again.", true);
   }finally{
-    btn.disabled = false;
+    for(var g2 = 0; g2 < group.length; g2++) group[g2].disabled = false;
     uxBusy(false);
   }
 }

@@ -74,8 +74,8 @@ h2{font:700 34px var(--head)}
 /* shop cards: the item color is the accent */
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
-.card .art{height:96px;background:linear-gradient(135deg,var(--c),#000 130%);display:grid;place-items:center;position:relative}
-.card .art img{max-height:100%;max-width:100%;object-fit:contain}
+.card .art{height:96px;background:linear-gradient(135deg,var(--c),#000 130%);display:grid;place-items:center;position:relative;overflow:hidden}
+.card .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;box-sizing:border-box}
 .card .tag{position:absolute;top:8px;left:8px;background:#000c;border:1px solid var(--c);color:var(--c);font-size:11px;padding:1px 8px;border-radius:10px}
 .card .body{padding:12px;display:flex;flex-direction:column;gap:2px;flex:1}
 .card .n{font:700 19px var(--head)}
