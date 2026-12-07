@@ -1,9 +1,11 @@
 import { WebSocketServer } from "ws";
+import http from "http";
 import fs from "fs";
 import { timingSafeEqual } from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { createZuriCorridor } from "./corridor-server.js";
 import { createKiaaClones } from "./clone-server.js";
+import { createPaystack } from "./paystack-server.js";
 
 // the SECRET service_role key lives only here, in .env on your computer. Never put it in public/
 if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -219,7 +221,23 @@ async function onHello(socket, msg) {
   }
 }
 
-const wss = new WebSocketServer({ port: process.env.PORT || 8080 });
+// HTTP (Paystack top-ups) and the game WebSocket share one port
+const paystackHandler = createPaystack({
+  supabase,
+  // a top-up was credited: if the player is online, update their token counter live
+  onCredited: (authId, tokens, total) => {
+    for (const sock of wss.clients) {
+      if (sock.authId === authId) { sock.coins = total; send(sock, { type: "coins", amount: tokens, total }); }
+    }
+  },
+});
+const httpServer = http.createServer(async (req, res) => {
+  if (await paystackHandler(req, res)) return;
+  res.writeHead(200, { "Content-Type": "text/plain" });
+  res.end("ok");
+});
+const wss = new WebSocketServer({ server: httpServer });
+httpServer.listen(process.env.PORT || 8080);
 
 // ---------------------------------------------------------------
 //  UPDATE SIGNAL (notification bell on the client)
