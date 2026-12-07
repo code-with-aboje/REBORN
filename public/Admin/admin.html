@@ -212,7 +212,7 @@ async function rpc(fn, args) {
     const e = new Error(data.error === "invalid_key" ? "That access key is not correct."
       : data.error === "locked" ? "Too many wrong attempts. Try again in 10 minutes."
       : data.error === "not_found" ? "That player no longer exists." : data.error);
-    e.code = data.error;
+    if (["invalid_key", "locked", "not_found"].includes(data.error)) e.code = data.error; // only these lock the panel; other errors show as a normal message
     throw e;
   }
   return data;
