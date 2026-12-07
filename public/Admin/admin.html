@@ -243,6 +243,9 @@ function busy(on) {
   const b = $("#busy"); if (b) b.hidden = !working;
   ["#dSave", "#dDelete"].forEach((id) => { const el = $(id); if (el) { el.disabled = working; el.classList.toggle("loading", working && id === "#dSave"); } });
 }
+// Item images are short R2 paths; put your R2 public URL here so the previews load.
+const ASSET_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
+const assetUrl = (p) => (!p || /^(https?:|data:|blob:|\/\/)/i.test(p) || !ASSET_BASE) ? p : ASSET_BASE.replace(/\/+$/, "") + "/" + String(p).replace(/^\/+/, "");
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function showDrawer() { $("#scrim").hidden = $("#drawer").hidden = false; }
 function closeDrawer() { $("#scrim").hidden = $("#drawer").hidden = true; editing = null; mod = null; }
@@ -396,7 +399,7 @@ function drawCards() {
     const card = el("div", "card" + (it.is_active ? "" : " off"));
     card.style.setProperty("--c", it.color || "#ffd21a");
     const art = el("div", "art");
-    if (it.img) { const im = el("img"); im.alt = ""; im.src = it.img; im.onerror = () => im.remove(); art.append(im); }
+    if (it.img) { const im = el("img"); im.alt = ""; im.src = assetUrl(it.img); im.onerror = () => im.remove(); art.append(im); }
     if (it.tag) art.append(el("span", "tag", it.tag));
     const sub = it.category === "topup" ? fmt(it.stats && it.stats.t) + " T + " + fmt(it.stats && it.stats.b) + " bonus" : it.sub;
     const body = el("div", "body");

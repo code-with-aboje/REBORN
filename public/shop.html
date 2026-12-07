@@ -115,7 +115,7 @@ h1{font-style:italic;font-weight:900;font-size:clamp(38px,8vw,62px);line-height:
 .grid.characters{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
 .grid.weapons{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
 .grid.skins{grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr))}
-.grid.emotes{grid-template-columns:repeat(auto-fill,minmax(min(100%,110px),1fr))}
+.grid.emotes{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}
 /* art heights follow the screen height */
 .art.tall{height:clamp(120px,32vh,190px)}
 .art.wide{height:clamp(64px,15vh,100px)}
@@ -154,6 +154,9 @@ font-size:10px;font-weight:900;color:#fff}
 .card .info > div{min-width:0}
 .card .info b{overflow-wrap:anywhere}
 .card .price{justify-content:center;width:100%;min-width:0}
+/* price box always fits its card; when an item has both a T and a DC price they stack in two rows */
+.price{box-sizing:border-box;max-width:100%}
+.price.dual{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:6px;row-gap:3px;width:100%;padding:5px 8px}
 </style>
 </head>
 <body>
@@ -353,6 +356,12 @@ var $ = function(s){ return document.querySelector(s); };
 var body = $("#vBody");
 
 // shows the image if it loads, otherwise keeps the placeholder icon
+// Item images are stored as short R2 paths (e.g. images/emotes/warm_up.png). Put your R2 public URL here so they load.
+var ASSET_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
+function assetUrl(p){
+  if(!p || /^(https?:|data:|blob:|\/\/)/i.test(p) || !ASSET_BASE) return p;
+  return ASSET_BASE.replace(/\/+$/, "") + "/" + String(p).replace(/^\/+/, "");
+}
 function setArt(box, src){
   if(!box) return;
   var img = box.querySelector("img"), ph = box.querySelector("svg");
@@ -361,7 +370,7 @@ function setArt(box, src){
   if(!src) return;
   img.onload  = function(){ img.hidden = false; if(ph) ph.style.display = "none"; };
   img.onerror = function(){ img.hidden = true;  if(ph) ph.style.display = ""; };
-  img.src = src;
+  img.src = assetUrl(src);
 }
 
 // ===== owned items, GET/Pay/OWNED buttons, claim + celebration popup =====
@@ -451,7 +460,7 @@ function setBuy(el, it){
   if(!it.id) return;
   var b = el.querySelector(".price"); if(!b) return;
   var owned = OWNED.has(it.id), free = !it.pt && !it.pd;
-  b.className = "price" + (owned ? " owned" : (free ? " free" : ""));
+  b.className = "price" + (owned ? " owned" : (free ? " free" : (it.pt && it.pd ? " dual" : "")));
   b.disabled = owned;
   b.textContent = "";
   if(owned){ b.textContent = "OWNED"; }
