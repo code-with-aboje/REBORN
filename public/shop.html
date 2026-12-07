@@ -1005,9 +1005,9 @@ loadShop();
 })();
 </script>
 <script>
-// Emote preview, Babylon.js (loaded on first use from the CDN).
-// R2 path of your character .glb (e.g. "models/character.glb").
-// Leave "" if each emote .glb already contains the character mesh + its animation.
+// Emote preview (Babylon.js). Uses the SAME method as player.js: the character GLB is loaded once and each
+// emote GLB (animation only) is retargeted onto its bones by name.
+// Put your CHARACTER_URL from config.js here (full https URL, or the path inside your R2 bucket).
 var CHAR_MODEL = "";
 (function(){
   var BJS = "https://cdn.jsdelivr.net/npm/babylonjs@7.30.0/babylon.js";
@@ -1024,29 +1024,46 @@ var CHAR_MODEL = "";
     if(!libP){
       var fromGame = false;
       try{ if(!window.BABYLON && parent.BABYLON && parent.BABYLON.SceneLoader){ window.BABYLON = parent.BABYLON; fromGame = true; } }catch(e){}
-      // prefer the game's own Babylon (already loaded, GLB loader included); the CDN is only a fallback
       libP = (window.BABYLON ? Promise.resolve() : addScript(BJS)).then(function(){
         return (fromGame || (BABYLON.SceneLoader && BABYLON.GLTFFileLoader)) ? 0 : addScript(LDR);
       });
     }
     return libP;
   }
+  function charUrl(){
+    var u = CHAR_MODEL;
+    try{ u = u || window.CHARACTER_URL || parent.CHARACTER_URL || ""; }catch(e){}
+    if(!u) return "";
+    return /^https?:|^\/|^blob:/.test(u) ? u : (window.assetUrl ? window.assetUrl(u) : u);
+  }
+  function clean(n){ return String(n).replace(/^mixamorig\d*[:_]?/i, "").replace(/[:._\s]/g, "").toLowerCase(); }
+  function splitUrl(url){ var i = url.lastIndexOf("/"); return [url.slice(0, i + 1), url.slice(i + 1).split("?")[0]]; }
+  function chainQuat(n, stop){
+    var q = BABYLON.Quaternion.Identity();
+    for(var p = n; p && p !== stop; p = p.parent){
+      var l = p.rotationQuaternion || BABYLON.Quaternion.FromEulerAngles(p.rotation.x, p.rotation.y, p.rotation.z);
+      q = l.multiply(q);
+    }
+    return q;
+  }
 
-  var engine = null, scene = null, cam = null, canvas = null, host = null, ro = null;
-  var cont = null, charCont = null, groups = [], curId = null, token = 0, running = false;
-  var cache = {};
+  var engine = null, scene = null, cam = null, canvas = null, host = null, ro = null, running = false;
+  var ch = null;                // {model, nodes, boneSet, meshes} once the character is loaded
+  var chP = null;               // promise of the character
+  var cache = {};               // emote url -> promise of {src container}
+  var curGroup = null, curId = null, token = 0;
 
   function ensure(){
     if(engine) return;
     canvas = document.createElement("canvas");
     canvas.style.cssText = "width:100%;height:100%;display:block;outline:none;touch-action:none";
-    engine = new BABYLON.Engine(canvas, true, {alpha:true, preserveDrawingBuffer:false, stencil:true});
+    engine = new BABYLON.Engine(canvas, true, {alpha:true, stencil:true});
     scene = new BABYLON.Scene(engine);
     scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
-    cam = new BABYLON.ArcRotateCamera("c", -Math.PI / 2, Math.PI / 2.15, 4, BABYLON.Vector3.Zero(), scene);
+    cam = new BABYLON.ArcRotateCamera("c", Math.PI / 2, Math.PI / 2.1, 4, BABYLON.Vector3.Zero(), scene);   // in front of her
     cam.minZ = 0.05; cam.fov = 0.6;
     var h = new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0, 1, 0.3), scene); h.intensity = 1.1;
-    var d = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, 0.8), scene); d.intensity = 1.6;
+    var d = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, -0.8), scene); d.intensity = 1.6;
   }
   function loop(){
     if(running) return;
@@ -1060,74 +1077,101 @@ var CHAR_MODEL = "";
     lib().then(function(){
       ensure();
       host = el;
-      host.appendChild(canvas);               // the shop redraws its page: move the one canvas into the new panel
+      host.appendChild(canvas);               // the shop redraws its page, so the one canvas moves into the new panel
       if(ro) ro.disconnect();
       ro = new ResizeObserver(function(){ engine.resize(); }); ro.observe(host);
       engine.resize();
       loop();
     });
   }
-  function load(url){                          // returns a fresh AssetContainer each time
-    var i = url.lastIndexOf("/");
-    return BABYLON.SceneLoader.LoadAssetContainerAsync(url.slice(0, i + 1), url.slice(i + 1).split("?")[0], scene);
+
+  function bounds(meshes){
+    var min = new BABYLON.Vector3(Infinity, Infinity, Infinity), max = new BABYLON.Vector3(-Infinity, -Infinity, -Infinity);
+    meshes.forEach(function(m){
+      if(!m.getTotalVertices || m.getTotalVertices() === 0) return;
+      var b = m.getBoundingInfo().boundingBox;
+      min.minimizeInPlace(b.minimumWorld); max.maximizeInPlace(b.maximumWorld);
+    });
+    return {min:min, max:max};
   }
-  function stopAnims(){ groups.forEach(function(g){ g.stop(); g.dispose(); }); groups = []; }
-  function clear(){
-    token++;
-    stopAnims();
-    if(cont){ cont.dispose(); cont = null; }
-    if(charCont){ charCont.dispose(); charCont = null; }
-    curId = null;
+  function updateTree(n){ n.computeWorldMatrix(true); n.getChildren().forEach(updateTree); }
+
+  function loadChar(){
+    if(chP) return chP;
+    chP = (async function(){
+      var url = charUrl();
+      if(!url) throw new Error("CHAR_MODEL is empty: set it to your CHARACTER_URL");
+      var sp = splitUrl(url);
+      var res = await BABYLON.SceneLoader.ImportMeshAsync("", sp[0], sp[1], scene);
+      res.animationGroups.forEach(function(g){ g.stop(); g.dispose(); });
+      var model = new BABYLON.TransformNode("model", scene);
+      res.meshes.concat(res.transformNodes).forEach(function(n){ if(!n.parent) n.parent = model; });
+      res.meshes.forEach(function(m){ if(m.skeleton) m.alwaysSelectAsActiveMesh = true; });
+      var nodes = {}, boneSet = new Set();
+      res.transformNodes.forEach(function(n){ nodes[clean(n.name)] = n; });
+      var skel = res.skeletons[0];
+      if(skel) skel.bones.map(function(b){ return b.getTransformNode(); }).filter(Boolean).forEach(function(n){ nodes[clean(n.name)] = n; boneSet.add(n); });
+      updateTree(model);
+      var b = bounds(res.meshes), h = (b.max.y - b.min.y) || 1.8;
+      model.position.x -= (b.min.x + b.max.x) / 2; model.position.z -= (b.min.z + b.max.z) / 2; model.position.y -= b.min.y;
+      updateTree(model);
+      cam.target = new BABYLON.Vector3(0, h * 0.5, 0);
+      cam.radius = (h * 0.5) / Math.tan(cam.fov / 2) * 1.5;
+      cam.lowerRadiusLimit = cam.upperRadiusLimit = cam.radius;
+      ch = {model:model, nodes:nodes, boneSet:boneSet};
+      return ch;
+    })();
+    chP.catch(function(){ chP = null; });
+    return chP;
   }
-  function frame(root){
-    var b = root.getHierarchyBoundingVectors(true);
-    var c = b.min.add(b.max).scale(0.5), size = b.max.subtract(b.min);
-    var h = Math.max(size.y, 0.5);
-    cam.target = new BABYLON.Vector3(c.x, b.min.y + h * 0.5, c.z);
-    cam.radius = (h * 0.5) / Math.tan(cam.fov / 2) * 1.5 + size.z;
-    cam.alpha = -Math.PI / 2; cam.beta = Math.PI / 2.15;
-    cam.lowerRadiusLimit = cam.upperRadiusLimit = cam.radius;   // fixed distance, no user zoom
+
+  // same as Character.retarget in player.js
+  function retarget(src, name){
+    var g = new BABYLON.AnimationGroup(name, scene), matched = 0;
+    src.targetedAnimations.forEach(function(ta){
+      if(ta.animation.targetProperty !== "rotationQuaternion") return;
+      var from = ta.target, cn = ch.nodes[clean(from.name)];
+      if(!cn) return;
+      var anim = ta.animation.clone();
+      if(cn.parent && from.parent && !ch.boneSet.has(cn.parent)){
+        var corr = BABYLON.Quaternion.Inverse(chainQuat(cn.parent, null)).multiply(chainQuat(from.parent, null));
+        anim.setKeys(anim.getKeys().map(function(k){ return {frame:k.frame, value:corr.multiply(k.value)}; }));
+      }
+      g.addTargetedAnimation(anim, cn); matched++;
+    });
+    if(matched < 10) console.warn("emote preview: very few bones matched (" + matched + ")");
+    return g;
   }
-  function replay(){
-    groups.forEach(function(g){ g.stop(); g.start(true); });
+  function loadEmote(url){
+    if(!cache[url]) cache[url] = (async function(){
+      var sp = splitUrl(url);
+      var c = await BABYLON.SceneLoader.LoadAssetContainerAsync(sp[0], sp[1], scene);
+      var src = c.animationGroups[0];
+      if(!src){ c.dispose(); throw new Error("this emote file has no animation"); }
+      return {c:c, src:src};
+    })().catch(function(e){ delete cache[url]; throw e; });
+    return cache[url];
   }
+
+  function stop(){ if(curGroup){ curGroup.stop(); curGroup.dispose(); curGroup = null; } }
+  function clear(){ token++; stop(); curId = null; }
+  function replay(){ if(curGroup){ curGroup.stop(); curGroup.start(true); } }
   async function show(url, id){
     try{
       await lib(); ensure();
-      if(id === curId && groups.length){ replay(); return true; }
+      url = String(url).replace(/\s+/g, "");
+      if(id === curId && curGroup){ replay(); return true; }
       var my = ++token;
-      var ec = await load(url);
-      var cc = CHAR_MODEL ? await load(window.assetUrl ? window.assetUrl(CHAR_MODEL) : CHAR_MODEL) : null;
-      if(my !== token){ ec.dispose(); if(cc) cc.dispose(); return false; }
-      stopAnims();
-      if(cont){ cont.dispose(); cont = null; }
-      if(charCont){ charCont.dispose(); charCont = null; }
-      if(!ec.animationGroups.length){ ec.dispose(); if(cc) cc.dispose(); throw new Error("this file has no animation"); }
-      var root, gs = [];
-      if(cc){
-        // play the emote's animation on the character: bind each animated node by name
-        cc.addAllToScene(); charCont = cc;
-        var nodes = {};
-        cc.transformNodes.concat(cc.meshes).forEach(function(n){ nodes[n.name] = n; });
-        cc.skeletons.forEach(function(s){ s.bones.forEach(function(b){ var t = b.getTransformNode(); if(t) nodes[t.name] = t; }); });
-        ec.animationGroups.forEach(function(ag){
-          var g = ag.clone(ag.name + "_c", function(t){ return nodes[t.name] || t; });
-          gs.push(g);
-        });
-        ec.dispose();
-        root = cc.meshes[0];
-      }else{
-        ec.addAllToScene(); cont = ec;
-        gs = ec.animationGroups.slice();
-        root = ec.meshes[0];
-      }
-      groups = gs;
-      frame(root);
-      groups.forEach(function(g){ g.start(true); });
+      await loadChar();
+      var e = await loadEmote(url);
+      if(my !== token) return false;
+      stop();
+      curGroup = retarget(e.src, "preview");
+      curGroup.start(true, 1.0);                 // loops here so you can keep watching it
       curId = id;
       return true;
-    }catch(e){
-      console.error("emote preview failed", e);
+    }catch(err){
+      console.error("emote preview failed", err);
       return false;
     }
   }
