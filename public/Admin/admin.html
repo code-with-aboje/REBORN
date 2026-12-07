@@ -310,7 +310,7 @@ async function loadOverview() {
     fetch(SERVER_URL + "/admin/stats", { headers: { "x-admin-key": key } })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((j) => { liveCard.firstChild.textContent = fmt(j.connected); liveCard.lastChild.textContent = "In game now (" + fmt(j.loggedIn) + " signed in)"; })
-      .catch(() => { liveCard.lastChild.textContent = "In game now (server key not set)"; });
+      .catch(() => { liveCard.firstChild.textContent = "?"; liveCard.lastChild.textContent = "In game now (server not reachable or key not set)"; });
     box.replaceChildren(
       statCard("Signed players", o.signed),
       statCard("Online now", o.online, "live"),
