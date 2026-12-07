@@ -705,12 +705,12 @@ function renderEmotes(){
       });
     });
   }
-    var dx = 0;
-    host.addEventListener("pointerdown", function(e){ dx = e.clientX; });
-    host.addEventListener("click", function(e){
-      if(Math.abs(e.clientX - dx) > 5) return;   // it was a drag, not a tap
-      withPrev(function(P){ P.replay(); });
-    });
+  var dx = 0;
+  host.addEventListener("pointerdown", function(e){ dx = e.clientX; });
+  host.addEventListener("click", function(e){          // tap the stage to replay (a drag only rotates)
+    if(Math.abs(e.clientX - dx) > 5) return;
+    withPrev(function(P){ P.replay(); });
+  });
 
   split.appendChild(list); split.appendChild(panel);
   body.appendChild(split);
@@ -1014,6 +1014,8 @@ loadShop();
 // emote GLB (animation only) is retargeted onto its bones by name.
 // Put your CHARACTER_URL from config.js here (full https URL, or the path inside your R2 bucket).
 var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/male/manikin_tiny.glb";
+// Path (or full URL) of your idle animation GLB in R2, e.g. "animations/idle.glb". Leave empty for no idle.
+var IDLE_URL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/animations/idle2.glb";
 (function(){
   var BJS = "https://cdn.jsdelivr.net/npm/babylonjs@7.30.0/babylon.js";
   var LDR = "https://cdn.jsdelivr.net/npm/babylonjs-loaders@7.30.0/babylonjs.loaders.min.js";
@@ -1057,6 +1059,7 @@ var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/mal
   var chP = null;               // promise of the character
   var cache = {};               // emote url -> promise of {src container}
   var curGroup = null, curId = null, token = 0;
+  var idleSrc = null, curSrc = null;
 
   function ensure(){
     if(engine) return;
@@ -1071,24 +1074,23 @@ var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/mal
     var d = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, -0.8), scene); d.intensity = 1.6;
     // floor
     var fm = new BABYLON.StandardMaterial("fm", scene);
-    fm.diffuseColor = new BABYLON.Color3(0.08,0.07,0.03);
-    fm.emissiveColor = new BABYLON.Color3(0.12,0.10,0.03);
+    fm.diffuseColor = new BABYLON.Color3(0.08, 0.07, 0.03);
+    fm.emissiveColor = new BABYLON.Color3(0.12, 0.10, 0.03);
     fm.specularColor = BABYLON.Color3.Black();
     fm.backFaceCulling = false;
     var floor = BABYLON.MeshBuilder.CreateDisc("floor", {radius:1.1, tessellation:64}, scene);
-    floor.rotation.x = Math.PI/2; floor.position.y = 0.005; floor.material = fm;
+    floor.rotation.x = Math.PI / 2; floor.position.y = 0.005; floor.material = fm;
     var rm = new BABYLON.StandardMaterial("rm", scene);
-    rm.emissiveColor = new BABYLON.Color3(1,0.8,0.1); rm.disableLighting = true;
+    rm.emissiveColor = new BABYLON.Color3(1, 0.8, 0.1); rm.disableLighting = true;
     var ring = BABYLON.MeshBuilder.CreateTorus("ring", {diameter:2.2, thickness:0.02, tessellation:64}, scene);
     ring.position.y = 0.01; ring.material = rm;
-
-    // drag to rotate (left/right only, no zoom or pan)
-    cam.beta = Math.PI/2.4;
+    // drag to rotate (left/right only)
+    cam.beta = Math.PI / 2.4;
     cam.lowerBetaLimit = cam.upperBetaLimit = cam.beta;
     cam.panningSensibility = 0;
     cam.inputs.removeByType("ArcRotateCameraMouseWheelInput");
     cam.attachControl(canvas, true);
-      }
+  }
   function loop(){
     if(running) return;
     running = true;
@@ -1178,21 +1180,48 @@ var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/mal
   }
 
   function stop(){ if(curGroup){ curGroup.stop(); curGroup.dispose(); curGroup = null; } }
-  function clear(){ token++; stop(); curId = null; }
-  function replay(){ if(curGroup){ curGroup.stop(); curGroup.start(false); } }
+  function clear(){ token++; stop(); curId = null; curSrc = null; }
+
+  async function loadIdle(){
+    if(idleSrc || !IDLE_URL) return idleSrc;
+    var u = window.assetUrl ? window.assetUrl(IDLE_URL) : IDLE_URL;
+    idleSrc = (await loadEmote(u)).src;
+    return idleSrc;
+  }
+  function playIdle(){
+    stop();
+    if(!idleSrc) return;
+    curGroup = retarget(idleSrc, "idle");
+    curGroup.start(true);                       // idle loops
+  }
+  function playEmote(src){
+    stop();
+    var g = retarget(src, "preview");
+    curGroup = g;
+    g.onAnimationGroupEndObservable.addOnce(function(){
+      setTimeout(function(){ if(curGroup === g) playIdle(); }, 0);   // back to idle
+    });
+    g.start(false, 1.0);                        // emote plays once
+  }
+  function replay(){ if(curSrc) playEmote(curSrc); }
+
   async function show(url, id){
     try{
       await lib(); ensure();
       url = String(url).replace(/\s+/g, "");
-      if(id === curId && curGroup){ replay(); return true; }
+      if(id === curId && curSrc){ replay(); return true; }
       var my = ++token;
       await loadChar();
+      try{ await loadIdle(); }catch(e){ console.warn("idle failed", e); }
       var e = await loadEmote(url);
       if(my !== token) return false;
-      stop();
-      curGroup = retarget(e.src, "preview");
-      curGroup.start(false, 1.0);                 // loops here so you can keep watching it
-      curId = id;
+      curSrc = e.src; curId = id;
+      if(idleSrc){
+        playIdle();
+        setTimeout(function(){ if(my === token) playEmote(curSrc); }, 700);   // idle first, then the emote
+      } else {
+        playEmote(curSrc);
+      }
       return true;
     }catch(err){
       console.error("emote preview failed", err);

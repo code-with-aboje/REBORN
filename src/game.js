@@ -99,6 +99,12 @@ function toSocial(m) {
 }
 const others = {};   // id -> capsule mesh
 
+// PERF: camera.getForwardRay() makes a new Ray every call. We read it once, then everyone reuses this vector.
+const camFwd = new Vector3(0, 0, -1);
+function refreshCamFwd() {
+  if (camera) camFwd.copyFrom(camera.getForwardRay(1).direction);
+}
+
 // ---------------------------------------------------------------
 //  DOOM CREDITS: my carried amount (HUD) and other players' bounty labels
 // ---------------------------------------------------------------
@@ -762,7 +768,7 @@ initVoice({
   getMyId: () => myId,
   getListener: () => {                       // where I stand and which way I look (the scene is right-handed, like Web Audio)
     if (!Player.group || !camera) return null;
-    const p = Player.group.position, f = camera.getForwardRay(1).direction;
+    const p = Player.group.position, f = camFwd;
     return { x: p.x, y: p.y, z: p.z, fx: f.x, fy: f.y, fz: f.z };
   },
   getPeerPos: id => otherNet[id] || null,    // their last movement message has x, y, z
@@ -783,7 +789,7 @@ function turboSystem(name, cap, emitter) {
 
 function makeTurboFx() {
   if (!turboTex) turboTex = makeSoftTexture();
-  const fx = { wp: new Vector3(), sp: new Vector3(), dp: new Vector3(), tp: new Vector3() };
+  const fx = { wp: new Vector3(), dp: new Vector3(), tp: new Vector3() };
 
   // wind streaks: long thin lines rushing back past the runner
   const w = fx.wind = turboSystem("tWind", 200, fx.wp);
@@ -795,16 +801,7 @@ function makeTurboFx() {
   w.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
   w.blendMode = ParticleSystem.BLENDMODE_ADD;
 
-  // lightning sparks: kept in the code but switched off (emit rate 0 in stepTurbo)
-  const s = fx.sparks = turboSystem("tSpark", 120, fx.sp);
-  s.minEmitBox = new Vector3(-0.4, 0, -0.4); s.maxEmitBox = new Vector3(0.4, 1.8, 0.4);
-  s.direction1.set(-1, -1, -1); s.direction2.set(1, 1, 1);
-  s.color1 = new Color4(1, 1, 0.6, 1); s.color2 = new Color4(1, 0.8, 0.1, 1); s.colorDead = T_OUT;
-  s.minSize = 0.03; s.maxSize = 0.06; s.minScaleY = 3; s.maxScaleY = 7;
-  s.minLifeTime = 0.1; s.maxLifeTime = 0.22;
-  s.minEmitPower = 3; s.maxEmitPower = 6;
-  s.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
-  s.blendMode = ParticleSystem.BLENDMODE_ADD;
+  // (the lightning sparks system was removed: it was permanently switched off but still cost an update every frame)
 
   // dust kicked up at the feet
   const d = fx.dust = turboSystem("tDust", 150, fx.dp);
@@ -825,7 +822,8 @@ function makeTurboFx() {
   t.minEmitPower = 0; t.maxEmitPower = 0;
   t.blendMode = ParticleSystem.BLENDMODE_ADD;
 
-  [w, s, d, t].forEach(x => x.start());
+  fx.list = [w, d, t];
+  fx.on = false;           // systems start stopped; stepTurbo starts them only while the effect is visible
   return fx;
 }
 
@@ -836,11 +834,15 @@ function stepTurbo(key, p, dx, dz, k, onGround) {
     if (k < 0.05) return;            // nothing to show yet, don't build anything
     fx = turboFx[key] = makeTurboFx();
   }
+  // PERF: effect is off and stays off -> stop the systems so they cost nothing; start them again when it returns
+  if (k < 0.02) {
+    if (fx.on) { fx.on = false; fx.list.forEach(x => { x.emitRate = 0; x.stop(); }); }
+    return;
+  }
+  if (!fx.on) { fx.on = true; fx.list.forEach(x => x.start()); }
   fx.wp.set(p.x + dx * 2, p.y + 1, p.z + dz * 2);
   fx.wind.direction1.set(-dx, 0, -dz); fx.wind.direction2.set(-dx, 0.05, -dz);
   fx.wind.emitRate = 120 * k;
-  fx.sp.set(p.x, p.y, p.z);
-  fx.sparks.emitRate = 0;
   fx.dp.set(p.x - dx * 0.3, p.y + 0.05, p.z - dz * 0.3);
   fx.dust.direction1.set(-dx - 0.3, 0.3, -dz - 0.3); fx.dust.direction2.set(-dx + 0.3, 0.8, -dz + 0.3);
   fx.dust.emitRate = onGround ? 45 * k : 0;
@@ -850,13 +852,16 @@ function stepTurbo(key, p, dx, dz, k, onGround) {
 
 // Skybreak: a sharp jet of streaks shooting down + a fast ring of smoke at the feet
 // (used for you and for other players)
-function skyBurst(x, y, z) {
+// PERF: the burst systems are built once and reused (a pool of SKY_POOL pairs), so a Skybreak never builds or compiles anything after the first few
+const SKY_POOL = 4;
+const skyPool = [];
+function makeSkyPair() {
   if (!turboTex) turboTex = makeSoftTexture();
 
   // smoke: grey puffs that shoot out along the ground, then fade slowly
   const smoke = new ParticleSystem("skySmoke", 80, scene);
   smoke.particleTexture = turboTex;
-  smoke.emitter = new Vector3(x, y + 0.1, z);
+  smoke.emitter = new Vector3();
   smoke.minEmitBox = new Vector3(-0.2, 0, -0.2); smoke.maxEmitBox = new Vector3(0.2, 0.1, 0.2);
   smoke.direction1 = new Vector3(-1, 0.1, -1); smoke.direction2 = new Vector3(1, 0.5, 1);
   smoke.color1 = new Color4(0.9, 0.9, 0.92, 0.7); smoke.color2 = new Color4(0.55, 0.58, 0.62, 0.55);
@@ -866,13 +871,11 @@ function skyBurst(x, y, z) {
   smoke.minEmitPower = 5; smoke.maxEmitPower = 10;
   smoke.blendMode = ParticleSystem.BLENDMODE_STANDARD;
   smoke.emitRate = 0;
-  smoke.manualEmitCount = 45;
-  smoke.start();
 
   // jet: thin bright streaks that blast downward past the feet (the "sharp" part)
   const jet = new ParticleSystem("skyJet", 40, scene);
   jet.particleTexture = turboTex;
-  jet.emitter = new Vector3(x, y + 0.9, z);
+  jet.emitter = new Vector3();
   jet.minEmitBox = new Vector3(-0.25, 0, -0.25); jet.maxEmitBox = new Vector3(0.25, 0.1, 0.25);
   jet.direction1 = new Vector3(-0.15, -1, -0.15); jet.direction2 = new Vector3(0.15, -1, 0.15);
   jet.color1 = new Color4(1, 1, 1, 0.9); jet.color2 = new Color4(0.7, 0.9, 1, 0.7);
@@ -883,10 +886,29 @@ function skyBurst(x, y, z) {
   jet.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
   jet.blendMode = ParticleSystem.BLENDMODE_ADD;
   jet.emitRate = 0;
-  jet.manualEmitCount = 30;
-  jet.start();
 
-  setTimeout(() => { smoke.dispose(); jet.dispose(); }, 2000);
+  return { smoke, jet, freeAt: 0 };
+}
+
+// Skybreak: a sharp jet of streaks shooting down + a fast ring of smoke at the feet
+// (used for you and for other players)
+function skyBurst(x, y, z) {
+  const now = performance.now();
+  let pair = skyPool.find(p => p.freeAt <= now);
+  if (!pair) {
+    if (skyPool.length >= SKY_POOL) return;       // all busy: skip this burst rather than build more
+    pair = makeSkyPair();
+    skyPool.push(pair);
+  }
+  pair.freeAt = now + 2000;                       // busy until its particles have died
+
+  pair.smoke.emitter.set(x, y + 0.1, z);
+  pair.smoke.manualEmitCount = 45;
+  pair.smoke.start();
+
+  pair.jet.emitter.set(x, y + 0.9, z);
+  pair.jet.manualEmitCount = 30;
+  pair.jet.start();
 }
 const lastBoostN = {};   // player id -> last boost count we saw
 
@@ -920,7 +942,7 @@ function updateTurboAll(dt) {
   for (const key in turboFx) {
     if (key === "me" || others[key]) continue;
     const fx = turboFx[key];
-    [fx.wind, fx.sparks, fx.dust, fx.trail].forEach(x => x.dispose());
+    [fx.wind, fx.dust, fx.trail].forEach(x => x.dispose());
     delete turboFx[key]; delete otherNet[key]; delete otherK[key];
   }
 }
@@ -1214,7 +1236,7 @@ function shoot() {
   crosshairSpread = Math.min(1, crosshairSpread + CROSSHAIR_KICK);
   Player.playShoot(g.delay + 0.1);
   // ray goes where the camera looks, starting just in front of the player
-  fireDir.copyFrom(camera.getForwardRay(1).direction);
+  fireDir.copyFrom(camFwd);
   fireOrigin.copyFrom(camera.position).addInPlace(fireDir.scale(camDistNow + 0.5));
   const d = Physics.raycast(fireOrigin.x, fireOrigin.y, fireOrigin.z,
                             fireDir.x, fireDir.y, fireDir.z, 300);
@@ -1251,7 +1273,7 @@ function updateAimLock(dt) {
   let on = false;
   if (document.body.dataset.hud === "battle" && !dead && !gliding) {
     // the same ray a shot would use (see shoot())
-    lockDir.copyFrom(camera.getForwardRay(1).direction);
+    lockDir.copyFrom(camFwd);
     lockOrigin.copyFrom(camera.position).addInPlace(lockDir.scale(camDistNow + 0.5));
     const wall = Physics.raycast(lockOrigin.x, lockOrigin.y, lockOrigin.z, lockDir.x, lockDir.y, lockDir.z, 300);
     const reach = wall >= 0 ? wall : 300;                  // a wall in the way ends the ray
@@ -1272,11 +1294,12 @@ const ASSIST_RANGE = 40;      // metres: enemies farther than this are not locke
 const ASSIST_ANGLE = 20;       // degrees around the crosshair that can grab an enemy (bigger = stronger)
 const ASSIST_SPEED = 10;      // how fast the aim moves onto him (bigger = snappier)
 const assistDir = new Vector3();
+const assistFrom = new Vector3(), assistTmp = new Vector3(), assistBest = new Vector3();   // reused every frame: no garbage
 function aimAssist(dt) {
   if (!firing || !gunInHand() || reloadT > 0 || dead || freeLook || document.body.dataset.hud !== "battle") return;
-  const look = camera.getForwardRay(1).direction;
-  const from = camera.position.add(look.scale(camDistNow + 0.5));
-  let best = null, bestA = ASSIST_ANGLE * Math.PI / 180;
+  const look = camFwd;
+  const from = assistFrom.copyFrom(camera.position).addInPlace(assistTmp.copyFrom(look).scaleInPlace(camDistNow + 0.5));
+  let found = false, bestA = ASSIST_ANGLE * Math.PI / 180;
   for (const id in others) {
     const ch = others[id];
     if (!ch.group || !ch.group.isEnabled()) continue;
@@ -1292,9 +1315,10 @@ function aimAssist(dt) {
     if (a >= bestA) continue;
     const wall = Physics.raycast(from.x, from.y, from.z, assistDir.x, assistDir.y, assistDir.z, len);
     if (wall >= 0 && wall < len - 0.3) continue;          // never lock through walls
-    bestA = a; best = assistDir.clone();
+    bestA = a; assistBest.copyFrom(assistDir); found = true;
   }
-  if (!best) return;
+  if (!found) return;
+  const best = assistBest;
   let dy = Math.atan2(-best.x, -best.z) - yaw;
   while (dy > Math.PI) dy -= Math.PI * 2;
   while (dy < -Math.PI) dy += Math.PI * 2;
@@ -1668,9 +1692,9 @@ function createEndlessGround() {
 let groundColMesh = null, groundColHandle = null, groundColX = 0, groundColZ = 0;
 function updateGroundCollider(force) {
   const p = Player.group.position;
-  if (!force && Math.abs(p.x - groundColX) < 100 && Math.abs(p.z - groundColZ) < 100) return;
+  if (!force && Math.abs(p.x - groundColX) < 300 && Math.abs(p.z - groundColZ) < 300) return;   // PERF: bigger patch, so it is rebuilt 3x less often
   groundColX = p.x; groundColZ = p.z;
-  const mesh = MeshBuilder.CreateGround("endless_ground_col", { width: 400, height: 400, subdivisions: 10 }, scene);
+  const mesh = MeshBuilder.CreateGround("endless_ground_col", { width: 1200, height: 1200, subdivisions: 30 }, scene);
   mesh.position.set(p.x, GROUND_Y, p.z);
   mesh.isVisible = false;
   mesh.isPickable = false;
@@ -2027,6 +2051,7 @@ let camHeightNow = C.CAM_HEIGHT.stand;
 let camZoomNow = 1;
 let playerShown = true;
 
+let camGroundTick = 0, camGroundY = null;   // cached ground height under the camera
 let aimBlend = 0;
 const AIM_SHIFT = 0.65;  // battle mode: she stands this many meters to the LEFT of the crosshair (bigger = further apart, negative = right side)
 const AIM_RISE = -0.3;      // battle mode: crosshair sits this many meters higher than her head. 0 = same height as her head (bigger = she appears lower on screen)
@@ -2082,12 +2107,13 @@ camera.position.y += (Math.random() - 0.5) * 0.05 * (fallFx + turbo * 0.4);
   if (show !== playerShown) { Player.group.setEnabled(show); playerShown = show; }
 
   // keep the camera above the ground when looking up
+  // PERF: the long downward ray runs every 4th frame; the clamp itself uses the last answer every frame
   const p = camera.position;
-  const d = Physics.raycast(p.x, p.y + 1, p.z, 0, -1, 0, 5000);
-  if (d >= 0) {
-    const cg = p.y + 1 - d;
-    if (p.y < cg + 0.4) p.y = cg + 0.4;
+  if ((camGroundTick++ & 3) === 0) {
+    const d = Physics.raycast(p.x, p.y + 1, p.z, 0, -1, 0, 5000);
+    camGroundY = d >= 0 ? p.y + 1 - d : null;
   }
+  if (camGroundY !== null && p.y < camGroundY + 0.4) p.y = camGroundY + 0.4;
 
   camera.setTarget(camHead);
 }
@@ -2107,13 +2133,20 @@ function updateInteract() {
       break;
     }
   }
-  const btn = document.getElementById("btnPick");
+  // PERF: only touch the page when the answer changed, not 60 times a second
+  const key = nearby ? nearby.id : "";
+  if (key === pickShown) return;
+  pickShown = key;
+  const btn = pickBtn || (pickBtn = document.getElementById("btnPick"));
   if (btn) {
     btn.style.display = nearby ? "block" : "none";
     btn.textContent = nearby ? "PICK " + nearby.label : "";
   }
 }
+let pickBtn = null, pickShown = null;
 
+
+const miniDots = [], miniPool = [];   // reused every frame by the minimap code in the render loop
 
 function createWorld() {
   
@@ -2180,20 +2213,29 @@ function createWorld() {
      if (shopOpen) return;
     const dt = engine.getDeltaTime() / 1000;
     if (ready) {
+      refreshCamFwd();                          // one Ray for the whole frame's aiming / shooting code
       update(introActive() ? dt * 0.05 : dt);   // she barely falls during the entrance
       updateFire(dt);
       updateCamera(dt);
       tickIntro(dt, camera, Player.group.position, C.K);
       if (document.body.dataset.hud === "battle") {          // minimap: other players as dots
-        const f = camera.getForwardRay(1).direction;
-        const dots = [];
+        refreshCamFwd();                        // the camera just moved
+        const f = camFwd;
+        let n = 0;
+        miniDots.length = 0;
         for (const id in others) {
           const g = others[id].group;
-          if (g && g.isEnabled()) dots.push({ x: g.position.x, z: g.position.z, color: "#ff3b3b" });
-        }
+          if (g && g.isEnabled()) {
+            const d = miniPool[n] || (miniPool[n] = { x: 0, z: 0, color: "#ff3b3b" });
+            d.x = g.position.x; d.z = g.position.z;
+            miniDots.push(d);
+            n++;
+          }
+        }                                       // reused array and dot objects: no garbage per frame
         const pp = Player.group.position;
-        dots.push(...cloneDots(myId));
-        updateMiniMap(pp.x, pp.z, Math.atan2(f.x, -f.z), dots);
+        const cd = cloneDots(myId);
+        for (let i = 0; i < cd.length; i++) miniDots.push(cd[i]);
+        updateMiniMap(pp.x, pp.z, Math.atan2(f.x, -f.z), miniDots);
       }
       updateFaceView();
       updateTurboAll(dt);
