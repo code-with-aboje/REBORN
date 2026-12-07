@@ -3,7 +3,7 @@ import {
   Engine, Scene, FreeCamera, Vector3, Color3, Color4,
   HemisphericLight, DirectionalLight, SceneLoader,
   Effect, ShaderMaterial, StandardMaterial, MeshBuilder, TransformNode,
-  ParticleSystem,Matrix, DynamicTexture, CubeTexture, Mesh, VertexData, SceneInstrumentation
+  ParticleSystem,Matrix, DynamicTexture, CubeTexture, Mesh, VertexData
 } from "@babylonjs/core";
 import { initSky } from "./sky.js";
 import { startIntro, tickIntro, introActive } from "./intro.js";
@@ -98,12 +98,6 @@ function toSocial(m) {
   if (f && f.contentWindow) f.contentWindow.postMessage(m, "*");
 }
 const others = {};   // id -> capsule mesh
-
-// TEMPORARY TEST SWITCHES: open the game with ?off=sfx,cross,ammo,anim,send,ray (or ?off=all) in the address bar
-// and each named part of shooting is skipped, so you can see which one costs the FPS.
-const OFF_RAW = (new URLSearchParams(location.search).get("off") || "").toLowerCase();
-const OFF = new Set(OFF_RAW === "all" ? ["sfx", "cross", "ammo", "anim", "send", "ray"] : OFF_RAW.split(",").filter(Boolean));
-const sfxLoop = on => { if (!OFF.has("sfx")) Sfx.shootLoop(on); };
 
 // PERF: camera.getForwardRay() makes a new Ray every call. We read it once, then everyone reuses this vector.
 const camFwd = new Vector3(0, 0, -1);
@@ -1238,15 +1232,15 @@ function shoot() {
     startReload();
     return;
   }
-  g.mag--; fireCd = g.delay; if (!OFF.has("ammo")) syncAmmo();
+  g.mag--; fireCd = g.delay; syncAmmo();
   crosshairSpread = Math.min(1, crosshairSpread + CROSSHAIR_KICK);
-  if (!OFF.has("anim")) Player.playShoot(g.delay + 0.1);
+  Player.playShoot(g.delay + 0.1);
   // ray goes where the camera looks, starting just in front of the player
   fireDir.copyFrom(camFwd);
   fireOrigin.copyFrom(camera.position).addInPlace(fireDir.scale(camDistNow + 0.5));
-  const d = OFF.has("ray") ? -1 : Physics.raycast(fireOrigin.x, fireOrigin.y, fireOrigin.z,
+  const d = Physics.raycast(fireOrigin.x, fireOrigin.y, fireOrigin.z,
                             fireDir.x, fireDir.y, fireDir.z, 300);
-  if (socket.readyState === WebSocket.OPEN && !OFF.has("send")) {
+  if (socket.readyState === WebSocket.OPEN) {
   socket.send(JSON.stringify({
     type: "shoot",
     ox: fireOrigin.x, oy: fireOrigin.y, oz: fireOrigin.z,
@@ -1351,7 +1345,7 @@ function updateFire(dt) {
   }
   tickHits(dt);
   if (!crosshairEl) crosshairEl = document.getElementById("crosshair");
-  if (crosshairEl && !OFF.has("cross")) {
+  if (crosshairEl) {
     crosshairSpread *= Math.max(0, 1 - dt * CROSSHAIR_SETTLE);
     const q = Math.round(crosshairSpread * 40) / 40;          // only touch the page when the ring really changed
     if (q !== crosshairShown) { crosshairShown = q; crosshairEl.style.setProperty("--spread", q.toFixed(3)); }
@@ -1364,7 +1358,7 @@ function updateFire(dt) {
   if (gliding) {                       // sky drop: stop shooting, reloading and the gun sound
     firing = false;
     if (reloadT > 0) { cancelReload(); Sfx.stopReload(); }
-    sfxLoop(false);
+    Sfx.shootLoop(false);
     return;
   }
  if (reloadT > 0) {
@@ -1377,7 +1371,7 @@ function updateFire(dt) {
   aimAssist(dt);
   const armed = gunInHand();                       // no shooting while the gun is on the back
   if (firing && armed && fireCd <= 0 && document.body.dataset.hud === "battle") shoot();
-  sfxLoop(firing && armed && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
+  Sfx.shootLoop(firing && armed && document.body.dataset.hud === "battle" && reloadT <= 0 && GUNS[gunSlot].mag > 0);
 }
 
 
@@ -2152,10 +2146,6 @@ function updateInteract() {
 let pickBtn = null, pickShown = null;
 
 
-const PERF_LOG = true;   // TEMPORARY timing log. Set to false (or delete the PERF lines) when you are done testing
-const perfStat = { js: 0, upd: 0, fire: 0, cam: 0, rn: 0, anim: 0, act: 0, part: 0, shader: 0, draw: 0, frame: 0, sum: 0, slow: 0, n: 0, fired: 0 };
-let perfInst = null, perfBox = null;
-const perfShown = { fire: "", idle: "" };
 const miniDots = [], miniPool = [];   // reused every frame by the minimap code in the render loop
 
 function createWorld() {
@@ -2222,28 +2212,11 @@ function createWorld() {
   engine.runRenderLoop(function () {
      if (shopOpen) return;
     const dt = engine.getDeltaTime() / 1000;
-    if (PERF_LOG && !perfInst) {                // TEMPORARY: Babylon's own timers, to see where render time goes
-      try {
-        perfInst = new SceneInstrumentation(scene);
-        perfInst.captureAnimationsTime = true;
-        perfInst.captureActiveMeshesEvaluationTime = true;
-        perfInst.captureParticlesRenderTime = true;
-        perfInst.captureShaderCompilationTime = true;
-      } catch (e) { perfInst = {}; }
-    }
-    const perfA = performance.now();
-    let perfFire = 0, perfUpd = 0, perfCam = 0;
     if (ready) {
       refreshCamFwd();                          // one Ray for the whole frame's aiming / shooting code
-      const perfU0 = performance.now();
       update(introActive() ? dt * 0.05 : dt);   // she barely falls during the entrance
-      perfUpd = performance.now() - perfU0;
-      const perfF0 = performance.now();
       updateFire(dt);
-      perfFire = performance.now() - perfF0;
-      const perfC0 = performance.now();
       updateCamera(dt);
-      perfCam = performance.now() - perfC0;
       tickIntro(dt, camera, Player.group.position, C.K);
       if (document.body.dataset.hud === "battle") {          // minimap: other players as dots
         refreshCamFwd();                        // the camera just moved
@@ -2276,40 +2249,7 @@ function createWorld() {
       tickDrain(scene, dt, drainPos);
       tickHitFx(dt, camera);
     }
-    const perfB = performance.now();
     scene.render();
-    const perfC = performance.now();
-    if (PERF_LOG) {                              // TEMPORARY: prints a summary of every 60 frames (open the browser console)
-      const P = perfStat, I = perfInst || {};
-      const mx = (k, v) => { if (v > P[k]) P[k] = v; };
-      const cur = c => (c && c.current) || 0;
-      const ms = dt * 1000;
-      mx("js", perfB - perfA); mx("upd", perfUpd); mx("fire", perfFire); mx("cam", perfCam); mx("rn", perfC - perfB); mx("frame", ms);
-      mx("anim", cur(I.animationsTimeCounter)); mx("act", cur(I.activeMeshesEvaluationTimeCounter));
-      mx("part", cur(I.particlesRenderTimeCounter)); mx("shader", cur(I.shaderCompilationTimeCounter)); mx("draw", cur(I.drawCallsCounter));
-      P.sum += ms; if (ms > 33.4) P.slow++;
-      if (firing) P.fired = 1;
-      if (++P.n >= 60) {
-        const f = v => v.toFixed(1);
-        const lines = [
-          "avg " + f(P.sum / P.n) + " | worst " + f(P.frame) + " | slow " + P.slow + "/60",
-          "JS " + f(P.js) + " (upd " + f(P.upd) + " fire " + f(P.fire) + " cam " + f(P.cam) + ")",
-          "render " + f(P.rn) + " (anim " + f(P.anim) + " mesh " + f(P.act) + " part " + f(P.part) + " shader " + f(P.shader) + " draw " + P.draw + ")"
-        ];
-        if (performance.memory) lines.push("heap " + (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + " MB");
-        perfShown[P.fired ? "fire" : "idle"] = lines.join("\n");
-        console.log("PERF " + (P.fired ? "[FIRING] " : "[idle] ") + lines.join(" | "));
-        // on-screen copy for phones (no console there): newest FIRING and newest IDLE reading, to screenshot
-        if (!perfBox) {
-          perfBox = document.createElement("div");
-          perfBox.style.cssText = "position:fixed;top:2px;left:2px;z-index:99999;pointer-events:none;white-space:pre;" +
-            "font:10px/1.25 monospace;color:#7CFF7C;background:rgba(0,0,0,.65);padding:3px 5px;border-radius:3px";
-          document.body.appendChild(perfBox);
-        }
-        perfBox.textContent = "OFF: " + (OFF_RAW || "none") + "\nFIRING\n" + (perfShown.fire || "(not fired yet)") + "\n\nIDLE\n" + (perfShown.idle || "(waiting)");
-        for (const k in P) P[k] = 0;
-      }
-    }
   });
 }   // <-- closes createWorld()
 
