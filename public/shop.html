@@ -705,7 +705,12 @@ function renderEmotes(){
       });
     });
   }
-  host.addEventListener("click", function(){ withPrev(function(P){ P.replay(); }); });   // tap the stage to replay
+    var dx = 0;
+    host.addEventListener("pointerdown", function(e){ dx = e.clientX; });
+    host.addEventListener("click", function(e){
+      if(Math.abs(e.clientX - dx) > 5) return;   // it was a drag, not a tap
+      withPrev(function(P){ P.replay(); });
+    });
 
   split.appendChild(list); split.appendChild(panel);
   body.appendChild(split);
@@ -1064,7 +1069,26 @@ var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/mal
     cam.minZ = 0.05; cam.fov = 0.6;
     var h = new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0, 1, 0.3), scene); h.intensity = 1.1;
     var d = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, -0.8), scene); d.intensity = 1.6;
-  }
+    // floor
+    var fm = new BABYLON.StandardMaterial("fm", scene);
+    fm.diffuseColor = new BABYLON.Color3(0.08,0.07,0.03);
+    fm.emissiveColor = new BABYLON.Color3(0.12,0.10,0.03);
+    fm.specularColor = BABYLON.Color3.Black();
+    fm.backFaceCulling = false;
+    var floor = BABYLON.MeshBuilder.CreateDisc("floor", {radius:1.1, tessellation:64}, scene);
+    floor.rotation.x = Math.PI/2; floor.position.y = 0.005; floor.material = fm;
+    var rm = new BABYLON.StandardMaterial("rm", scene);
+    rm.emissiveColor = new BABYLON.Color3(1,0.8,0.1); rm.disableLighting = true;
+    var ring = BABYLON.MeshBuilder.CreateTorus("ring", {diameter:2.2, thickness:0.02, tessellation:64}, scene);
+    ring.position.y = 0.01; ring.material = rm;
+
+    // drag to rotate (left/right only, no zoom or pan)
+    cam.beta = Math.PI/2.4;
+    cam.lowerBetaLimit = cam.upperBetaLimit = cam.beta;
+    cam.panningSensibility = 0;
+    cam.inputs.removeByType("ArcRotateCameraMouseWheelInput");
+    cam.attachControl(canvas, true);
+      }
   function loop(){
     if(running) return;
     running = true;
@@ -1155,7 +1179,7 @@ var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/mal
 
   function stop(){ if(curGroup){ curGroup.stop(); curGroup.dispose(); curGroup = null; } }
   function clear(){ token++; stop(); curId = null; }
-  function replay(){ if(curGroup){ curGroup.stop(); curGroup.start(true); } }
+  function replay(){ if(curGroup){ curGroup.stop(); curGroup.start(false); } }
   async function show(url, id){
     try{
       await lib(); ensure();
@@ -1167,7 +1191,7 @@ var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/mal
       if(my !== token) return false;
       stop();
       curGroup = retarget(e.src, "preview");
-      curGroup.start(true, 1.0);                 // loops here so you can keep watching it
+      curGroup.start(false, 1.0);                 // loops here so you can keep watching it
       curId = id;
       return true;
     }catch(err){
