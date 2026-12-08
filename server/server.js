@@ -83,7 +83,34 @@ async function onHello(socket, msg) {
     socket.xp = prof.xp || 0;
     applyStats(socket);
     socket.hp = socket.maxHp;
+    // RECONNECT: a player whose connection dropped (minimized tab, locked phone) comes back as a new socket.
+    // Put him back in the world he was in. Only a recent drop counts, or a old socket that stopped answering pings.
+    let resumeWorld = null;
+    const old = online.get(socket.uid);
+    if (old && old !== socket && old.pingAt && Date.now() - old.pingAt > 4000) {
+      resumeWorld = old.world;                  // dead connection the server has not noticed yet
+      try { old.terminate(); } catch (e) {}     // its "close" tells the other players he left
+    } else {
+      const r = recentWorld.get(socket.uid);
+      if (r && Date.now() - r.at < 120000) resumeWorld = r.world;
+    }
+    recentWorld.delete(socket.uid);
     online.set(socket.uid, socket);
+    if (resumeWorld && resumeWorld !== socket.world) {
+      broadcast({ type: "leave", id: socket.id }, socket, socket.world);
+      socket.world = resumeWorld;
+      socket.score = 0;
+      socket.pos = null;
+      socket.lastState = null;
+      socket.seen = new Set();
+      for (const c of wss.clients) if (c.seen) c.seen.delete(socket.id);
+      boardDirty = true;
+      if (resumeWorld === DOOM_WORLD) sendBoard(socket);
+      for (const c of wss.clients) {
+        if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
+      }
+    }
+    send(socket, { type: "resumed", world: socket.world });   // the client sends its position again
     console.log("hello from", socket.uid, socket.name);
     send(socket, { type: "coins", amount: 0, total: socket.coins });
     send(socket, { type: "dc", amount: 0, total: socket.dc });
@@ -165,6 +192,7 @@ process.on("SIGINT", onShutdown);
 // ---------------------------------------------------------------
 const RING_TIME = 30000;    // ms before an unanswered call times out
 const online = new Map();   // uid -> socket
+const recentWorld = new Map();   // uid -> { world, at }: where a player was when his connection dropped (see RECONNECT in onHello)
 const calls = new Map();    // socket.id -> call (both players point at the same call)
 
 function send(sock, obj) {
@@ -932,7 +960,11 @@ setInterval(() => {
   const now = Date.now();
   for (const s of wss.clients) {
     if (s.readyState !== 1) continue;
-    if (s.pingAt) netReading(s, Infinity);          // the last ping was never answered
+    if (s.pingAt) {
+      netReading(s, Infinity);                      // the last ping was never answered
+      s.missedPings = (s.missedPings || 0) + 1;
+      if (s.missedPings >= 15) { try { s.terminate(); } catch (e) {} continue; }   // dead for 30 s: clean him up
+    } else s.missedPings = 0;
     s.pingAt = now;
     try { s.ping(); } catch (e) {}
   }
@@ -978,6 +1010,7 @@ wss.on("connection", (socket) => {
     let msg;
     try { msg = JSON.parse(data.toString()); } catch (e) { return; }
     if (msg && msg.type === "admin_update") { onAdminUpdate(socket, msg); return; }   // from watcher.js
+    if (msg && msg.type === "hb") { send(socket, { type: "hb" }); return; }            // the client checks that the connection is alive
 
     if (msg.type === "move") {
       if (socket.corpse) return;                                 // dead body: old moves must not bring it back
@@ -1095,7 +1128,10 @@ wss.on("connection", (socket) => {
     console.log("player disconnected:", socket.id);
     byId.delete(socket.id);
     socket.voice = null;   // his voice peers are told on the next voice tick
-    if (socket.uid && online.get(socket.uid) === socket) online.delete(socket.uid);
+    if (socket.uid && online.get(socket.uid) === socket) {
+      online.delete(socket.uid);
+      recentWorld.set(socket.uid, { world: socket.world, at: Date.now() });   // so he can come back to this world
+    }
     boardDirty = true;   // he leaves the board
     const call = calls.get(socket.id);
     if (call) endCall(call, "call-ended");   // the other player is not left stuck on "Ringing"

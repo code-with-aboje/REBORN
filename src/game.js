@@ -36,7 +36,8 @@ import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded 
 // (not a ":port" TCP-proxy address: browsers block plain ws:// from an https page)
 const PROD_SERVER = "wss://reborn-production-b99f19ef.up.railway.app";
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname) || location.hostname.startsWith("192.168.");
-const socket = new WebSocket(isLocal ? "ws://" + location.hostname + ":8080" : PROD_SERVER);
+const SERVER_URL = isLocal ? "ws://" + location.hostname + ":8080" : PROD_SERVER;
+let socket = new WebSocket(SERVER_URL);   // "let": the reconnect code below swaps in a fresh socket when the connection drops
 window.gameSocket = socket;                               // js/updates.js listens to this socket (update bell)
 window.dispatchEvent(new Event("game-socket"));
 // tells the server who we are. The login token proves it (the server checks it with Supabase)
@@ -75,7 +76,7 @@ if (socialNode) new MutationObserver(() => {
   else if (pendingIncoming) window.dispatchEvent(new CustomEvent("call-state", { detail: pendingIncoming }));   // panel closed while ringing: mini box takes over
 }).observe(socialNode, { attributes: true, attributeFilter: ["class"] });
 
-socket.addEventListener("message", ev => {
+const onSocketCallMsg = ev => {
   const m = JSON.parse(ev.data);
   const forward = ["incoming-call", "ringing", "call-accepted", "call-declined",
                    "call-timeout", "call-failed", "call-ended"];
@@ -85,18 +86,160 @@ socket.addEventListener("message", ev => {
     if (panelOpen()) hideMini();   // panel open: the middle shows the call, not the mini box
     toSocial(m);
   }
-});
-socket.onopen = () => {
+};
+socket.addEventListener("message", onSocketCallMsg);
+const onSocketOpen = () => {
   console.log("connected to server");
   window.serverOpen = true;                              // main.js waits for this on TAP TO START
-  window.dispatchEvent(new Event("server-open"));
+  const first = !wasEverOpen;
+  wasEverOpen = true;
+  if (first) window.dispatchEvent(new Event("server-open"));   // only the first time (a reconnect is not a new start)
+  else onReconnected();
 };
+socket.onopen = onSocketOpen;
 // posts to the social panel's iframe, if there is one
 function toSocial(m) {
   const f = document.getElementById("socialFrame")?.querySelector("iframe");
   if (f && f.contentWindow) f.contentWindow.postMessage(m, "*");
 }
 const others = {};   // id -> capsule mesh
+
+// ---------------------------------------------------------------
+//  AUTO RECONNECT: phones kill the connection when the tab is minimized or the screen locks.
+//  When the socket closes (or looks dead when the tab comes back) we open a new one, say hello again
+//  and show a "reconnecting" spinner until the server answers. Dropped worlds are restored by server.js.
+// ---------------------------------------------------------------
+let wasEverOpen = false;      // has the first connection worked yet?
+let lastRecvAt = Date.now();  // when the last message arrived
+let reconnectTimer = null;
+let reconnectTries = 0;
+let hbTimer = null;
+let reconnectUI = null;
+
+function showReconnect(on) {
+  if (on && !reconnectUI) {
+    if (!document.getElementById("rcStyle")) {
+      const st = document.createElement("style");
+      st.id = "rcStyle";
+      st.textContent =
+        "#rcBox{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;" +
+        "gap:18px;background:rgba(0,0,0,.35);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);" +
+        "pointer-events:auto;animation:rcIn .25s ease-out}" +
+        "#rcSpin{position:relative;width:72px;height:72px;animation:rcTurn 1.6s linear infinite}" +
+        "#rcSpin i{position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;" +
+        "background:rgba(255,255,255,.85);box-shadow:0 0 8px rgba(255,255,255,.5)}" +
+        "#rcTxt{font:700 13px sans-serif;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.85);" +
+        "text-shadow:0 1px 6px rgba(0,0,0,.7);animation:rcPulse 1.6s ease-in-out infinite}" +
+        "@keyframes rcTurn{to{transform:rotate(360deg)}}" +
+        "@keyframes rcPulse{50%{opacity:.45}}" +
+        "@keyframes rcIn{from{opacity:0}to{opacity:1}}";
+      document.head.appendChild(st);
+    }
+    const box = document.createElement("div");
+    box.id = "rcBox";
+    const spin = document.createElement("div");
+    spin.id = "rcSpin";
+    const N = 12;   // 12 dots in a ring, fading and shrinking towards the tail
+    for (let i = 0; i < N; i++) {
+      const d = document.createElement("i");
+      const a = (i / N) * Math.PI * 2;
+      d.style.transform = "translate(" + (Math.sin(a) * 30).toFixed(1) + "px," + (-Math.cos(a) * 30).toFixed(1) + "px) scale(" + (0.35 + 0.65 * i / (N - 1)).toFixed(2) + ")";
+      d.style.opacity = (0.15 + 0.85 * i / (N - 1)).toFixed(2);
+      spin.appendChild(d);
+    }
+    const txt = document.createElement("div");
+    txt.id = "rcTxt";
+    txt.textContent = "reconnecting";
+    box.appendChild(spin);
+    box.appendChild(txt);
+    document.body.appendChild(box);
+    reconnectUI = box;
+  } else if (!on && reconnectUI) {
+    reconnectUI.remove();
+    reconnectUI = null;
+  }
+}
+
+function clearRemotePlayers() {   // our id changes with a new socket, so everybody we saw is forgotten (the server resends them)
+  for (const id in others) { others[id].dispose(); delete others[id]; }
+  for (const id in dcTags) removeDcTag(id);
+  for (const id in nameTags) removeNameTag(id);
+  for (const id in netTags) removeNetTag(id);
+  for (const id in remotePortals) removeRemotePortal(id);
+}
+
+function dropOldSocket() {
+  const old = socket;
+  old.removeEventListener("message", onSocketCallMsg);
+  old.removeEventListener("close", onSocketClose);
+  old.onopen = old.onmessage = old.onerror = null;
+  try { old.close(); } catch (e) {}
+}
+
+function connectSocket() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) dropOldSocket();
+  socket = new WebSocket(SERVER_URL);
+  window.gameSocket = socket;
+  window.dispatchEvent(new Event("game-socket"));   // js/updates.js picks up the new socket
+  socket.addEventListener("message", onSocketCallMsg);
+  socket.addEventListener("close", onSocketClose);
+  socket.onopen = onSocketOpen;
+  socket.onmessage = onSocketMessage;
+}
+
+function scheduleReconnect(now) {
+  if (reconnectTimer && !now) return;
+  clearTimeout(reconnectTimer);
+  const wait = now ? 0 : Math.min(500 * Math.pow(1.6, reconnectTries++), 5000);
+  reconnectTimer = setTimeout(connectSocket, wait);
+}
+
+function onSocketClose(ev) {
+  if (ev && ev.target !== socket) return;   // a socket we already replaced
+  console.log("connection lost, reconnecting");
+  window.serverOpen = false;
+  helloOk = false;
+  if (wasEverOpen) showReconnect(true);
+  scheduleReconnect(false);
+}
+socket.addEventListener("close", onSocketClose);
+
+function onReconnected() {
+  reconnectTries = 0;
+  helloOk = false;
+  lastRecvAt = Date.now();
+  clearRemotePlayers();
+  lastMove = "";
+  sendHello();           // the server forgets who we were: log in again (it puts us back in our world)
+  showReconnect(false);
+}
+
+// back from minimized / locked screen: is the connection still alive?
+function checkConnection() {
+  if (document.hidden) return;
+  if (socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+    if (wasEverOpen) showReconnect(true);
+    scheduleReconnect(true);
+    return;
+  }
+  if (socket.readyState === WebSocket.CONNECTING) { if (wasEverOpen) showReconnect(true); return; }
+  // it says OPEN, but after a long sleep that can be a lie: ask the server and wait for any answer
+  const before = lastRecvAt;
+  try { socket.send(JSON.stringify({ type: "hb" })); } catch (e) {}
+  clearTimeout(hbTimer);
+  hbTimer = setTimeout(() => {
+    if (lastRecvAt !== before) return;   // something arrived: the connection is fine
+    console.log("connection is dead, reconnecting");
+    showReconnect(true);
+    window.serverOpen = false;
+    scheduleReconnect(true);
+  }, 1500);
+}
+document.addEventListener("visibilitychange", checkConnection);
+window.addEventListener("pageshow", checkConnection);
+window.addEventListener("online", checkConnection);
 
 // PERF: camera.getForwardRay() makes a new Ray every call. We read it once, then everyone reuses this vector.
 const camFwd = new Vector3(0, 0, -1);
@@ -424,8 +567,15 @@ function handleBuildMsg(msg) {
   else if (msg.type === "paint") netPaint(msg);
 }
 
-socket.onmessage = (e) => {
+const onSocketMessage = (e) => {
+  lastRecvAt = Date.now();   // any message proves the connection is alive (see the reconnect code)
   const msg = JSON.parse(e.data);
+  if (msg.type === "hb") return;   // reply to our "is anybody there?" check
+  if (msg.type === "resumed") {    // the server has put us back in our world: send our position again
+    lastMove = "";
+    if (!dead) window.HUD?.setPlayer({ health: 100 });
+    return;
+  }
 
 
   if (msg.type === "welcome") { myId = msg.id; return; }
@@ -556,6 +706,7 @@ if (msg.type === "respawn") {
   }
 }
 };
+socket.onmessage = onSocketMessage;
 let lastMove = "";
 setInterval(() => {
   if (socket.readyState !== WebSocket.OPEN || !Player.group || !ready) return;
