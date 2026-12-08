@@ -1,34 +1,61 @@
 // HIT MARKER: legs/feet = blue, chest = gold, head = red
 const FRAMES = 14;
-const SIZE = 50;        // size on screen in pixels (bigger = bigger marker)
-const TIME = 450;        // how long one marker lasts, in ms
+const SIZE = 50;
+const TIME = 450;
 const SHEETS = {
   legs:  "/hitmarker_hit_sheet.png",
   chest: "/hitmarker_crit_sheet.png",
   head:  "/hitmarker_kill_sheet.png"
 };
 
-// load the pictures early, so the first hit shows right away
-for (const url of Object.values(SHEETS)) new Image().src = url;
+const markers = {};   // one wrapper per zone, created up front
+let active = null, anim = null;
 
-let el = null, anim = null;
+function build(zone, url) {
+  const box = document.createElement("div");
+  box.style.cssText =
+    "position:fixed;pointer-events:none;z-index:60;overflow:hidden;visibility:hidden;" +
+    "transform:translate(-50%,-50%);width:" + SIZE + "px;height:" + SIZE + "px;";
+
+  const strip = document.createElement("div");
+  strip.style.cssText =
+    "width:" + SIZE * FRAMES + "px;height:" + SIZE + "px;will-change:transform;" +
+    "background:url(" + url + ") 0 0 / 100% 100% no-repeat;";
+
+  box.appendChild(strip);
+  document.body.appendChild(box);
+  markers[zone] = { box, strip };
+
+  // force download + decode now, not on the first hit
+  const img = new Image();
+  img.src = url;
+  img.decode?.().catch(() => {});
+}
+
+function init() {
+  for (const [zone, url] of Object.entries(SHEETS)) build(zone, url);
+}
+if (document.body) init();
+else addEventListener("DOMContentLoaded", init);
 
 export function showHitMarker(zone) {
-  if (!el) {
-    el = document.createElement("div");
-    el.style.cssText = "position:fixed;pointer-events:none;z-index:60;opacity:0;" +
-      "transform:translate(-50%,-50%);background-repeat:no-repeat;" +
-      "width:" + SIZE + "px;height:" + SIZE + "px;background-size:" + FRAMES * 100 + "% 100%";
-    document.body.appendChild(el);
-  }
-  // sit exactly on the crosshair (middle of the screen if there is none)
+  const m = markers[zone] || markers.legs;
+  if (!m) return;
+
+  // hide the previous marker, stop its animation
+  anim?.cancel();
+  if (active && active !== m) active.box.style.visibility = "hidden";
+  active = m;
+
   const r = document.getElementById("crosshair")?.getBoundingClientRect();
-  el.style.left = r && r.width ? r.left + r.width / 2 + "px" : "50%";
-  el.style.top = r && r.width ? r.top + r.height / 2 + "px" : "50%";
-  el.style.backgroundImage = "url(" + (SHEETS[zone] || SHEETS.legs) + ")";
-  anim?.cancel();   // a new hit restarts the animation
-  anim = el.animate(
-    [{ backgroundPositionX: "0%", opacity: 1 }, { backgroundPositionX: "100%", opacity: 1 }],
+  m.box.style.left = r && r.width ? r.left + r.width / 2 + "px" : "50%";
+  m.box.style.top  = r && r.width ? r.top + r.height / 2 + "px" : "50%";
+  m.box.style.visibility = "visible";
+
+  anim = m.strip.animate(
+    [{ transform: "translateX(0)" },
+     { transform: "translateX(" + -(FRAMES - 1) * SIZE + "px)" }],
     { duration: TIME, easing: "steps(" + FRAMES + ", jump-none)" }
   );
+  anim.onfinish = () => { m.box.style.visibility = "hidden"; };
 }

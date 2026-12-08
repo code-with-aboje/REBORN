@@ -1795,6 +1795,7 @@ function updateEndlessGround() {
 
 async function loadWorld() {
   window.setLoadProgress?.(0.04);                     // loading bar (index.html)
+  prewarmKillMarker();
   // no ground_tile.glb any more: the ground is made in code (createEndlessGround)
   await Promise.all([
     Physics.initPhysics(),

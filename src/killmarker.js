@@ -1,66 +1,67 @@
 // src/killmarker.js
-// Shows the KILL sprites when MY shot kills someone:
-//   - a kill hitmarker on the crosshair (headshot = gold/red, body = red)
-//   - a skull icon + "HEADSHOT" / "ELIMINATED" just under the crosshair
-// Every sheet is 14 frames of 256x256 in one row. We play them with a CSS steps() animation,
-// so there is no canvas, no per-frame JavaScript and nothing new is created per kill.
-// Use: import { showKillMarker } from "./killmarker.js";  showKillMarker(true /* headshot */);
+// Skull icon + "HEADSHOT" / "ELIMINATED" under the crosshair when MY shot kills someone.
+// Each sheet is 14 frames of 256x256 in one row.
+// Use: import { showKillMarker, prewarmKillMarker } from "./killmarker.js";
+//      showKillMarker(true /* headshot */);
 
-// ---- numbers you can change ----
 const FRAMES = 14;
-const FPS = 24;                         // 14 frames at 24 fps = about 0.6 s on screen
-const MARKER_SIZE = 110;                // px, kill hitmarker on the crosshair
-const ICON_SIZE = 130;                  // px, skull + text
-const ICON_OFFSET_Y = -95;               // px below the crosshair centre
-const PATH = "/";      // where the png sheets live
+const FPS = 24;
+const ICON_SIZE = 130;       // px on screen
+const ICON_OFFSET_Y = -95;   // px from crosshair centre
+const PATH = "/";
 const SHEETS = {
-  iconHead: "kill_icon_headshot_sheet.png",
-  iconBody: "kill_icon_body_sheet.png"
+  head: "kill_icon_headshot_sheet.png",
+  body: "kill_icon_body_sheet.png"
 };
-// --------------------------------
 
-const DURATION = FRAMES / FPS;
-let marker = null, icon = null;
+const DURATION = (FRAMES / FPS) * 1000;
+const layers = {};           // one permanent element per sheet
+let active = null, anim = null, ready = false;
 
-function makeLayer(size, offsetY) {
-  const el = document.createElement("div");
-  el.style.cssText =
-    "position:fixed;left:50%;top:calc(50% + " + offsetY + "px);" +
-    "width:" + size + "px;height:" + size + "px;margin:" + (-size / 2) + "px 0 0 " + (-size / 2) + "px;" +
-    "pointer-events:none;z-index:9999;visibility:hidden;background-repeat:no-repeat;" +
-    "background-size:" + size * FRAMES + "px " + size + "px;";
-  el.style.setProperty("--end", -size * FRAMES + "px");
-  document.body.appendChild(el);
-  return el;
+function build(key, file) {
+  const box = document.createElement("div");
+  box.style.cssText =
+    "position:fixed;left:50%;top:calc(50% + " + ICON_OFFSET_Y + "px);" +
+    "width:" + ICON_SIZE + "px;height:" + ICON_SIZE + "px;" +
+    "margin:" + (-ICON_SIZE / 2) + "px 0 0 " + (-ICON_SIZE / 2) + "px;" +
+    "overflow:hidden;pointer-events:none;z-index:9999;visibility:hidden;";
+
+  const img = new Image();               // kept alive, so the decoded bitmap stays cached
+  img.decoding = "async";
+  img.src = PATH + file;
+  img.draggable = false;
+  img.style.cssText =
+    "display:block;width:" + ICON_SIZE * FRAMES + "px;height:" + ICON_SIZE + "px;" +
+    "will-change:transform;";
+  img.decode?.().catch(() => {});        // decode now, not on the first kill
+
+  box.appendChild(img);
+  document.body.appendChild(box);
+  layers[key] = { box, img };
 }
 
 function init() {
-  if (marker) return;
-  const style = document.createElement("style");
-  style.textContent =
-    "@keyframes killSheet { from { background-position: 0 0; } to { background-position: var(--end) 0; } }";
-  document.head.appendChild(style);
-  marker = makeLayer(MARKER_SIZE, 0);
-  icon = makeLayer(ICON_SIZE, ICON_OFFSET_Y);
-  // load all four now so the first kill does not flash empty
-  for (const k in SHEETS) { const img = new Image(); img.src = PATH + SHEETS[k]; }
-  const hide = e => { e.target.style.visibility = "hidden"; };
-  marker.addEventListener("animationend", hide);
-  icon.addEventListener("animationend", hide);
-}
-
-function play(el, file) {
-  el.style.backgroundImage = "url(" + PATH + file + ")";
-  el.style.animation = "none";
-  void el.offsetWidth;                  // restart the animation even if it is already playing
-  el.style.animation = "killSheet " + DURATION + "s steps(" + FRAMES + ") forwards";
-  el.style.visibility = "visible";
+  if (ready) return;
+  ready = true;
+  for (const key in SHEETS) build(key, SHEETS[key]);
 }
 
 export function showKillMarker(headshot) {
   init();
-  play(icon, headshot ? SHEETS.iconHead : SHEETS.iconBody);
+  const l = headshot ? layers.head : layers.body;
+
+  anim?.cancel();
+  if (active && active !== l) active.box.style.visibility = "hidden";
+  active = l;
+
+  l.box.style.visibility = "visible";
+  anim = l.img.animate(
+    [{ transform: "translateX(0)" },
+     { transform: "translateX(" + -(FRAMES - 1) * ICON_SIZE + "px)" }],
+    { duration: DURATION, easing: "steps(" + FRAMES + ", jump-none)" }
+  );
+  anim.onfinish = () => { l.box.style.visibility = "hidden"; };
 }
 
-// call once while the game loads (optional), so the images are already downloaded
+// call once while the game loads
 export function prewarmKillMarker() { init(); }

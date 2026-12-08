@@ -1171,8 +1171,7 @@ wss.on("connection", (socket) => {
     boardDirty = true;   // he leaves the board
     const call = calls.get(socket.id);
     if (call) endCall(call, "call-ended");   // the other player is not left stuck on "Ringing"
-    broadcast({ type: "kill", victim: victim.id, killer: killer.id, kind, zone,
-                x: victim.pos.x, y: victim.pos.y, z: victim.pos.z }, null, victim.world);
+    broadcast({ type: "leave", id: socket.id }, null, socket.world);
   });
 });
 
