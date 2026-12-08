@@ -359,3 +359,12 @@ body.hud-editing #crosshair { display: none !important; }   /* stay out of the w
 #weaponBar .wbar { display: none; }
 #weaponBar .wheart { left: 12%; top: 22%; height: 56%; }
 #weaponBar .pHeal .wcount { right: 12%; top: auto; bottom: 12%; }
+
+/* ======================================================================
+   SMALLER WEAPON CARD (keep at the VERY END). Change .72 to resize: .6 = smaller, .85 = bigger
+   ====================================================================== */
+#weaponBar { --wu: calc(var(--u) * .72); }
+#weaponBar .wcard { --u: var(--wu); }
+#weaponBar .wammo   { font-size: max(9px, calc(13 * var(--u))); }
+#weaponBar .wammo b { font-size: max(13px, calc(25 * var(--u))); }
+#weaponBar .wcount  { font-size: max(14px, calc(28 * var(--u))); }
