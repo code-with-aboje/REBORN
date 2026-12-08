@@ -718,6 +718,35 @@ function bulletContacts(shooter, o, d, dist) {
   }
 }
 
+// ---- DOOM RESPAWN: the server picks where a killed player comes back ----
+const SPAWN_RADIUS = 60;       // metres from Doom's centre (0, 0)
+const SPAWN_MIN_DEATH = 20;    // at least this far from where he died
+const SPAWN_TRIES = 200;       // random spots compared each time
+const BLINK_MS = 2500;         // how long he blinks after arriving
+
+// returns { x, z } only: the player's game finds the ground height there
+function pickDoomSpawn(victim, died) {
+  const others = [];
+  for (const c of wss.clients) {
+    if (c === victim || c.readyState !== 1 || c.world !== DOOM_WORLD) continue;
+    const p = c.pos || c.spawnSpot;   // spawnSpot: someone else who is still on his way back
+    if (p) others.push(p);
+  }
+  let best = null, bestD = -1;
+  for (let i = 0; i < SPAWN_TRIES; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * SPAWN_RADIUS;   // sqrt: spread evenly over the circle
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.hypot(x - died.x, z - died.z) < SPAWN_MIN_DEATH) continue;
+    let nearest = Infinity;
+    for (const p of others) nearest = Math.min(nearest, Math.hypot(x - p.x, z - p.z));
+    if (nearest > bestD) { best = { x, z }; bestD = nearest; }
+  }
+  if (best) return best;
+  const away = Math.atan2(-died.z, -died.x);   // backup: the edge on the far side from where he died
+  return { x: Math.cos(away) * SPAWN_RADIUS, z: Math.sin(away) * SPAWN_RADIUS };
+}
+
 // one place for damage
 function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   if (victim.hp <= 0) return;
@@ -739,10 +768,12 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   // respawn right away: he was hidden by the kill message above, and comes back at once
   victim.corpse = true;                      // his moves are ignored until his game says it has respawned
   victim.hp = victim.maxHp;
+  victim.spawnSpot = victim.world === DOOM_WORLD ? pickDoomSpawn(victim, victim.pos) : null;
   victim.pos = null;
   victim.lastState = null;
   victim.lootBlock = Date.now() + 3000;
-  broadcast({ type: "respawn", id: victim.id }, null, victim.world);
+  broadcast({ type: "respawn", id: victim.id }, victim, victim.world);   // others: no spot
+  send(victim, { type: "respawn", id: victim.id, spot: victim.spawnSpot });   // only he learns where
 }
 
 
@@ -1095,7 +1126,12 @@ wss.on("connection", (socket) => {
     if (msg.type === "voice_join") onVoiceJoin(socket);       // voice works even when dead, so it sits above the hp check
     if (msg.type === "voice_leave") onVoiceLeave(socket);
     if (msg.type === "voice_signal") onVoiceSignal(socket, msg);
-    if (msg.type === "alive") { socket.corpse = false; return; }   // his game has respawned him
+    if (msg.type === "alive") {   // his game has respawned him
+      if (socket.corpse && socket.world === DOOM_WORLD) broadcast({ type: "blink", id: socket.id, ms: BLINK_MS }, null, DOOM_WORLD);
+      socket.corpse = false;
+      socket.spawnSpot = null;
+      return;
+    }
     if (socket.hp <= 0) return;   // dead players can't shoot
 
     if (msg.type === "use_item") { useItem(socket, msg.id); return; }

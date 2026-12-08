@@ -624,8 +624,16 @@ if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
       others[msg.id] = o;
       o.load(false);
     }
-    if (o.awaitingRespawn) { o.awaitingRespawn = false; o.dead = false; }   // first position after respawn: show him at the new spot
+    const revived = o.awaitingRespawn;   // first position after respawn
     o.applyNet(msg);
+    if (revived) {
+      o.awaitingRespawn = false;
+      o.dead = false;
+      o.culled = false;             // tickOthers hides him again if he is too far
+      o.placed = false;             // jump to the new spot, don't slide from the old one
+      o.tick(0);
+      o.group.setEnabled(true);     // the kill message switched him off
+    }
     otherNet[msg.id] = msg;   // kept for proximity voice
     if (msg.name) setNameTag(msg.id, msg.name);
   }
@@ -690,15 +698,25 @@ if (msg.type === "coins") {
   }
 }
 
+if (msg.type === "blink") startBlink(msg.id, msg.ms);
+
 if (msg.type === "respawn") {
   if (msg.id === myId) {
     dead = false;
     Player.group.setEnabled(true);
     playerShown = true;
     window.HUD?.setPlayer({ health: 100 });
-    spawn.x = (Math.random() - 0.5) * 16;
-    spawn.z = (Math.random() - 0.5) * 16;
-    startDrop();
+    if (msg.spot) {                 // Doom: the server chose the spot, appear standing on the ground
+      const gy = Physics.groundBelow(msg.spot.x, spawn.y + 2, msg.spot.z);
+      spawn.set(msg.spot.x, gy === null ? spawn.y : gy + 0.1, msg.spot.z);
+      gliding = false;
+      emerging = null;
+      respawn();
+    } else {
+      spawn.x = (Math.random() - 0.5) * 16;
+      spawn.z = (Math.random() - 0.5) * 16;
+      startDrop();
+    }
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "alive" }));   // tells the server his moves count again
   } else if (others[msg.id]) {
     others[msg.id].awaitingRespawn = true;   // stays hidden until his first new position arrives
@@ -741,6 +759,35 @@ let dead = false;
 
 // character stats (filled in by the server's profile message)
 let statSpeed = 1;                 // passive speed stat multiplier
+
+// ---- ARRIVAL BLINK: flashes a character's meshes on and off ----
+const BLINK_STEP = 150;      // ms per on / off
+const blinks = new Map();    // player id -> { start, until, hidden }
+
+function stopBlink(id) {
+  blinks.get(id)?.hidden.forEach(m => { m.isVisible = true; });
+  blinks.delete(id);
+}
+function startBlink(id, ms) {
+  stopBlink(id);
+  const start = performance.now();
+  blinks.set(id, { start, until: start + ms, hidden: new Set() });
+}
+setInterval(() => {
+  const now = performance.now();
+  for (const [id, b] of blinks) {
+    if (now >= b.until) { stopBlink(id); continue; }
+    const root = id === myId ? Player.group : others[id]?.group;   // may not exist yet
+    if (!root) continue;
+    const off = Math.floor((now - b.start) / BLINK_STEP) % 2 === 0;
+    if (off) {
+      for (const m of root.getChildMeshes()) if (m.isVisible) { m.isVisible = false; b.hidden.add(m); }
+    } else {
+      b.hidden.forEach(m => { m.isVisible = true; });
+      b.hidden.clear();
+    }
+  }
+}, 50);
 
 function startDrop() {
   setupDropFx();
