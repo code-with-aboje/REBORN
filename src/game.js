@@ -1259,7 +1259,8 @@ function shoot() {
   Player.playShoot(g.delay + 0.1);
   // ray goes where the camera looks, starting just in front of the player
   fireDir.copyFrom(camFwd);
-  fireOrigin.copyFrom(camera.position).addInPlace(fireDir.scale(camDistNow + 0.5));
+  const reach0 = camDistNow + 0.5;
+  fireOrigin.set(camera.position.x + fireDir.x * reach0, camera.position.y + fireDir.y * reach0, camera.position.z + fireDir.z * reach0);
   const d = Physics.raycast(fireOrigin.x, fireOrigin.y, fireOrigin.z,
                             fireDir.x, fireDir.y, fireDir.z, 300);
   if (socket.readyState === WebSocket.OPEN) {
@@ -1293,7 +1294,9 @@ function updateAimLock(dt) {
   if (lockTimer > 0) return;
   lockTimer = 0.05;
   let on = false;
-  if (document.body.dataset.hud === "battle" && !dead && !gliding) {
+  let anyOther = false;
+  for (const id in others) { const g = others[id].group; if (g && g.isEnabled()) { anyOther = true; break; } }
+  if (anyOther && document.body.dataset.hud === "battle" && !dead && !gliding) {
     // the same ray a shot would use (see shoot())
     lockDir.copyFrom(camFwd);
     lockOrigin.copyFrom(camera.position).addInPlace(lockDir.scale(camDistNow + 0.5));
@@ -1518,8 +1521,9 @@ const shootBtn = document.getElementById("btnShoot");
 if (shootBtn) {
   const knob = document.getElementById("shootKnob");
   let shootId = null, sx = 0, sy = 0, ox = 0, oy = 0;
+  let shootLim = 40;   // how far the knob can leave the circle, measured once per touch (measuring on every move forced a re-layout each time)
   const nudgeShoot = (dx, dy) => {
-    const lim = shootBtn.getBoundingClientRect().width * 0.5;   // how far it can leave the circle
+    const lim = shootLim;
     const len = Math.hypot(dx, dy) || 1, m = Math.min(len, lim);
     knob.style.transform = "translate(" + (dx / len * m) + "px," + (dy / len * m) + "px)";
   };
@@ -1527,6 +1531,7 @@ if (shootBtn) {
     if (document.body.classList.contains("hud-editing")) return;
     e.preventDefault(); e.stopPropagation();
     shootId = e.pointerId; sx = ox = e.clientX; sy = oy = e.clientY;
+    shootLim = shootBtn.getBoundingClientRect().width * 0.5;
     shootBtn.setPointerCapture(e.pointerId);
     if (grenadeSel) grenadeAim = true;   // hold = aim the grenade
     else firing = true;
@@ -2205,9 +2210,14 @@ function createWorld() {
 
   });
 
+  // PERF PROBE: open the game with ?perf=1 and a small box shows, idle vs shooting: fps, game code ms, scene.render ms
+  const PROBE = /[?&]perf=1/.test(location.search);
+  const pr = { idle: { n: 0, js: 0, rd: 0, dt: 0 }, fire: { n: 0, js: 0, rd: 0, dt: 0 } };
+  let probeEl = null, probeAt = 0;
   engine.runRenderLoop(function () {
      if (shopOpen) return;
     const dt = engine.getDeltaTime() / 1000;
+    const t0 = PROBE ? performance.now() : 0;
     if (ready) {
       refreshCamFwd();                          // one Ray for the whole frame's aiming / shooting code
       update(introActive() ? dt * 0.05 : dt);   // she barely falls during the entrance
@@ -2240,7 +2250,23 @@ function createWorld() {
       updateArrival(dt);
       tickHitFx(dt, camera);
     }
+    if (!PROBE) { scene.render(); return; }
+    const t1 = performance.now();
     scene.render();
+    const t2 = performance.now();
+    const b = pr[firing ? "fire" : "idle"];
+    b.n++; b.js += t1 - t0; b.rd += t2 - t1; b.dt += dt;
+    if (t2 - probeAt > 1000) {
+      probeAt = t2;
+      if (!probeEl) {
+        probeEl = document.createElement("div");
+        probeEl.style.cssText = "position:fixed;left:6px;top:6px;z-index:999999;pointer-events:none;background:rgba(0,0,0,.7);color:#7CFC00;font:11px monospace;padding:4px 6px;white-space:pre";
+        document.body.appendChild(probeEl);
+      }
+      const f = k => { const x = pr[k]; return x.n ? k + ": " + Math.round(x.n / x.dt) + "fps  game " + (x.js / x.n).toFixed(1) + "ms  render " + (x.rd / x.n).toFixed(1) + "ms" : k + ": -"; };
+      probeEl.textContent = f("idle") + "\n" + f("fire");
+      pr.idle = { n: 0, js: 0, rd: 0, dt: 0 }; pr.fire = { n: 0, js: 0, rd: 0, dt: 0 };
+    }
   });
 }   // <-- closes createWorld()
 
