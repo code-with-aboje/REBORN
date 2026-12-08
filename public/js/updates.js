@@ -115,7 +115,13 @@
     sock.addEventListener("message", function (e) {
       var m; try { m = JSON.parse(e.data); } catch (err) { return; }
       if (!m) return;
-      if (m.type === "welcome") { if (m.version) currentVer = m.version; }
+      if (m.type === "welcome") {
+        if (m.version) {
+          if (!currentVer) currentVer = m.version;                   // the version this page loaded with stays the reference
+          else if (m.version !== currentVer) { if (state === "idle") setNote("ready"); }   // reconnected to a NEWER server: update available
+          else socketClosed = false;                                 // reconnected to the same server: nothing happened
+        }
+      }
       else if (m.type === "update_available") waitForServer(true, m.text);   // a redeploy is coming: wait until it is ready
     });
     sock.addEventListener("close", function () {
