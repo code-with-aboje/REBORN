@@ -2054,8 +2054,8 @@ let playerShown = true;
 
 let camGroundTick = 0, camGroundY = null;   // cached ground height under the camera
 let aimBlend = 0;
-const AIM_SHIFT = 0.65;  // battle mode: she stands this many meters to the LEFT of the crosshair (bigger = further apart, negative = right side)
-const AIM_RISE = -0.3;      // battle mode: crosshair sits this many meters higher than her head. 0 = same height as her head (bigger = she appears lower on screen)
+const AIM_SHIFT = 0.50;  // battle mode: she stands this many meters to the LEFT of the crosshair (bigger = further apart, negative = right side)
+const AIM_RISE = 0.05;      // battle mode: crosshair sits this many meters higher than her head. 0 = same height as her head (bigger = she appears lower on screen)
 let recoil = 0;
 let wasSliding = false;
 
