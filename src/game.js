@@ -9,6 +9,7 @@ import { initSky } from "./sky.js";
 import { startIntro, tickIntro, introActive } from "./intro.js";
 import "@babylonjs/loaders/glTF";
 import * as C from "./config.js";
+import { initBirds } from "./birds.js";
 import * as Physics from "./physics.js";
 import * as Player from "./player.js";
 import { Character } from "./player.js";
@@ -21,14 +22,12 @@ import { INTERACTABLES, INTERACT_RANGE } from "./config.js";
 import { startFaceView, stopFaceView, updateFaceView } from "./faceview.js";
 import { initMiniMap, updateMiniMap } from "./minimap.js";
 import { initVoice } from "./voice.js";
-import { onCorridor, tickCorridors, clearCorridors, corridorCamera, selfCorridor } from "./corridor.js";
-import { onClones, tickClones, swapClone, cloneDots, clearClones, makeCloneButton } from "./clone.js";
-import { onDrain, tickDrain, clearDrain, prewarmDrain } from "./drain.js";
 import { onHitFx, tickHitFx, clearHitFx, prewarmHitFx } from "./hitfx.js";
 import { aimZone } from "./aimlock.js";
 import { onLeaderboard } from "./leaderboard.js";
 import { tuneNode } from "./guntune.js";
 import { showHitMarker } from "./hitmarker.js";
+import * as Grenade from "./grenade.js";
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
 
 // SERVER CONNECTIVITY
@@ -455,39 +454,17 @@ socket.onmessage = (e) => {
   }
 
 if (msg.type === "profile") {
-  const pick = window.selectedCharacter;                      // what they chose on the select screen
-  if (!msg.character && pick) {                               // brand-new account: save the choice
-    socket.send(JSON.stringify({ type: "choose_character", id: pick }));
-    return;
-  }
-  window.selectedCharacter = msg.character;                   // existing account: server is the truth
+  window.selectedCharacter = msg.character;                   // the server is the truth (everybody is manikinn)
   window.myStats = msg;
   statSpeed = msg.speedMult;
   window.HUD?.setPlayer({ level: msg.level });                // only if setPlayer accepts level
-  window.mySkillInfo = msg.skill;                             // name, description, duration, cooldown for the HUD
   window.dispatchEvent(new CustomEvent("profile-ready", { detail: msg }));
   return;
 }
-// skill state from the server: ready / active / cooldown
-if (msg.type === "skill") {
-  mySkill = msg;
-  // Kaito: the server sends fx.speedBoost only while the skill is active, so it resets to 1 on its own
-  skillMult = (msg.state === "active" && msg.fx && msg.fx.speedBoost) ? msg.fx.speedBoost : 1;
-  console.log("skill:", msg.state, "speed x" + skillMult);   // open the browser console to see this
-  if (msg.state === "active" && msg.fx && msg.fx.boosts) skyBoostReq = true;   // Maeto: Skybreak
-  // per-character effects are added here one by one
-  window.dispatchEvent(new CustomEvent("skill-state", { detail: msg }));   // HUD button listens for this
-  return;
-}
-// Dario's Gloo Walls: the server says where a wall stands, or that one is gone
-if (msg.type === "gloo_add") { addGlooWall(msg); return; }
-if (msg.type === "gloo_del") { removeGlooWall(msg.id); return; }
-// Kiaa's Clone Shift: where her clones stand
-if (msg.type === "clones") { if (scene) onClones(scene, msg, others[msg.id]); return; }
-// Selene's Soul Drain: who she is draining right now (the purple ropes are in drain.js)
-if (msg.type === "drain") { if (scene) onDrain(msg); return; }
-// Zuri's Phase Corridor: the server sends the pieces that should exist right now
-if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, msg); return; }   // yours is placed by selfCorridor
+// items (heal + grenade): the server keeps the counts, we only show them
+if (msg.type === "items") { window.setItemCount?.("heal", msg.heal); window.setItemCount?.("grenade", msg.grenade); return; }
+if (msg.type === "heal") { window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) }); window.HUD?.toast("HEALED"); return; }
+if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   if (!scene) return;
 
   if (msg.type === "state") {
@@ -499,7 +476,7 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
     }
     if (o.awaitingRespawn) { o.awaitingRespawn = false; o.dead = false; }   // first position after respawn: show him at the new spot
     o.applyNet(msg);
-    otherNet[msg.id] = msg;   // kept so we can draw their Velocity effects
+    otherNet[msg.id] = msg;   // kept for proximity voice
     if (msg.name) setNameTag(msg.id, msg.name);
   }
 
@@ -515,7 +492,7 @@ if (msg.type === "corridor") { if (scene && msg.id !== myId) onCorridor(scene, m
     delete others[msg.id];
   }
 
-  if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, drainPos(msg.id));   // number + sparks on the body of whoever got hit
+  if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id));   // number + sparks on the body of whoever got hit
   // my bullet hit someone: show the marker for the body part (the server tells us the zone)
   if (msg.type === "hit" && msg.by === myId && msg.kind === "bullet") showHitMarker(msg.zone);
 
@@ -611,33 +588,8 @@ let gliding = false;
 let myId = null;
 let dead = false;
 
-// character stats + skill (filled in by the server's profile and skill messages)
+// character stats (filled in by the server's profile message)
 let statSpeed = 1;                 // passive speed stat multiplier
-let skillMult = 1;                 // active skill speed multiplier (Kaito's Velocity will use this)
-const slowNow = () => 1;           // slow from enemy skills (Yuki's Time Lock will use this)
-let mySkill = { state: "ready", activeMs: 0, cooldownMs: 0, fx: {} };
-
-// Maeto's Skybreak: the server says "boost now", then the next frame applies the upward push
-let skyBoostReq = false;
-let boostCount = 0;        // goes up on every boost, other players use it to draw the burst on us
-const SKY_BOOST = 3.2;     // push strength compared to a normal jump (bigger = higher)
-const SKY_RISE_TIME = 0.35;    // fast rise, seconds
-const SKY_RISE_ACCEL = 1.5;    // how hard she is pushed up during the rise (x gravity)
-const SKY_HANG_TIME = 0.25;    // brief hang at the top, seconds
-const SKY_HANG_MULT = 0.15;    // gravity during the hang (smaller = floatier)
-const SKY_FALL_MULT = 2.2;     // gravity after the hang (bigger = faster drop)
-const SKY_FORWARD = 5;         // sideways speed in the direction she faces during the thrust
-let skyActive = false, skyAge = 0;   // Skybreak: is it running, and how long ago it fired
-
-function useSkill() {
-  if (dead || socket.readyState !== WebSocket.OPEN) return;
-  // Skybreak only works in mid-air, so don't waste the cooldown on the ground or during the sky drop
-  if (window.selectedCharacter === "maeto" && (grounded || gliding)) {
-    window.HUD?.toast("SKYBREAK: MID-AIR ONLY");
-    return;
-  }
-  socket.send(JSON.stringify({ type: "skill" }));
-}
 
 function startDrop() {
   setupDropFx();
@@ -684,7 +636,6 @@ function updateDropFog() {
 }
 
 let smoke = null, wind = null, fallFx = 0;
-let turbo = 0;   // 0..1, turns on while Kaito runs with Velocity (wind streaks, wider view, shake)
 const fxPos = new Vector3();
 
 function makeSoftTexture() {
@@ -752,15 +703,7 @@ function updateDropFx() {
   wind.emitRate = 160 * f * f;       // streaks only show up at real speed
 }
 
-// ---------------------------------------------------------------
-//  TURBO FX: Flash-style (yellow + red) effects for Kaito's Velocity.
-//  Every player who has Velocity on gets a set of these, so everyone sees them.
-// ---------------------------------------------------------------
-let turboTex = null;
-let speedLines = null;          // full-screen speed lines (only you see these)
-const turboFx = {};             // "me" or a player id -> particle systems
 const otherNet = {};            // player id -> their last "state" message
-const otherK = {};              // player id -> 0..1 fade of their turbo
 
 // PROXIMITY VOICE: the mic button joins / mutes. Range, peer cap and ICE servers come from server.js
 initVoice({
@@ -774,177 +717,9 @@ initVoice({
   getPeerPos: id => otherNet[id] || null,    // their last movement message has x, y, z
   toast: t => window.HUD?.toast(t)
 });
-const T_YEL = new Color4(1, 0.85, 0.1, 0.9);
-const T_RED = new Color4(1, 0.25, 0.05, 0.7);
-const T_OUT = new Color4(1, 0.2, 0, 0);
-
-function turboSystem(name, cap, emitter) {
-  const s = new ParticleSystem(name, cap, scene);
-  s.particleTexture = turboTex;
-  s.emitter = emitter;
-  s.emitRate = 0;
-  s.direction1 = new Vector3(); s.direction2 = new Vector3();
-  return s;
-}
-
-function makeTurboFx() {
-  if (!turboTex) turboTex = makeSoftTexture();
-  const fx = { wp: new Vector3(), dp: new Vector3(), tp: new Vector3() };
-
-  // wind streaks: long thin lines rushing back past the runner
-  const w = fx.wind = turboSystem("tWind", 200, fx.wp);
-  w.minEmitBox = new Vector3(-1.5, -0.8, -1.5); w.maxEmitBox = new Vector3(1.5, 1.8, 1.5);
-  w.color1 = T_YEL; w.color2 = T_RED; w.colorDead = T_OUT;
-  w.minSize = 0.04; w.maxSize = 0.09; w.minScaleY = 10; w.maxScaleY = 18;
-  w.minLifeTime = 0.3; w.maxLifeTime = 0.5;
-  w.minEmitPower = 25; w.maxEmitPower = 35;
-  w.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
-  w.blendMode = ParticleSystem.BLENDMODE_ADD;
-
-  // (the lightning sparks system was removed: it was permanently switched off but still cost an update every frame)
-
-  // dust kicked up at the feet
-  const d = fx.dust = turboSystem("tDust", 150, fx.dp);
-  d.minEmitBox = new Vector3(-0.3, 0, -0.3); d.maxEmitBox = new Vector3(0.3, 0.1, 0.3);
-  d.color1 = new Color4(0.75, 0.65, 0.5, 0.35); d.color2 = new Color4(0.6, 0.55, 0.45, 0.25);
-  d.colorDead = new Color4(0.6, 0.55, 0.45, 0);
-  d.minSize = 0.3; d.maxSize = 0.7;
-  d.minLifeTime = 0.5; d.maxLifeTime = 0.9;
-  d.minEmitPower = 1; d.maxEmitPower = 2;
-  d.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-
-  // glow trail: soft light blobs that stay behind where he ran
-  const t = fx.trail = turboSystem("tTrail", 150, fx.tp);
-  t.minEmitBox = new Vector3(-0.15, -0.7, -0.15); t.maxEmitBox = new Vector3(0.15, 0.7, 0.15);
-  t.color1 = new Color4(1, 0.8, 0.1, 0.35); t.color2 = new Color4(1, 0.3, 0.05, 0.25); t.colorDead = T_OUT;
-  t.minSize = 0.5; t.maxSize = 0.8;
-  t.minLifeTime = 0.25; t.maxLifeTime = 0.4;
-  t.minEmitPower = 0; t.maxEmitPower = 0;
-  t.blendMode = ParticleSystem.BLENDMODE_ADD;
-
-  fx.list = [w, d, t];
-  fx.on = false;           // systems start stopped; stepTurbo starts them only while the effect is visible
-  return fx;
-}
-
-// one runner: p = feet position, (dx, dz) = direction of travel, k = 0..1 strength
-function stepTurbo(key, p, dx, dz, k, onGround) {
-  let fx = turboFx[key];
-  if (!fx) {
-    if (k < 0.05) return;            // nothing to show yet, don't build anything
-    fx = turboFx[key] = makeTurboFx();
-  }
-  // PERF: effect is off and stays off -> stop the systems so they cost nothing; start them again when it returns
-  if (k < 0.02) {
-    if (fx.on) { fx.on = false; fx.list.forEach(x => { x.emitRate = 0; x.stop(); }); }
-    return;
-  }
-  if (!fx.on) { fx.on = true; fx.list.forEach(x => x.start()); }
-  fx.wp.set(p.x + dx * 2, p.y + 1, p.z + dz * 2);
-  fx.wind.direction1.set(-dx, 0, -dz); fx.wind.direction2.set(-dx, 0.05, -dz);
-  fx.wind.emitRate = 120 * k;
-  fx.dp.set(p.x - dx * 0.3, p.y + 0.05, p.z - dz * 0.3);
-  fx.dust.direction1.set(-dx - 0.3, 0.3, -dz - 0.3); fx.dust.direction2.set(-dx + 0.3, 0.8, -dz + 0.3);
-  fx.dust.emitRate = onGround ? 45 * k : 0;
-  fx.tp.set(p.x, p.y + 1, p.z);
-  fx.trail.emitRate = 70 * k;
-}
-
-// Skybreak: a sharp jet of streaks shooting down + a fast ring of smoke at the feet
-// (used for you and for other players)
-// PERF: the burst systems are built once and reused (a pool of SKY_POOL pairs), so a Skybreak never builds or compiles anything after the first few
-const SKY_POOL = 4;
-const skyPool = [];
-function makeSkyPair() {
-  if (!turboTex) turboTex = makeSoftTexture();
-
-  // smoke: grey puffs that shoot out along the ground, then fade slowly
-  const smoke = new ParticleSystem("skySmoke", 80, scene);
-  smoke.particleTexture = turboTex;
-  smoke.emitter = new Vector3();
-  smoke.minEmitBox = new Vector3(-0.2, 0, -0.2); smoke.maxEmitBox = new Vector3(0.2, 0.1, 0.2);
-  smoke.direction1 = new Vector3(-1, 0.1, -1); smoke.direction2 = new Vector3(1, 0.5, 1);
-  smoke.color1 = new Color4(0.9, 0.9, 0.92, 0.7); smoke.color2 = new Color4(0.55, 0.58, 0.62, 0.55);
-  smoke.colorDead = new Color4(0.5, 0.5, 0.55, 0);
-  smoke.minSize = 0.6; smoke.maxSize = 1.5;
-  smoke.minLifeTime = 0.6; smoke.maxLifeTime = 1.1;
-  smoke.minEmitPower = 5; smoke.maxEmitPower = 10;
-  smoke.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-  smoke.emitRate = 0;
-
-  // jet: thin bright streaks that blast downward past the feet (the "sharp" part)
-  const jet = new ParticleSystem("skyJet", 40, scene);
-  jet.particleTexture = turboTex;
-  jet.emitter = new Vector3();
-  jet.minEmitBox = new Vector3(-0.25, 0, -0.25); jet.maxEmitBox = new Vector3(0.25, 0.1, 0.25);
-  jet.direction1 = new Vector3(-0.15, -1, -0.15); jet.direction2 = new Vector3(0.15, -1, 0.15);
-  jet.color1 = new Color4(1, 1, 1, 0.9); jet.color2 = new Color4(0.7, 0.9, 1, 0.7);
-  jet.colorDead = new Color4(1, 1, 1, 0);
-  jet.minSize = 0.05; jet.maxSize = 0.12; jet.minScaleY = 8; jet.maxScaleY = 14;
-  jet.minLifeTime = 0.15; jet.maxLifeTime = 0.3;
-  jet.minEmitPower = 12; jet.maxEmitPower = 20;
-  jet.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
-  jet.blendMode = ParticleSystem.BLENDMODE_ADD;
-  jet.emitRate = 0;
-
-  return { smoke, jet, freeAt: 0 };
-}
-
-// Skybreak: a sharp jet of streaks shooting down + a fast ring of smoke at the feet
-// (used for you and for other players)
-function skyBurst(x, y, z) {
-  const now = performance.now();
-  let pair = skyPool.find(p => p.freeAt <= now);
-  if (!pair) {
-    if (skyPool.length >= SKY_POOL) return;       // all busy: skip this burst rather than build more
-    pair = makeSkyPair();
-    skyPool.push(pair);
-  }
-  pair.freeAt = now + 2000;                       // busy until its particles have died
-
-  pair.smoke.emitter.set(x, y + 0.1, z);
-  pair.smoke.manualEmitCount = 45;
-  pair.smoke.start();
-
-  pair.jet.emitter.set(x, y + 0.9, z);
-  pair.jet.manualEmitCount = 30;
-  pair.jet.start();
-}
-const lastBoostN = {};   // player id -> last boost count we saw
-
-function updateTurboAll(dt) {
-  if (!scene) return;
-  // you
-  const a = facing - C.FACING_OFFSET;
-  stepTurbo("me", Player.group.position, Math.sin(a), Math.cos(a), turbo, grounded);
-  if (speedLines) {
-    const show = turbo > 0.02;
-    speedLines.style.display = show ? "block" : "none";
-    if (show) speedLines.style.opacity = (turbo * 0.6).toFixed(2);
-  }
-  // the other players
-  for (const id in others) {
-    const m = otherNet[id];
-    const on = m && m.turbo && m.moving ? 1 : 0;
-    otherK[id] = (otherK[id] || 0) + (on - (otherK[id] || 0)) * Math.min(1, dt * 6);
-    if (!m) continue;
-    // Skybreak: the count went up, so they just boosted
-    const bn = m.boostN || 0;
-    if (lastBoostN[id] !== undefined && bn !== lastBoostN[id]) {
-      const gp = others[id].group.position;
-      skyBurst(gp.x, gp.y, gp.z);
-    }
-    lastBoostN[id] = bn;
-    const a2 = m.facing - C.FACING_OFFSET;
-    stepTurbo(id, others[id].group.position, Math.sin(a2), Math.cos(a2), otherK[id], !!m.grounded);
-  }
-  // players who left: remove their effects
-  for (const key in turboFx) {
-    if (key === "me" || others[key]) continue;
-    const fx = turboFx[key];
-    [fx.wind, fx.dust, fx.trail].forEach(x => x.dispose());
-    delete turboFx[key]; delete otherNet[key]; delete otherK[key];
-  }
+// forget the last state message of players who left
+function updateOtherNet() {
+  for (const key in otherNet) if (!others[key]) delete otherNet[key];
 }
 
 const lootCoins = new Map();   // id -> coin
@@ -1129,13 +904,95 @@ function pickUp(def) {
 // COMBAT //
 // ---------------- SHOOTING ----------------
 const GUNS = {
-  primary:   { mag: 30, reserve: 10210, size: 30, delay: 0.10, reloadTime: 2.0 },
-  secondary: { mag: 12, reserve: 48,  size: 12, delay: 0.25, reloadTime: 1.5 }
+  primary:   { mag: 30, reserve: 10210, size: 30, delay: 0.10, reloadTime: 2.0 }
 };
 let gunSlot = "primary", firing = false, fireCd = 0, reloadT = 0;
 const fireDir = new Vector3(), fireOrigin = new Vector3();
 let hitMat = null;
-window.addEventListener("weapon-select", e => { gunSlot = e.detail; cancelReload(); Sfx.stopReload(); Sfx.setGun(gunSlot); });
+// the weapon bar: GUN = gun in the hand, HAND = gun back on the back (empty hands)
+window.addEventListener("weapon-select", e => { setGrenade(false); setGunHand(e.detail !== "hand"); });
+
+// the item bar: heal is done by the server (it keeps the counts), the grenade is selected here
+window.addEventListener("item-use", e => {
+  if (dead || socket.readyState !== WebSocket.OPEN) return;
+  if (e.detail === "heal") socket.send(JSON.stringify({ type: "use_item", id: "heal" }));
+  else if (e.detail === "grenade") setGrenade(!grenadeSel);   // tap again to put it away
+});
+
+// ---------------- GRENADE ----------------
+let grenadeSel = false;      // grenade picked: the shoot button throws it
+let grenadeAim = false;      // shoot button held: the arc is showing
+let grenadeThrow = null;     // { clip, t, release, yaw, angle } while the throw animation plays
+const nadeStart = new Vector3();
+
+// grenade picture on the shoot button (added from here, so index.html stays the same)
+const nadeIco = document.createElement("img");
+nadeIco.className = "nade-ico";
+nadeIco.src = "images/icons/hud_grenade.png";
+nadeIco.alt = "";
+document.getElementById("shootKnob")?.appendChild(nadeIco);
+const nadeStyle = document.createElement("style");
+nadeStyle.textContent =
+  "#btnShoot #shootKnob img.nade-ico { display: none; object-fit: contain; filter: none; }" +
+  "#btnShoot.grenade-mode #shootKnob img.bullet-ico, #btnShoot.grenade-mode #shootKnob img.hand-ico { display: none; }" +
+  "#btnShoot.grenade-mode #shootKnob img.nade-ico { display: block; }";
+document.head.appendChild(nadeStyle);
+
+function syncGrenadeUi() {
+  document.getElementById("btnShoot")?.classList.toggle("grenade-mode", grenadeSel);
+  document.getElementById("itabGrenade")?.classList.toggle("on", grenadeSel);
+  if (grenadeSel) document.getElementById("wtabHand")?.classList.remove("on");
+}
+
+function setGrenade(on) {
+  if (on && (dead || gliding)) return;
+  if (on && Number(document.getElementById("countGrenade")?.textContent) <= 0) {
+    window.HUD?.toast("NO GRENADES");
+    return;
+  }
+  grenadeSel = on;
+  if (on) { firing = false; setGunHand(false); }     // gun goes on the back
+  else { grenadeAim = false; Grenade.hideArc(); }
+  syncWeaponUi();
+}
+
+// drag up = throw higher and farther, drag down = shorter
+function grenadeAngle() { return Math.max(0.05, Math.min(1.1, 0.65 - pitch)); }
+
+function grenadeHand() {
+  const p = Player.group.position;
+  return nadeStart.set(p.x, p.y + C.PLAYER_HEIGHT * (stance === "crouch" ? 0.5 : 0.8), p.z);
+}
+
+function releaseGrenade() {
+  grenadeAim = false;
+  Grenade.hideArc();
+  if (dead || gliding || grenadeThrow || stance === "lay") return;
+  const moving = !!netState?.moving;
+  const clip = stance === "crouch" ? "grenadeCrouch" : moving ? "grenadeRun" : "grenadeStand";
+  const t = Player.playGrenade(clip);
+  if (!t) return;
+  // release = when the grenade leaves her hand (0.5 = halfway through the animation)
+  grenadeThrow = { clip, t, release: t * 0.5, yaw, angle: grenadeAngle() };
+}
+
+function updateGrenade(dt) {
+  Grenade.tickGrenade(dt);
+  if (grenadeSel && (dead || gliding)) setGrenade(false);
+  if (grenadeAim) {
+    if (stance === "lay") Grenade.hideArc();
+    else Grenade.showArc(scene, grenadeHand(), yaw, grenadeAngle());
+  }
+  const g = grenadeThrow;
+  if (!g) return;
+  if (dead) { grenadeThrow = null; return; }
+  g.t -= dt;
+  if (g.release !== null && (g.release -= dt) <= 0) {
+    g.release = null;
+    Grenade.launch(scene, grenadeHand(), g.yaw, g.angle);
+  }
+  if (g.t <= 0) grenadeThrow = null;
+}
 
 // SWITCH: gun on the back (default) <-> gun in the right hand
 const gunSwitchBtn = document.getElementById("btnGun");
@@ -1147,16 +1004,30 @@ window.addEventListener("emote-select", e => {
 });
 
 function gunInHand() { return !!Player.getLocal()?.gunInHand; }
-function toggleGun() {
+function setGunHand(inHand) {
+  if (inHand && grenadeSel) setGrenade(false);   // taking the gun out puts the grenade away
   const me = Player.getLocal();
-  if (!me || !me.gun || dead || gliding) return;
-  const inHand = !me.gunInHand;
+  if (!me || !me.gun || dead || gliding || inHand === !!me.gunInHand) { syncWeaponUi(); return; }
   if (!inHand) {                                   // putting the gun away: stop shooting and reloading
     firing = false;
     if (reloadT > 0) { cancelReload(); Sfx.stopReload(); }
+  } else {
+    Sfx.setGun(gunSlot);
   }
   me.setGunInHand(inHand);
+  syncWeaponUi(inHand);
+}
+function toggleGun() { setGunHand(!gunInHand()); }
+
+// keeps everything that shows "gun in hand or not" in step: the switch button, the GUN / HAND tabs
+// and the shoot button (hand icon instead of the bullet while the gun is on the back)
+let lastHandUi = null;
+function syncWeaponUi(inHand = gunInHand()) {
+  lastHandUi = inHand;
   gunSwitchBtn?.classList.toggle("on", inHand);
+  document.getElementById("btnShoot")?.classList.toggle("hand-mode", !inHand);
+  window.setWeaponTab?.(inHand ? "primary" : "hand");
+  syncGrenadeUi();
 }
 
 function syncAmmo() {
@@ -1339,9 +1210,10 @@ function myHead() {
 
 function updateFire(dt) {
   fireCd -= dt;
+  if (gunInHand() !== lastHandUi) syncWeaponUi();   // something else moved the gun (respawn, drop...)
   if (!hitPool) {
     initHitPool();
-    if (hitPool) { try { prewarmHitFx(scene); prewarmDrain(scene); } catch (e) { console.warn("fx prewarm failed", e); } }
+    if (hitPool) { try { prewarmHitFx(scene); } catch (e) { console.warn("fx prewarm failed", e); } }
   }
   tickHits(dt);
   if (!crosshairEl) crosshairEl = document.getElementById("crosshair");
@@ -1487,8 +1359,6 @@ function setupInput(canvas) {
   bindButton("btnSlide", () => Player.requestSlide());
   bindButton("btnPick", () => { if (nearby) pickUp(nearby); });
   bindButton("btnPortal", () => portalFrame.classList.add("show"));
-  bindButton("btnSkill", useSkill);
-  // btnGloo: hold-to-aim + release-to-drop is wired in the GLOO section below
 
 
 bindButton("btnReload", startReload);
@@ -1507,8 +1377,8 @@ if (shootBtn) {
     e.preventDefault(); e.stopPropagation();
     shootId = e.pointerId; sx = ox = e.clientX; sy = oy = e.clientY;
     shootBtn.setPointerCapture(e.pointerId);
-    firing = true;
-    if (!gunInHand()) window.HUD?.toast("GUN ON BACK - TAP SWITCH");
+    if (grenadeSel) grenadeAim = true;   // hold = aim the grenade
+    else firing = true;
   });
   shootBtn.addEventListener("pointermove", e => {
     if (e.pointerId !== shootId) return;
@@ -1520,6 +1390,10 @@ if (shootBtn) {
     if (e.pointerId !== shootId) return;
     shootId = null; firing = false;
     knob.style.transform = "";
+    if (grenadeAim) {
+      if (e.type === "pointerup") releaseGrenade();
+      else { grenadeAim = false; Grenade.hideArc(); }
+    }
   };
   shootBtn.addEventListener("pointerup", stopFire);
   shootBtn.addEventListener("pointercancel", stopFire);
@@ -1569,8 +1443,6 @@ if (shootBtn) {
     if (e.code === "Space") pressJump();
     if (e.code === "KeyC") setStance(stance === "crouch" ? "stand" : "crouch");
     if (e.code === "KeyZ") setStance(stance === "lay" ? "stand" : "lay");
-    if (e.code === "KeyQ") useSkill();
-    if (e.code === "KeyG") placeGlooWall(GLOO_DEFAULT);
     if (e.code === "KeyT") {                       // gun tuner: sliders for position / rotation / scale
       const me = Player.getLocal();
       if (me && me.gun) tuneNode(me.gun, me.unitsPerMeter);
@@ -1723,8 +1595,6 @@ async function loadWorld() {
     Announcer.loadAnnouncer()      // downloads the battle sfx from R2 (never fails the load)
   ]);
   window.setLoadProgress?.(0.55);
-  // warm up Dario's gloo wall now (download + parse, kept hidden) so the first throw doesn't lag
-  if (window.selectedCharacter === "dario") { await loadGlooTemplate(); await getGlooGhost(); }
   window.setLoadProgress?.(0.62);
   const cityRoot = new TransformNode("city_root", scene);
   const mapRes = { meshes: [], animationGroups: [] };
@@ -1899,7 +1769,7 @@ function update(dt) {
   const iz = joyY + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
   // Free Fire style: in the air the joystick still moves her (forward = where the camera looks),
   // but her body does NOT turn while you rotate the camera. She turns only after landing.
-  const airLocked = !grounded && !gliding && !skyActive && !emerging;
+  const airLocked = !grounded && !gliding && !emerging;
   const my = freeLook ? lockYaw : yaw;
   let mx = ix * Math.cos(my) + iz * Math.sin(my);
   let mz = -ix * Math.sin(my) + iz * Math.cos(my);
@@ -1926,11 +1796,9 @@ const baseTop = stance === "lay" ? 0
     : reloadingNow ? RELOAD_MOVE_SPEED
     : shootingNow ? SHOOT_MOVE_SPEED
     : sprinting ? C.SPRINT_SPEED : C.WALK_SPEED;
-  const topSpeed = baseTop * skillMult * slowNow() * statSpeed;
+  const topSpeed = baseTop * statSpeed;
   const moving = wantsMove && topSpeed > 0;
   showEye(moving || freeLook);                        // stays visible while you hold it, even if you stop
-  const turboWant = (skillMult > 1 && moving && stance === "stand" && grounded) ? 1 : 0;   // Velocity + running
-  turbo += (turboWant - turbo) * Math.min(1, dt * 6);
   let hx = 0, hz = 0, speed = 0;
   if (moving) {
     const amount = Math.min(len, 1);
@@ -1951,7 +1819,7 @@ const baseTop = stance === "lay" ? 0
     }
   }
 
-  if (firing && stance !== "lay" && !Player.isSliding()) {
+  if ((firing || grenadeAim || grenadeThrow) && stance !== "lay" && !Player.isSliding()) {   // face the aim
   const aim = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)) + C.FACING_OFFSET;
   let d = aim - facing;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -1975,29 +1843,7 @@ const baseTop = stance === "lay" ? 0
   }
   // gravity + jumping, then let Rapier move the capsule (walls, stairs, slopes)
   if (jumpReq && grounded && stance === "stand") { vy = C.JUMP_SPEED * Math.sqrt(C.K); jumpedUp = true; }
-  if (skyBoostReq) {                                   // Maeto's Skybreak
-    skyBoostReq = false;
-    vy = C.JUMP_SPEED * Math.sqrt(C.K) * SKY_BOOST;
-    skyActive = true; skyAge = 0;
-    boostCount++;
-    skyBurst(Player.group.position.x, Player.group.position.y, Player.group.position.z);
-  }
   jumpReq = false;
-  if (skyActive) {
-    skyAge += dt;
-    if (grounded && skyAge > 0.1) skyActive = false;          // landed: back to normal
-    else if (skyAge < SKY_RISE_TIME) {                         // 1. fast rise
-      vy += C.GRAVITY * SKY_RISE_ACCEL * dt;
-      hx += Math.sin(facing) * SKY_FORWARD * dt;
-      hz += Math.cos(facing) * SKY_FORWARD * dt;
-    } else if (skyAge < SKY_RISE_TIME + SKY_HANG_TIME) {       // 2. brief hang at the top
-      vy += C.GRAVITY * (1 - SKY_HANG_MULT) * dt;
-      hx += Math.sin(facing) * SKY_FORWARD * dt;
-      hz += Math.cos(facing) * SKY_FORWARD * dt;
-    } else {                                                    // 3. fast drop
-      vy -= C.GRAVITY * (SKY_FALL_MULT - 1) * dt;
-    }
-  }
   vy = Math.max(vy - C.GRAVITY * dt, -40);
 if (gliding) {
   const h = Player.group.position.y - dropBaseY;
@@ -2028,11 +1874,10 @@ if (grounded && glideGrace <= 0) gliding = false;
 netState = {
   facing, stance, moving, sprint: !!sprinting, grounded, speed,
   vy: vyNow,
-  turbo: turbo > 0.3,   // other players read this to draw Velocity effects on us
-  boostN: boostCount,   // other players read this to draw the Skybreak burst on us
   sliding: Player.isSliding(),
   shooting: Player.isShooting(),
   throwing: Player.isThrowing(),
+  grenade: grenadeThrow ? grenadeThrow.clip : "",
   reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0,
   gunHand: gunInHand(),
   head: myHead()        // for headshots
@@ -2063,7 +1908,7 @@ function updateCamera(dt) {
   const inBattle = document.body.dataset.hud === "battle";
   aimBlend += ((inBattle ? 1 : 0) - aimBlend) * Math.min(1, dt * 8);
 fallFx += ((gliding ? Math.min(1, -vy / FALL_MAX) : 0) - fallFx) * Math.min(1, dt * 4);
-camera.fov = (45 + 14 * fallFx + 10 * turbo) * Math.PI / 180;   // wider view at speed
+camera.fov = (45 + 14 * fallFx) * Math.PI / 180;
   const sliding = Player.isSliding();
   const wantH = sliding ? C.CAM_HEIGHT.crouch : C.CAM_HEIGHT[stance];
   camHeightNow += (wantH - camHeightNow) * Math.min(1, dt * 6);
@@ -2089,7 +1934,6 @@ camera.fov = (45 + 14 * fallFx + 10 * turbo) * Math.PI / 180;   // wider view at
 
   let target = dist;
   if (hit >= 0) target = Math.min(dist, Math.max(0.15, hit - CAM_MARGIN));   // stop in front of it
-  target = corridorCamera(camHead, camDir, target);   // in Zuri's corridor: the camera stays inside
 
   // move in instantly when blocked, ease back out when it is clear
   if (target < camDistNow) camDistNow = target;
@@ -2100,8 +1944,8 @@ camera.fov = (45 + 14 * fallFx + 10 * turbo) * Math.PI / 180;   // wider view at
     camHead.y + camDir.y * camDistNow,
     camHead.z + camDir.z * camDistNow
   );
-camera.position.x += (Math.random() - 0.5) * 0.05 * (fallFx + turbo * 0.4);
-camera.position.y += (Math.random() - 0.5) * 0.05 * (fallFx + turbo * 0.4);
+camera.position.x += (Math.random() - 0.5) * 0.05 * (fallFx);
+camera.position.y += (Math.random() - 0.5) * 0.05 * (fallFx);
   // camera very close to her: hide her so we never see inside her head
   const show = !dead && camDistNow > 0.7 * C.K;
   if (show !== playerShown) { Player.group.setEnabled(show); playerShown = show; }
@@ -2184,6 +2028,7 @@ function createWorld() {
   const sun = new DirectionalLight("sun", new Vector3(-0.4, -0.8, -0.4), scene);
   sun.intensity = 1.4;    // was 0.6
   initSky(scene);
+  initBirds(scene, camera);
   applyLighting();   // image lighting + tone mapping, only on MEDIUM / HIGH graphics
   // keep the picture right when the phone rotates or the window changes
   const resize = () => {
@@ -2216,6 +2061,7 @@ function createWorld() {
       refreshCamFwd();                          // one Ray for the whole frame's aiming / shooting code
       update(introActive() ? dt * 0.05 : dt);   // she barely falls during the entrance
       updateFire(dt);
+      updateGrenade(dt);
       updateCamera(dt);
       tickIntro(dt, camera, Player.group.position, C.K);
       if (document.body.dataset.hud === "battle") {          // minimap: other players as dots
@@ -2233,20 +2079,14 @@ function createWorld() {
           }
         }                                       // reused array and dot objects: no garbage per frame
         const pp = Player.group.position;
-        const cd = cloneDots(myId);
-        for (let i = 0; i < cd.length; i++) miniDots.push(cd[i]);
         updateMiniMap(pp.x, pp.z, Math.atan2(f.x, -f.z), miniDots);
       }
       updateFaceView();
-      updateTurboAll(dt);
+      updateOtherNet();
       window.setCompass?.(-yaw * 180 / Math.PI);   // compass
       updateInteract();
       checkFloorPortal();
       updateArrival(dt);
-      selfCorridor(scene, window.selectedCharacter === "zuri" && mySkill?.state === "active", Player.group.position, facing, grounded);
-      tickCorridors(dt);
-      tickClones(scene, dt, cloneCtx);
-      tickDrain(scene, dt, drainPos);
       tickHitFx(dt, camera);
     }
     scene.render();
@@ -2486,10 +2326,6 @@ function checkFloorPortal() {
   for (const id in nameTags) removeNameTag(id);
   for (const id in netTags) removeNetTag(id);
   for (const id in remotePortals) removeRemotePortal(id);
-  clearGlooWalls();   // walls of the old world
-  clearCorridors();
-  clearClones();
-  clearDrain();
   clearHitFx();
   lastMove = "";   // makes sure our position is sent again right away
   zones.switchTo(fp.dest);   // zones.js does the fade, the teleport and the new ground
@@ -2576,520 +2412,15 @@ window.callFace = (el, id) => {
   return true;
 };
 
-const skillBtn = document.getElementById("btnSkill");
-let skillTimer = null;
-
-// SKILL LOOK: icon + color for each character (swap the svg strings for your own art later)
-const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
-const SKILL_LOOK = {
-  // Velocity: speed chevrons
-  kaito:  { color: "#ffd400", svg: SVG_OPEN + '<path d="M4 5l7 7-7 7M12 5l7 7-7 7"/></svg>' },
-  // Barrier Architect: brick wall
-  dario:  { color: "#ff8a1f", svg: SVG_OPEN + '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.3h18M3 14.6h18M9 4v5.3M15 9.3v5.3M9 14.6V20"/></svg>' },
-  // Hunter's Mark: crosshair
-  soren:  { color: "#ff4d4d", svg: SVG_OPEN + '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>' },
-  // Skybreak: boost arrow
-  maeto:  { color: "#19c8ff", svg: SVG_OPEN + '<path d="M12 20V5M6 11l6-6 6 6M7 20h10"/></svg>' },
-  // Phantom: ghost
-  remy:   { color: "#3dff9a", svg: SVG_OPEN + '<path d="M5 21V11a7 7 0 0 1 14 0v10l-3.5-2.5L12 21l-3.5-2.5z"/><circle cx="9.5" cy="11" r=".8" fill="currentColor"/><circle cx="14.5" cy="11" r=".8" fill="currentColor"/></svg>' },
-  // System Breach: broken screen
-  anika:  { color: "#ff3df0", svg: SVG_OPEN + '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8 21h8M12 17v4M6 12l3-3 3 3 3-3 3 3"/></svg>' },
-  // Phase Corridor: protective box
-  zuri:   { color: "#2f7bff", svg: SVG_OPEN + '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3 3"/><rect x="9" y="9" width="6" height="6"/></svg>' },
-  // Soul Drain: drop
-  selene: { color: "#a64dff", svg: SVG_OPEN + '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg>' },
-  // Clone Shift: overlapping bodies
-  kiaa:   { color: "#ff7ab8", svg: SVG_OPEN + '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="9" r="2.5" stroke-dasharray="2 2"/><path d="M18 14.5a4 4 0 0 1 3 3.5v2" stroke-dasharray="2 2"/></svg>' },
-  // Time Lock: clock
-  yuki:   { color: "#c8d6ff", svg: SVG_OPEN + '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>' },
-};
-
-// swaps the button icon and ring color to match the chosen character
-function applySkillLook(id) {
-  const look = SKILL_LOOK[id];
-  if (!skillBtn || !look) return;
-  skillBtn.innerHTML = look.svg;
-  skillBtn.style.setProperty("--skill-color", look.color);
-}
-window.addEventListener("profile-ready", e => applySkillLook(e.detail && e.detail.character));
-if (window.selectedCharacter) applySkillLook(window.selectedCharacter);
-
-window.addEventListener("skill-state", e => {
-  if (!skillBtn) return;
-  const s = e.detail;
-  clearInterval(skillTimer);
-  skillBtn.classList.toggle("on", s.state === "active");
-  const set = deg => skillBtn.style.setProperty("--p", deg + "deg");
-
-  // animates the ring from one angle to another over `ms`
-  const run = (ms, from, to) => {
-    const start = performance.now();
-    set(from);
-    skillTimer = setInterval(() => {
-      const u = Math.min(1, (performance.now() - start) / ms);
-      set(from + (to - from) * u);
-      if (u >= 1) clearInterval(skillTimer);
-    }, 50);
-  };
-
-  if (s.state === "active" && s.activeMs > 0) run(s.activeMs, 360, 0);        // drains while the skill is on
-  else if (s.state === "cooldown" && s.cooldownMs > 0) run(s.cooldownMs, 0, 360); // fills while recharging
-  else set(360);                                                                // ready = full ring
-});
-
-
-// ---------------------------------------------------------------
-//  DARIO'S GLOO WALL
-//  The button only shows for Dario while Barrier Architect is active. Pressing it asks the server
-//  to place a wall in front of him; the server tells everyone (him included) with "gloo_add".
-// ---------------------------------------------------------------
-const glooBtn = document.getElementById("btnGloo");
-const glooWalls = new Map();     // id -> { idx, holder, col, timer }   (idx = this wall's slot in the thin-instance buffer)
-const glooIds = [];              // slot -> wall id (same order as the thin-instance matrices)
-let glooTpl = null, glooLoading = null;
-let glooLast = 0;
-
-// button visible = Dario + skill active
-function updateGlooBtn() {
-  if (!glooBtn) return;
-  const show = window.selectedCharacter === "dario" && mySkill.state === "active";
-  glooBtn.style.display = show ? "" : "none";
-}
-window.addEventListener("skill-state", updateGlooBtn);
-window.addEventListener("profile-ready", updateGlooBtn);
-updateGlooBtn();
-// HUD edit mode: Dario's shield must not appear for other characters
-function guardGlooBtn() {
-  if (!glooBtn) return;
-  if (window.selectedCharacter !== "dario") {
-    if (glooBtn.style.getPropertyPriority("display") !== "important") glooBtn.style.setProperty("display", "none", "important");
-  } else if (glooBtn.style.getPropertyPriority("display") === "important") {
-    glooBtn.style.removeProperty("display");
-    updateGlooBtn();
-  }
-}
-if (glooBtn) {
-  new MutationObserver(guardGlooBtn).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  new MutationObserver(guardGlooBtn).observe(glooBtn, { attributes: true, attributeFilter: ["style", "class"] });
-  window.addEventListener("profile-ready", guardGlooBtn);
-  guardGlooBtn();
-}
-
-// loads the wall model once, measures it, and keeps it hidden as a template for the copies
-function loadGlooTemplate() {
-  if (glooTpl) return Promise.resolve(glooTpl);
-  if (glooLoading) return glooLoading;
-  glooLoading = loadModel(C.GLOO_WALL_URL).then(res => {
-    res.animationGroups.forEach(g => g.stop());
-    const root = res.meshes[0];
-    updateTree(root);
-    const min = new Vector3(Infinity, Infinity, Infinity), max = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const m of res.meshes) {
-      if (!m.getTotalVertices || m.getTotalVertices() === 0) continue;
-      const b = m.getBoundingInfo().boundingBox;
-      min.minimizeInPlace(b.minimumWorld);
-      max.maximizeInPlace(b.maximumWorld);
-    }
-    const h = max.y - min.y;
-    // THIN INSTANCES: every wall is one more matrix on this single mesh, so all walls cost ONE draw call
-    const src = res.meshes.find(m => m.getTotalVertices && m.getTotalVertices() > 0);
-    let thin = null, W = Matrix.Identity();
-    if (src) {
-      src.computeWorldMatrix(true);
-      W = src.getWorldMatrix().clone();                    // the model's own transform, applied inside every wall matrix
-      thin = src.clone("gloo_thin", null);
-      thin.parent = null;
-      thin.position.setAll(0); thin.rotationQuaternion = null; thin.rotation.setAll(0); thin.scaling.setAll(1);   // identity: the matrices carry everything
-      thin.setEnabled(true);
-      thin.isPickable = false;
-      thin.checkCollisions = false;
-      thin.freezeWorldMatrix();
-    }
-    root.setEnabled(false);   // the template itself is never drawn (the ghost copies it)
-    glooTpl = {
-      root, thin, W,
-      cap: 64, buf: new Float32Array(64 * 16),     // room for 64 walls, grows by itself
-      scale: h > 0 ? C.GLOO_WALL_HEIGHT / h : 1,    // makes the wall GLOO_WALL_HEIGHT meters tall
-      depth: (h > 0 ? C.GLOO_WALL_HEIGHT / h : 1) * (max.z - min.z),   // how thick the wall is, in metres
-      cx: (min.x + max.x) / 2, cz: (min.z + max.z) / 2, baseY: min.y   // centre of the base
-    };
-    if (!thin) return glooTpl;
-    // compile the wall shader now (with one instance, so the thin-instance version is built), not on the first throw
-    thin.thinInstanceSetBuffer("matrix", glooTpl.buf, 16, false);
-    thin.thinInstanceCount = 1;
-    const compiled = thin.material && thin.material.forceCompilationAsync ? thin.material.forceCompilationAsync(thin).catch(() => {}) : Promise.resolve();
-    return compiled.then(() => { thin.thinInstanceCount = glooIds.length; return glooTpl; });
-  }).catch(err => {
-    console.warn("gloo wall model failed to load:", err);
-    glooLoading = null;
-    return null;
-  });
-  return glooLoading;
-}
-
-// ---- HOLD TO AIM, RELEASE TO DROP (like Free Fire) ----
-// Hold the button: a see-through ghost wall appears in front of Dario.
-// Drag the knob UP to push it farther, DOWN to pull it closer (or behind you), LEFT / RIGHT to move it sideways. Let go and the wall drops there.
-// A quick tap drops it at the default distance.
-const GLOO_DEFAULT = 6;      // meters in front of Dario on a plain tap
-const GLOO_THROW_DELAY = 0; // ms between the throw animation starting and the wall appearing (match it to the moment his hand lets go)
-const GLOO_MIN = 3;          // closest the wall can be dropped
-const GLOO_MAX = 16;         // farthest the wall can be dropped
-const GLOO_BACK = 3;         // how far BEHIND Dario it can be dropped (drag down past the middle). 0 = never behind him
-const GLOO_SIDE_MAX = 8;     // farthest left / right
-const GLOO_DRAG_PX = 180;    // finger travel in pixels for the full range = size of the ring. SMALLER = MORE SENSITIVE
-let glooAim = null;          // { id, startX, startY, dist, side, ghost, raf } while the button is held
-let glooNub = null;          // the ring + knob shown under the finger while aiming
-
-// where a wall at `dist` meters in front of Dario would stand
-function glooSpot(dist, side = 0) {      // dist = forward (negative = behind), side = right (negative = left)
-  const p = Player.group.position;
-  // measured from where the CAMERA looks (yaw), not from where Dario's body points.
-  // forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw): the same directions the joystick uses
-  const x = p.x - Math.sin(yaw) * dist + Math.cos(yaw) * side;
-  const z = p.z - Math.cos(yaw) * dist - Math.sin(yaw) * side;
-  const gy = Physics.groundBelow(x, p.y + 3, z);
-  return { x, y: gy === null ? p.y : gy, z };
-}
-
-// If a wall already stands on this spot, push the new one further along the way it faces, one wall-thickness at a time,
-// so you can always see there are two walls.
-function glooSeparate(s, f) {
-  const step = glooTpl ? Math.max(0.5, glooTpl.depth * 0.8) : 0.7;   // how far each push is (metres)
-  let moved = false;
-  for (let i = 0; i < 12; i++) {
-    let clash = false;
-    for (const w of glooWalls.values()) {
-      if (w && Math.hypot(w.x - s.x, w.z - s.z) < step * 0.75) { clash = true; break; }
-    }
-    if (!clash) break;
-    s.x += Math.sin(f) * step;
-    s.z += Math.cos(f) * step;
-    moved = true;
-  }
-  if (moved) {
-    const gy = Physics.groundBelow(s.x, Player.group.position.y + 3, s.z);
-    if (gy !== null) s.y = gy;
-  }
-  return s;
-}
-
-// the wall faces the direction it was dragged to (Dario -> wall), not where Dario's body points.
-// A plain tap drops it straight ahead, same as before.
-function glooYaw(s) {
-  const p = Player.group.position;
-  const dx = s.x - p.x, dz = s.z - p.z;
-  if (Math.hypot(dx, dz) < 0.5) return Math.atan2(-Math.sin(yaw), -Math.cos(yaw));   // straight where the camera looks
-  return Math.atan2(dx, dz);
-}
-
-// builds the see-through preview (own materials, so the real walls are not affected)
-// 1 = the preview looks exactly like the real wall (cheapest). Lower, like 0.6, = see-through, but see-through is slow on phones
-const GLOO_GHOST_ALPHA = 1;
-let glooGhostNode = null, glooGhostBuilding = null;
-function getGlooGhost() {                       // built once, then reused: pressing the button never has to build anything
-  if (glooGhostNode) return Promise.resolve(glooGhostNode);
-  if (!glooGhostBuilding) glooGhostBuilding = makeGlooGhost().then(g => { glooGhostNode = g; return g; });
-  return glooGhostBuilding;
-}
-async function makeGlooGhost() {
-  const tpl = await loadGlooTemplate();
-  if (!tpl) return null;
-  const holder = new TransformNode("gloo_ghost", scene);
-  const copy = tpl.root.instantiateHierarchy(holder, { doNotInstantiate: true });
-  if (!copy) { holder.dispose(); return null; }
-  copy.setEnabled(true);
-  copy.position.set(-tpl.cx, -tpl.baseY, -tpl.cz);
-  holder.scaling.setAll(tpl.scale);
-  updateTree(holder);
-  for (const m of holder.getChildMeshes(false)) {
-    m.isPickable = false;
-    m.checkCollisions = false;
-    if (GLOO_GHOST_ALPHA < 1 && m.material) {       // only when you ask for a see-through preview
-      const mat = m.material.clone("gloo_ghost_mat");
-      mat.alpha = GLOO_GHOST_ALPHA;
-      m.material = mat;
-      if (mat.forceCompilationAsync) mat.forceCompilationAsync(m).catch(() => {});
-    }
-  }
-  holder.setEnabled(false);                    // hidden until the button is held
-  return holder;
-}
-
-function updateGlooGhost() {
-  if (!glooAim) return;
-  if (glooAim.ghost) {
-    const s = glooSpot(glooAim.dist, glooAim.side);
-    const wf = glooYaw(s);
-    glooSeparate(s, wf);                                         // the preview shows where it will REALLY land
-    glooAim.ghost.position.set(s.x, s.y, s.z);
-    glooAim.ghost.rotation.y = wf + C.GLOO_WALL_YAW_OFFSET;
-  }
-  glooAim.raf = requestAnimationFrame(updateGlooGhost);
-}
-
-function startGlooAim(e) {
-  if (document.body.classList.contains("hud-editing")) return;
-  if (dead || !ready) return;
-  if (window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
-  e.preventDefault(); e.stopPropagation();
-  if (glooAim) endGlooAim(false);
-  glooBtn.setPointerCapture(e.pointerId);
-  glooAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, dist: GLOO_DEFAULT, side: 0, ghost: null, raf: 0 };
-  const mine = glooAim;
-  getGlooGhost().then(g => {
-    if (!g || glooAim !== mine) return;
-    mine.ghost = g;
-    g.setEnabled(true);
-  });
-  updateGlooGhost();
-}
-
-// the knob is the icon INSIDE the button, exactly like the shoot button: it slides around in the button while you drag
-function glooKnob() {
-  if (glooNub) return glooNub;
-  // move the icon itself (no wrapper added), so the button's own CSS keeps sizing it exactly the same
-  glooNub = glooBtn.querySelector("svg, img") || glooBtn.firstElementChild;
-  glooNub.style.willChange = "transform";
-  return glooNub;
-}
-function nudgeGlooKnob(fx, fy) {          // fx, fy = -1..1 (fy up = positive)
-  const lim = glooBtn.getBoundingClientRect().width * 0.5;   // how far it can leave the circle (same as the shoot button)
-  glooKnob().style.transform = "translate(" + (fx * lim) + "px," + (-fy * lim) + "px)";
-}
-
-function moveGlooAim(e) {
-  if (!glooAim || e.pointerId !== glooAim.id) return;
-  let dx = e.clientX - glooAim.startX;
-  let dy = glooAim.startY - e.clientY;                             // up = forward
-  const len = Math.hypot(dx, dy);
-  if (len > GLOO_DRAG_PX) { dx = dx / len * GLOO_DRAG_PX; dy = dy / len * GLOO_DRAG_PX; }   // never past the full range
-  nudgeGlooKnob(dx / GLOO_DRAG_PX, dy / GLOO_DRAG_PX);
-  const tx = dx / GLOO_DRAG_PX, ty = dy / GLOO_DRAG_PX;            // -1 .. 1
-  const lowest = GLOO_BACK > 0 ? -GLOO_BACK : GLOO_MIN;            // how close/behind a full pull-down goes
-  let dist = ty >= 0 ? GLOO_DEFAULT + ty * (GLOO_MAX - GLOO_DEFAULT) : GLOO_DEFAULT + ty * (GLOO_DEFAULT - lowest);
-  let side = tx * GLOO_SIDE_MAX;
-  const reach = Math.hypot(dist, side);                            // never farther than GLOO_MAX from him
-  if (reach > GLOO_MAX) { dist *= GLOO_MAX / reach; side *= GLOO_MAX / reach; }
-  glooAim.dist = dist; glooAim.side = side;
-}
-
-function endGlooAim(drop, e) {
-  if (!glooAim || (e && e.pointerId !== glooAim.id)) return;
-  const a = glooAim;
-  glooAim = null;
-  if (glooNub) glooNub.style.transform = "";                     // knob springs back to the centre
-  cancelAnimationFrame(a.raf);
-  if (a.ghost) a.ghost.setEnabled(false);
-  if (drop) {
-    if (dead || window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
-    facing = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)) + C.FACING_OFFSET;   // Dario turns to where the camera looks, then throws
-    Player.group.rotation.y = facing;
-    Player.playThrow();                                          // throw animation
-    if (GLOO_THROW_DELAY > 0) setTimeout(() => placeGlooWall(a.dist, a.side), GLOO_THROW_DELAY);
-    else placeGlooWall(a.dist, a.side);                          // instantly
-  }
-}
-
-if (glooBtn) {
-  glooBtn.style.touchAction = "none";                    // dragging on the button must not scroll the page
-  glooBtn.addEventListener("pointerdown", startGlooAim);
-  glooBtn.addEventListener("pointermove", moveGlooAim);
-  glooBtn.addEventListener("pointerup", e => endGlooAim(true, e));
-  glooBtn.addEventListener("pointercancel", e => endGlooAim(false, e));
-}
-
-// asks the server for a wall `dist` meters in front of Dario
-function placeGlooWall(dist, side = 0) {
-  if (dead || !ready || socket.readyState !== WebSocket.OPEN) return;
-  if (window.selectedCharacter !== "dario" || mySkill.state !== "active") return;
-  const now = performance.now();
-  if (now - glooLast < 300) return;     // no accidental double taps
-  glooLast = now;
-  const s = glooSpot(typeof dist === "number" ? dist : GLOO_DEFAULT, side);
-  const wf = glooYaw(s);                // the wall faces the way it was dragged
-  glooSeparate(s, wf);                  // already a wall there? this one lands a bit further out
-  socket.send(JSON.stringify({ type: "gloo", x: s.x, y: s.y, z: s.z, f: wf }));
-  predictGlooWall(s, wf);           // show it right now, without waiting for the server
-}
-
-// walls shown before the server confirmed them. When the server's "gloo_add" for the same spot arrives
-// the wall just takes the server's id. If the server never answers (refused), it is taken back.
-const glooPending = [];
-let glooTmp = 0;
-function predictGlooWall(s, f) {
-  const tmp = "tmp" + (++glooTmp);
-  glooPending.push({ tmp, x: s.x, z: s.z, f });
-  addGlooWall({ id: tmp, x: s.x, y: s.y, z: s.z, f, life: C.GLOO_WALL_LIFETIME * 1000 });
-  setTimeout(() => {
-    const i = glooPending.findIndex(p => p.tmp === tmp);
-    if (i >= 0) { glooPending.splice(i, 1); removeGlooWall(tmp); }
-  }, 2500);
-}
-
-// Low-poly stand-in for collision only (256 triangles). Same shape as the ice gloo_wall.glb (3 m wide, 1.9 m tall, curved),
-// built in the model's own coordinates and parented to the wall, so it moves and turns with it.
-function makeGlooCollider(parent) {
-  const A = 1.5, B = 1.0, D = 0.12, R = 2.4, E1 = 0.40, E2 = 0.45, NT = 8, NP = 16;
-  const sp = (w, m) => Math.sign(w) * Math.pow(Math.abs(w), m);
-  const pos = [], idx = [];
-  for (let i = 0; i <= NT; i++) {
-    const th = -Math.PI / 2 + Math.PI * i / NT;
-    const ct = Math.pow(Math.max(Math.cos(th), 0), E1), st = sp(Math.sin(th), E1);
-    for (let j = 0; j < NP; j++) {
-      const ph = -Math.PI + 2 * Math.PI * j / NP;
-      const x = A * ct * sp(Math.cos(ph), E2), z = D * ct * sp(Math.sin(ph), E2);
-      const y = Math.max(B * st + B - 0.10, 0);   // flat base on the ground
-      const ang = x / R, r = R + z;
-      pos.push(r * Math.sin(ang), y, r * Math.cos(ang) - R);
-    }
-  }
-  for (let i = 0; i < NT; i++) for (let j = 0; j < NP; j++) {
-    const a = i * NP + j, b = i * NP + (j + 1) % NP, c = (i + 1) * NP + j, d = (i + 1) * NP + (j + 1) % NP;
-    idx.push(a, c, b, b, c, d);
-  }
-  const mesh = new Mesh("gloo_collider", scene);
-  const vd = new VertexData();
-  vd.positions = pos; vd.indices = idx;
-  vd.applyToMesh(mesh);
-  mesh.parent = parent;
-  mesh.isVisible = false;
-  mesh.isPickable = false;
-  return mesh;
-}
-
-// the world matrix of a wall: model transform, centre the base, scale to GLOO_WALL_HEIGHT, turn, move
-function glooMatrix(tpl, x, y, z, yaw) {
-  return tpl.W
-    .multiply(Matrix.Translation(-tpl.cx, -tpl.baseY, -tpl.cz))
-    .multiply(Matrix.Scaling(tpl.scale, tpl.scale, tpl.scale))
-    .multiply(Matrix.RotationY(yaw))
-    .multiply(Matrix.Translation(x, y, z));
-}
-// tells the GPU that the wall matrices changed
-function glooThinUpdate(tpl) {
-  if (!tpl.thin) return;
-  tpl.thin.thinInstanceCount = glooIds.length;
-  tpl.thin.thinInstanceBufferUpdated("matrix");
-  if (glooIds.length) tpl.thin.thinInstanceRefreshBoundingInfo(false);   // so the walls are never culled by mistake
-}
-
-async function addGlooWall(m) {
-  if (!scene || glooWalls.has(m.id)) return;
-  // is this the server confirming a wall I already showed? Then keep that wall and just give it the server's id
-  // loose match: the server may round the numbers a little, so an exact match would never be found
-  const pi = glooPending.findIndex(p => Math.hypot(p.x - m.x, p.z - m.z) < 0.5 && Math.abs(Math.atan2(Math.sin(p.f - m.f), Math.cos(p.f - m.f))) < 0.1);
-  if (pi >= 0) {
-    const p = glooPending.splice(pi, 1)[0];
-    const w = glooWalls.get(p.tmp);
-    if (w) {
-      glooWalls.delete(p.tmp);
-      glooIds[w.idx] = m.id;                              // same slot, now under the server's id
-      clearTimeout(w.timer);
-      w.timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
-      glooWalls.set(m.id, w);
-      return;
-    }
-  }
-  glooWalls.set(m.id, null);   // reserve the id so a repeat message can't build it twice
-  const tpl = await loadGlooTemplate();
-  if (!tpl || !glooWalls.has(m.id)) { glooWalls.delete(m.id); return; }   // failed, or removed while loading
-
-  const yaw = m.f + C.GLOO_WALL_YAW_OFFSET;               // wall faces the way Dario faces
-
-  // the look: one more thin instance (no new mesh, no new draw call)
-  const idx = glooIds.length;
-  if (tpl.thin) {
-    if (idx >= tpl.cap) {                                  // buffer full: make it twice as big
-      const bigger = new Float32Array(tpl.cap * 2 * 16);
-      bigger.set(tpl.buf);
-      tpl.buf = bigger; tpl.cap *= 2;
-      tpl.thin.thinInstanceSetBuffer("matrix", tpl.buf, 16, false);
-    }
-    glooMatrix(tpl, m.x, m.y, m.z, yaw).copyToArray(tpl.buf, idx * 16);
-  }
-  glooIds.push(m.id);
-  glooThinUpdate(tpl);
-
-  // collision uses a small hidden copy (256 triangles), not the visual wall
-  const holder = new TransformNode("gloo_" + m.id, scene);
-  holder.position.set(m.x, m.y, m.z);
-  holder.rotation.y = yaw;
-  holder.scaling.setAll(tpl.scale);
-  const collider = makeGlooCollider(holder);
-  collider.position.set(-tpl.cx, -tpl.baseY, -tpl.cz);     // base centre sits on the holder
-  updateTree(holder);
-  const col = Physics.addStaticMap([collider]);            // solid: nobody walks through it
-  holder.freezeWorldMatrix(); collider.freezeWorldMatrix();   // walls never move: saves work every frame
-  const timer = setTimeout(() => removeGlooWall(m.id), (m.life > 0 ? m.life : C.GLOO_WALL_LIFETIME * 1000) + 500);
-  glooWalls.set(m.id, { idx, holder, col, timer, x: m.x, z: m.z });
-}
-
-function removeGlooWall(id) {
-  const w = glooWalls.get(id);
-  glooWalls.delete(id);
-  if (!w) return;
-  clearTimeout(w.timer);
-  try { Physics.removeStaticMap(w.col); } catch (e) {}
-  w.holder.dispose(false, false);   // the hidden collider only. false = never free materials (walls share one)
-  // thin instance: the last wall's matrix moves into the freed slot, then the count goes down by one
-  const last = glooIds.length - 1, i = w.idx;
-  if (i !== last) {
-    glooTpl.buf.copyWithin(i * 16, last * 16, last * 16 + 16);
-    const lastId = glooIds[last];
-    glooIds[i] = lastId;
-    const lw = glooWalls.get(lastId);
-    if (lw) lw.idx = i;
-  }
-  glooIds.pop();
-  glooThinUpdate(glooTpl);
-}
-
-function clearGlooWalls() {
-  for (const id of [...glooWalls.keys()]) removeGlooWall(id);
-}
-
-// ---------------------------------------------------------------
-//  KIAA'S CLONE SHIFT (the clones themselves are in clone.js)
-// ---------------------------------------------------------------
-function groundUnder(x, y, z) {
-  const d = Physics.raycast(x, y + 2, z, 0, -1, 0, 8);
-  return d >= 0 ? y + 2 - d : y;
-}
-// where a player stands on your screen, for the drain ropes
-const DRAIN_BELOW_HEAD = 0.35;   // metres under the head bone = chest. Raise/lower to move the attach point
-function drainPos(id) {
+// where a player stands on your screen, for the hit numbers and sparks
+const BODY_BELOW_HEAD = 0.35;   // metres under the head bone = chest. Raise/lower to move the attach point
+function bodyPos(id) {
   const ch = id === myId ? Player.getLocal() : others[id];
   const head = ch && ch.charNodes ? ch.charNodes["head"] : null;
   if (head) {
     const hp = head.getAbsolutePosition();
-    return { x: hp.x, y: hp.y - DRAIN_BELOW_HEAD, z: hp.z };
+    return { x: hp.x, y: hp.y - BODY_BELOW_HEAD, z: hp.z };
   }
   const g = id === myId ? Player.group : (others[id] && others[id].group);
   return g ? { x: g.position.x, y: g.position.y + 1.1, z: g.position.z } : null;
 }
-const cloneCtx = {
-  get myId() { return myId; },
-  get isKiaa() { return window.selectedCharacter === "kiaa"; },
-  getChar: id => id === myId ? Player.getLocal() : others[id],
-  grounded: id => id === myId ? grounded : otherNet[id]?.grounded !== false,
-  groundY: groundUnder,
-  nameTag: id => nameTags[id]?.plane
-};
-const showCloneButton = makeCloneButton(i => {
-  if (dead || socket.readyState !== WebSocket.OPEN) return;
-  const blocked = (a, b) => {   // is there a wall between her and that clone?
-    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dx, dy, dz);
-    if (len < 0.1) return false;
-    const hit = Physics.raycast(a.x, a.y + 1.2, a.z, dx / len, dy / len, dz / len, len);
-    return hit >= 0 && hit < len;
-  };
-  const teleport = (x, y, z) => {
-    Physics.teleport(x, y, z);
-    Player.group.position.set(x, y, z);
-    vy = 0;
-    socket.send(JSON.stringify({ type: "clone_swap", i }));   // sent before her next position, so everyone stays in step
-  };
-  if (!swapClone(i, myId, Player.group.position, blocked, teleport)) window.HUD?.toast("CAN'T SWAP THERE");
-});
-window.addEventListener("skill-state", e => showCloneButton(window.selectedCharacter === "kiaa" && e.detail.state === "active"));

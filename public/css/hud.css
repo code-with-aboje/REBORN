@@ -339,21 +339,6 @@ clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% ca
 body.hud-editing #bankBtn { outline: 2px dashed rgba(255,255,255,.7); outline-offset: 3px; touch-action: none; cursor: move; }
 #bankBtn { top: 188px; left: 16px; }
 
-/* SKILL: same ring style as reload, placed on the arc */
-#btnSkill {
-  --a: 205deg; --r: var(--r2); --p: 360deg;
-  --skill-color: #19c8ff;                 /* game.js sets this per character */
-  color: var(--skill-color);              /* icon uses the same color */
-  box-sizing: border-box;
-  border: 5px solid transparent;
-  background:
-    linear-gradient(rgba(20, 28, 40, .9), rgba(20, 28, 40, .9)) padding-box,
-    conic-gradient(var(--skill-color) var(--p), rgba(255, 255, 255, .35) 0) border-box;
-}
-#btnSkill.on { color: var(--skill-color); box-shadow: none; filter: drop-shadow(0 0 8px var(--skill-color)); }
-#btnSkill svg { width: 55%; height: 55%; }
-
-
 /* ======================================================================
    RESPONSIVE LAYER (hud.css)   needs --u from style.css
    ====================================================================== */
@@ -364,7 +349,7 @@ body.hud-editing #bankBtn { outline: 2px dashed rgba(255,255,255,.7); outline-of
   --ox: calc(100% - var(--sar) - 6% - var(--orbS) / 2);        /* orb centre */
   --oy: calc(100% - var(--sab) - 8% - var(--orbS) / 2);
 }
-#btnSkill, #btnReload { border-width: max(3px, calc(5 * var(--u))); }
+#btnReload { border-width: max(3px, calc(5 * var(--u))); }
 
 /* ---------- top-right stack (all positions scale together) ---------- */
 #hudSwitch { top: calc(var(--sat) + 62 * var(--u)); right: calc(var(--sar) + 16 * var(--u)); gap: calc(6 * var(--u)); }

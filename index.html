@@ -160,27 +160,22 @@
         </form>
       </div>
 
-      <!-- SELECT CHARACTER -->
+      <!-- YOUR CHARACTER (just manikinn) -->
       <div class="step">
-        <h2>SELECT CHARACTER</h2>
+        <h2>YOUR CHARACTER</h2>
 
         <div id="charSelect">
 
-          <!-- left: the character image with the two arrows -->
+          <!-- left: the character image -->
           <div id="charStage">
-            <button class="arrow arrow-left" id="charPrevBtn" aria-label="previous"></button>
             <div id="charFrame">
               <img id="charImage" src="" alt="">
             </div>
-            <button class="arrow arrow-right" id="charNextBtn" aria-label="next"></button>
           </div>
 
-          <!-- right: name, power and stats -->
+          <!-- right: name and stats -->
           <div id="charInfo">
             <div id="charName">NAME</div>
-            <div id="charPower">POWER</div>
-            <div id="charPowerText">Power description</div>
-            <div id="charTimes">ACTIVE 0 SEC &middot; COOLDOWN 0 SEC</div>
 
             <div class="stat">
               <span class="stat-label">STRENGTH</span>
@@ -329,15 +324,8 @@
   <button class="act" id="btnCrouch" aria-label="crouch"><img src="images/icons/crouch.png" alt=""></button>
   <button class="act" id="btnLay" aria-label="lay down"><img src="images/icons/laydown.png" alt=""></button>
   <button class="act battle-only" id="btnSlide" aria-label="slide"><img src="images/icons/slide.png" alt=""></button>
-  <button class="act battle-only" id="btnShoot" aria-label="shoot"><span id="shootKnob"><img src="images/icons/bullet.png" alt=""></span></button>
+  <button class="act battle-only" id="btnShoot" aria-label="shoot"><span id="shootKnob"><img class="bullet-ico" src="images/icons/bullet.png" alt=""><img class="hand-ico" src="images/icons/hud_fist.png" alt=""></span></button>
   <button class="act battle-only" id="btnReload" aria-label="reload"><img src="images/icons/reload.png" alt=""></button>
-  <button class="act battle-only" id="btnSkill" aria-label="skill">
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="m13 2l-9 12h7l-1 8l9-12h-7z"/></svg>
-</button>
-  <!-- Dario only: shown by game.js while Barrier Architect is active -->
-  <button class="act battle-only" id="btnGloo" aria-label="gloo wall" style="display:none">
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.3h18M3 14.6h18M9 4v5.3M15 9.3v5.3M9 14.6V20"/></svg>
-  </button>
   <!-- gun switch: gun on the back <-> gun in the hand (logic in game.js, toggleGun) -->
   <button class="act battle-only" id="btnGun" aria-label="switch gun"><img src="images/icons/rifle.png" alt=""></button>
   <button class="act battle-only" id="btnBag" aria-label="bag"><img src="images/icons/bag.png" alt=""></button>
@@ -366,16 +354,35 @@
   <span id="mapTag">M</span>
 </div>
 
-<!-- BATTLE: gun selection tabs -->
+<!-- BATTLE: one card with four shaped panels
+       top:    GUN (tap = gun in hand)      HEAL (tap = use a heal)
+       bottom: GRENADE (tap = throw)        HAND (tap = gun back on the back)
+     The gun picture is #gunImage: change its src (or replace images/icons/hud_gun.png) to show another gun. -->
 <div id="weaponBar" class="battle-only">
-  <button class="wtab on" id="wtabPrimary" data-slot="primary" aria-label="primary gun">
-    <img class="wicon" src="images/icons/rifle.png" alt="">
-    <span class="wammo"><b id="ammoPrimary">30</b> / <i id="reservePrimary">210</i></span>
-  </button>
-  <button class="wtab" id="wtabSecondary" data-slot="secondary" aria-label="pistol">
-    <img class="wicon" src="images/icons/pistol.png" alt="">
-    <span class="wammo"><b id="ammoSecondary">12</b> / <i id="reserveSecondary">48</i></span>
-  </button>
+  <div class="wcard">
+
+    <button class="wpanel wtab pGun" id="wtabPrimary" data-slot="primary" aria-label="gun">
+      <img class="wgun" id="gunImage" src="images/icons/hud_gun.png" alt="">
+      <span class="wammo"><b id="ammoPrimary">30</b> / <i id="reservePrimary">210</i></span>
+      <img class="wbullets" src="images/icons/hud_bullets.png" alt="">
+    </button>
+
+    <button class="wpanel itab pHeal" id="itabHeal" data-item="heal" aria-label="heal">
+      <img class="wheart" src="images/icons/hud_heart.png" alt="">
+      <span class="wcount" id="countHeal">3</span>
+      <span class="wbar"><i id="healFill"></i></span>
+    </button>
+
+    <button class="wpanel itab pGrenade" id="itabGrenade" data-item="grenade" aria-label="grenade">
+      <img class="wicon2" src="images/icons/hud_grenade.png" alt="">
+      <span class="wcount" id="countGrenade">3</span>
+    </button>
+
+    <button class="wpanel wtab pHand on" id="wtabHand" data-slot="hand" aria-label="hand">
+      <img class="wicon2" src="images/icons/hud_fist.png" alt="">
+    </button>
+
+  </div>
 </div>
 
 
@@ -486,7 +493,6 @@
 
           <div class="h-pane" id="characterPane">
             <div id="charTitle">NAME</div>
-            <div id="hCharPower">POWER</div>
             <div class="h-xp-box">
               <div class="h-xp-top"><span>LEVEL</span><span id="xpLevel">1</span><span id="xpNum">0 / 100 XP</span></div>
               <div class="h-xp-bar" id="xpBar"></div>

@@ -7,7 +7,7 @@
   const player = {
     name: null, level: 1, xp: 0,
     health: 70, maxHealth: 100, energy: 100, maxEnergy: 100,
-    money: null, dc: null, power: "FLAME SURGE",
+    money: null, dc: null,
     strength: 70, speed: 85, defense: 50          // base stats, gear adds on top
   };
 
@@ -63,6 +63,8 @@
     document.getElementById("energyNum").textContent = player.energy;
 
     fillBar("healthBar", player.health, player.maxHealth);
+    const healFill = document.getElementById("healFill");   // green bar in the HEAL panel of the weapon card
+    if (healFill) healFill.style.width = Math.max(0, Math.min(100, player.health / player.maxHealth * 100)) + "%";
     fillBar("energyBar", player.energy, player.maxEnergy);
     document.getElementById("healthBar").classList.toggle("h-low", player.health / player.maxHealth < 0.3);
     if (window.BloodScreen) window.BloodScreen.setHealth(player.health / player.maxHealth * 100);   // red screen edges when HP is low
@@ -360,7 +362,6 @@
 
   function fillCharacterTab() {
     $("charTitle").textContent = player.name || $("playerName").textContent;
-    $("hCharPower").textContent = "POWER: " + player.power;
 
     const need = xpNeeded(player.level);
     $("xpLevel").textContent = "LV " + player.level;
@@ -425,7 +426,7 @@
     toast: showToast,
     addXp: addXp,
     settings: settings,
-    // HUD.setPlayer({ name, money, level, xp, health, maxHealth, energy, maxEnergy, power, strength, speed, defense })
+    // HUD.setPlayer({ name, money, level, xp, health, maxHealth, energy, maxEnergy, strength, speed, defense })
     setPlayer: function (o) { Object.assign(player, o); updateHud(); fillCharacterTab(); },
     // HUD.setLocation("EARTH \u00B7 RIVER VILLAGE", "OBJECTIVE: FIND THE SIGNAL")
     setLocation: function (name, objective) {
@@ -477,20 +478,49 @@
   window.setCompass(0);
 })();
 
-// WEAPON BAR: tap a tab to select it; setAmmo(slot, magazine, reserve) updates the numbers
+// WEAPON BAR: [GUN | HAND] and [GRENADE | HEAL]
+//   tap GUN or HAND  -> "weapon-select" event ("primary" or "hand"), game.js equips / puts the gun away
+//   tap an item      -> "item-use" event ("heal" or "grenade")
+//   setAmmo(slot, magazine, reserve) updates the gun numbers
+//   setItemCount(id, n) updates the little number on top of an item
+//   setWeaponTab(slot) lights up the selected weapon slot
+//   setGunImage(url) shows another gun picture in the GUN panel
 (function () {
+  const editing = () => document.body.classList.contains('hud-editing');
   const tabs = document.querySelectorAll('.wtab');
   tabs.forEach(t => t.addEventListener('pointerdown', e => {
+    if (editing()) return;
     e.stopPropagation();
-    tabs.forEach(x => x.classList.toggle('on', x === t));
     window.dispatchEvent(new CustomEvent('weapon-select', { detail: t.dataset.slot }));
   }));
+  document.querySelectorAll('.itab').forEach(t => t.addEventListener('pointerdown', e => {
+    if (editing()) return;
+    e.stopPropagation();
+    window.dispatchEvent(new CustomEvent('item-use', { detail: t.dataset.item }));
+  }));
+
+  window.setWeaponTab = function (slot) {
+    tabs.forEach(x => x.classList.toggle('on', x.dataset.slot === slot));
+  };
 
   window.setAmmo = function (slot, mag, reserve) {
-    const S = slot === 'primary' ? 'Primary' : 'Secondary';
-    const a = document.getElementById('ammo' + S);
-    const r = document.getElementById('reserve' + S);
+    if (slot !== 'primary') return;
+    const a = document.getElementById('ammoPrimary');
+    const r = document.getElementById('reservePrimary');
     if (a) a.textContent = mag;
     if (r) r.textContent = reserve;
+  };
+
+  window.setGunImage = function (url) {          // show another gun picture in the GUN panel
+    const g = document.getElementById('gunImage');
+    if (g) g.src = url;
+  };
+
+  window.setItemCount = function (id, n) {
+    const S = id.charAt(0).toUpperCase() + id.slice(1);
+    const el = document.getElementById('count' + S);
+    const tab = document.getElementById('itab' + S);
+    if (el) el.textContent = n;
+    if (tab) tab.classList.toggle('empty', n <= 0);
   };
 })();

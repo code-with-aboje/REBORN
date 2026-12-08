@@ -43,13 +43,15 @@ const STRAFE_MIN = 0.7, STRAFE_MAX = 2.45;   // radians (about 40 to 140 degrees
 const FPS = 60;                                             // Babylon reads glTF animations at 60 frames per second
 const DEBUG_ANIM = false;   // logs every animation switch in the console. Set to false when done testing
 const BLEND = 0.08;                                         // how fast animations blend into each other
-const ONCE = new Set(["jump", "rifleJump", "land", "slide", "reload", "standReload", "throwWall"]);
+const ONCE = new Set(["jump", "rifleJump", "land", "slide", "reload", "standReload", "throwWall",
+  "grenadeStand", "grenadeCrouch", "grenadeRun"]);
 const FALLBACK = {
   run: "walk", crouchWalk: "crouchIdle", crouchIdle: "idle",
   layIdle: "idle", jump: "fall", fall: "idle", land: "idle",
   rifleIdle: "idle", rifleWalk: "walk", rifleRun: "run", rifleJump: "jump",
   rifleStrafeLeft: "rifleWalk", rifleStrafeRight: "rifleWalk",
-  slide: "run", standShoot: "shoot", reload: "idle", standReload: "reload", throwWall: "idle"
+  slide: "run", standShoot: "shoot", reload: "idle", standReload: "reload", throwWall: "idle",
+  grenadeStand: "idle", grenadeCrouch: "crouchIdle", grenadeRun: "run"
 };
 // ground speed (m/s) at which each clip plays at normal speed. Raise a number = slower clip, lower = faster clip.
 const ANIM_SPEED = { walk: 4.85, run: 8.1, crouchWalk: 1.4 };
@@ -156,6 +158,7 @@ export class Character {
     this.sliding = false; this.slideTimer = 0; this.slideReq = false;
     this.slideDir = { x: 0, z: 0 };
     this.shootTimer = 0; this.reloadTimer = 0; this.reloadDur = 1; this.throwTimer = 0;
+    this.grenadeTimer = 0; this.grenadeClip = "";
 
     // network (remote players only)
     this.target = null;     // where the server says her feet are
@@ -422,6 +425,13 @@ export class Character {
   playThrow() { const a = this.actions.throwWall; this.throwTimer = a ? dur(a) : 0; }   // plays the whole clip once
   isThrowing() { return this.throwTimer > 0; }
   isShooting() { return this.shootTimer > 0; }
+  // clip = "grenadeStand" | "grenadeCrouch" | "grenadeRun". Returns how long the throw lasts (seconds)
+  playGrenade(clip) {
+    const a = this.actions[clip];
+    this.grenadeClip = clip;
+    this.grenadeTimer = a ? dur(a) : 0.8;
+    return this.grenadeTimer;
+  }
   playReload(t) { this.reloadTimer = t; this.reloadDur = t; }
   stopReload() { this.reloadTimer = 0; }
   isReloading() { return this.reloadTimer > 0; }
@@ -502,9 +512,11 @@ export class Character {
     if (this.shootTimer > 0) this.shootTimer -= dt;
     if (this.reloadTimer > 0) this.reloadTimer -= dt;
     if (this.throwTimer > 0) this.throwTimer -= dt;
+    if (this.grenadeTimer > 0) this.grenadeTimer -= dt;
 
     const canAct = s.grounded && s.stance === "stand";
     let name = this.sliding ? "slide"
+      : (this.grenadeTimer > 0 && s.grounded && s.stance !== "lay") ? this.grenadeClip
       : (this.throwTimer > 0 && canAct && this.actions.throwWall) ? "throwWall"
       : (this.reloadTimer > 0 && canAct) ? (s.moving ? "reload" : "standReload")
       : (this.shootTimer > 0 && canAct) ? (this.strafeName(s) || "standShoot")
@@ -513,7 +525,7 @@ export class Character {
     // an emote keeps playing until it ends or the player moves, jumps, shoots, reloads, or lies down
     if (this.emote) {
       if (s.moving || !s.grounded || this.sliding || this.shootTimer > 0 || this.reloadTimer > 0 ||
-          this.throwTimer > 0 || s.stance !== "stand") this.stopEmote();
+          this.throwTimer > 0 || this.grenadeTimer > 0 || s.stance !== "stand") this.stopEmote();
     }
     if (!this.emote) this.switchTo(name);
 
@@ -610,6 +622,9 @@ export class Character {
     // gloo wall throw: only at the moment it starts
     if (msg.throwing && !(prev && prev.throwing)) this.playThrow();
 
+    // grenade throw: only at the moment it starts
+    if (msg.grenade && !(prev && prev.grenade)) this.playGrenade(msg.grenade);
+
     // reload starts / gets cancelled
     if (msg.reload > 0 && !(prev && prev.reload > 0)) this.playReload(msg.reload);
     if (!(msg.reload > 0) && prev && prev.reload > 0) this.stopReload();
@@ -659,6 +674,7 @@ export async function loadCharacter(sc) {
 }
 
 export function playShoot(t = 0.2) { local?.playShoot(t); }
+export function playGrenade(clip) { return local ? local.playGrenade(clip) : 0; }
 export function playThrow() { local?.playThrow(); }
 export function isThrowing() { return local ? local.isThrowing() : false; }
 export function isShooting() { return local ? local.isShooting() : false; }

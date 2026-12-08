@@ -16,7 +16,7 @@ function showScreen(name) {
 let mode = "signup";
 let currentStep = 0;
 
-const choices = { character: ""};
+const choices = { character: "manikinn" };
 
 const authTitle   = document.getElementById("authTitle");
 const accountBtn  = document.getElementById("accountBtn");
@@ -163,44 +163,14 @@ document.getElementById("accountForm").onsubmit = function (e) {
 
 
 
-// ---------- step 2: character select ----------
-// Edit this list to change the characters, powers and stats.
-// Stats go from 0 to 100. These powers and numbers are placeholders.
+// ---------- step 2: your character ----------
+// There is only one character. Stats go from 0 to 100 (server.js CHARACTERS, stat 5 = 50 here = normal).
 const characters = [
-  // strength / speed / defense bars = the server's stat x 10 (server.js CHARACTERS, 5 = normal)
-  { id: "kaito",  name: "KAITO",  image: "images/characters/kaito.png",  power: "VELOCITY",
-    description: "40% increased running speed.", timing: "ACTIVE 5 SEC \u00B7 COOLDOWN 35 SEC",
-    strength: 50, speed: 90, defense: 40 },
-  { id: "dario",  name: "DARIO",  image: "images/characters/dario.png",  power: "BARRIER ARCHITECT",
-    description: "Deploy unlimited indestructible Gloo Walls.", timing: "ACTIVE 10 SEC \u00B7 COOLDOWN 40 SEC",
-    strength: 40, speed: 50, defense: 90 },
-  { id: "soren",  name: "SOREN",  image: "images/characters/soren.png",  power: "HUNTER'S MARK",
-    description: "Reveals all enemies within 100m on the minimap.", timing: "REVEAL 5 SEC \u00B7 COOLDOWN 40 SEC",
-    strength: 70, speed: 60, defense: 50 },
-  { id: "maeto",  name: "MAETO",  image: "images/characters/maeto.png",  power: "SKYBREAK",
-    description: "Powerful additional upward mid-air boost.", timing: "1 BOOST \u00B7 COOLDOWN 30 SEC",
-    strength: 60, speed: 70, defense: 50 },
-  { id: "remy",   name: "REMY",   image: "images/characters/remy.png",   power: "PHANTOM",
-    description: "Temporary optical camouflage.", timing: "ACTIVE 6 SEC \u00B7 COOLDOWN 40 SEC",
-    strength: 50, speed: 80, defense: 40 },
-  { id: "anika",  name: "ANIKA",  image: "images/characters/anika.png",  power: "SYSTEM BREACH",
-    description: "Disrupts enemy HUD and minimap within 80m.", timing: "ACTIVE 5 SEC \u00B7 COOLDOWN 40 SEC",
-    strength: 50, speed: 60, defense: 60 },
-  { id: "zuri",   name: "ZURI",   image: "images/characters/zuri.png",   power: "PHASE CORRIDOR",
-    description: "Creates a moving, indestructible protective box.", timing: "ACTIVE 8 SEC \u00B7 COOLDOWN 40 SEC",
-    strength: 40, speed: 50, defense: 90 },
-  { id: "selene", name: "SELENE", image: "images/characters/selene.png", power: "SOUL DRAIN",
-    description: "Drains 3 HP/s from every enemy within 25m.", timing: "UNTIL ENEMIES LEAVE RANGE \u00B7 COOLDOWN 35 SEC AFTER ENDING",
-    strength: 60, speed: 50, defense: 60 },
-  { id: "kiaa",   name: "KIAA",   image: "images/characters/female/kiaa.png", power: "CLONE SHIFT",
-    description: "Creates 5 bodies; unlimited swaps, only the real body takes damage.", timing: "ACTIVE 8 SEC \u00B7 COOLDOWN 45 SEC",
-    strength: 50, speed: 60, defense: 60 },
-  { id: "yuki",   name: "YUKI",   image: "images/characters/yuki.png",   power: "TIME LOCK",
-    description: "Slows enemy movement by 50% and turning/aiming by 40% within 30m.", timing: "ACTIVE 6 SEC \u00B7 COOLDOWN 45 SEC",
-    strength: 50, speed: 60, defense: 70 },
+  { id: "manikinn", name: "MANIKINN", image: "images/characters/manikinn.png",
+    strength: 50, speed: 50, defense: 50 },
 ];
 
-// finds a character from its server id ("kiaa") or display name ("KIAA"), any case
+// finds a character from its server id ("manikinn") or display name ("MANIKINN"), any case
 function findCharacter(value) {
   const v = String(value || "").toLowerCase();
   for (let i = 0; i < characters.length; i++) {
@@ -209,85 +179,35 @@ function findCharacter(value) {
   return null;
 }
 
-let charIndex = 0;   // which character is showing
-
-const charStage     = document.getElementById("charStage");
 const charImage     = document.getElementById("charImage");
 const charName      = document.getElementById("charName");
-const charPower     = document.getElementById("charPower");
-const charPowerText = document.getElementById("charPowerText");
 const barStrength   = document.getElementById("barStrength");
 const barSpeed      = document.getElementById("barSpeed");
 const barDefense    = document.getElementById("barDefense");
 
-// shows the character at this position in the list
-function showCharacter(index) {
-
-  // go around: after the last one comes the first, before the first comes the last
-  if (index < 0) {
-    index = characters.length - 1;
-  }
-  if (index >= characters.length) {
-    index = 0;
-  }
-
-  charIndex = index;
-  const c = characters[index];
+// shows the character
+function showCharacter() {
+  const c = characters[0];
 
   choices.character = c.id;          // the server id (lowercase), saved to the database
   window.selectedCharacter = c.id;   // game.js reads this as its fallback
 
-  // text
   charName.textContent = c.name;
-  charPower.textContent = c.power;
-  charPowerText.textContent = c.description;
-  document.getElementById("charTimes").textContent = c.timing;
 
   // stat bars (the CSS animates the width)
   barStrength.style.width = c.strength + "%";
   barSpeed.style.width = c.speed + "%";
   barDefense.style.width = c.defense + "%";
 
-  // image: fade out, swap the picture, fade back in
-  charImage.style.opacity = 0;
-  setTimeout(function () {
-    charImage.src = c.image;
-    charImage.style.opacity = 1;
-  }, 150);
+  charImage.src = c.image;
 }
-
-// the two triangle arrows
-document.getElementById("charPrevBtn").onclick = function () {
-  showCharacter(charIndex - 1);
-};
-
-document.getElementById("charNextBtn").onclick = function () {
-  showCharacter(charIndex + 1);
-};
-
-// swipe left or right on the picture
-let touchStartX = 0;
-
-charStage.ontouchstart = function (e) {
-  touchStartX = e.touches[0].clientX;
-};
-
-charStage.ontouchend = function (e) {
-  const distance = e.changedTouches[0].clientX - touchStartX;
-
-  if (distance > 50) {
-    showCharacter(charIndex - 1);   // swiped right
-  } else if (distance < -50) {
-    showCharacter(charIndex + 1);   // swiped left
-  }
-};
 
 // SELECT goes to the next step
 document.getElementById("characterNext").onclick = function () {
   goToStep(currentStep + 1);
 };
 
-showCharacter(0);   // start with the first character
+showCharacter();
 
 
 const backButtons = document.querySelectorAll(".back-btn");
@@ -406,7 +326,7 @@ function waitForGameReady() {
   });
 }
 
-// fills the HUD (name, character power and stats, location) and then starts the game
+// fills the HUD (name, character stats, location) and then starts the game
 function enterGame(profile) {
 
   if (!profile) { alert("Could not load your profile. Please try again."); return; }
@@ -427,7 +347,6 @@ function enterGame(profile) {
       level: 1, xp: 0,
       health: 100, maxHealth: 100,
       energy: 100, maxEnergy: 100,
-      power: c.power,
       strength: c.strength,
       speed: c.speed,
       defense: c.defense,

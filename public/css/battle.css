@@ -104,34 +104,76 @@ body.hud-editing #btnEye { display: flex !important; }   /* still draggable in H
   background: rgba(0,0,0,.7); border-radius: 4px;
 }
 
-/* ---------- BATTLE: WEAPON BAR (bottom centre) ---------- */
+/* ---------- BATTLE: WEAPON CARD (bottom centre) ----------
+   one card, four shaped panels (chamfered corners, neon edge):
+     [ GUN  ] [ HEAL ]
+     [ GRENADE ] [ HAND ]
+   .on = the selected weapon (blue / grey glow inside the panel) */
 #weaponBar {
-  position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom, 0px));
+  position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 18 * var(--u));
   transform: translateX(-50%);
-  gap: 6px; align-items: stretch; pointer-events: auto;
+  align-items: flex-end; pointer-events: auto;
 }
-.wtab {
-  position: relative; display: block;
-  width: clamp(120px, 24vh, 170px); height: clamp(44px, 10vh, 58px); padding: 0;
-  font: inherit; color: #fff; cursor: pointer;
-  background: rgba(10, 12, 18, .65);
-  border: 2px solid transparent;
-  clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%);
-  opacity: .85;
+.wcard {
+  --cc: calc(16 * var(--u));
+  display: grid; box-sizing: border-box;
+  grid-template-columns: 1.55fr 1fr;
+  grid-template-rows: calc(80 * var(--u)) calc(58 * var(--u));
+  gap: calc(5 * var(--u)); padding: calc(7 * var(--u));
+  width: calc(330 * var(--u));
+  background: rgba(8, 10, 14, .82);
+  clip-path: polygon(var(--cc) 0, calc(100% - var(--cc)) 0, 100% var(--cc), 100% calc(100% - var(--cc)),
+                     calc(100% - var(--cc)) 100%, var(--cc) 100%, 0 calc(100% - var(--cc)), 0 var(--cc));
+}
+.wpanel {
+  --c: calc(11 * var(--u));
+  --edge: linear-gradient(135deg, #8e98a8, #4a5260);
+  --glow: rgba(255, 255, 255, .28);
+  position: relative; min-width: 0; padding: 0; border: 0; margin: 0;
+  font: inherit; color: #fff; cursor: pointer; overflow: hidden;
+  background: var(--edge);                       /* this is the coloured edge: the dark inside sits on top of it */
+  clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)),
+                     calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c));
   -webkit-tap-highlight-color: transparent; touch-action: none;
 }
-.wtab:active { opacity: 1; }
-.wtab .wicon {                 /* gun picture on the right */
-  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-  height: 62%; max-width: 52%; object-fit: contain; filter: invert(1); pointer-events: none;
+.wpanel::before {
+  content: ""; position: absolute; inset: max(2px, calc(2.4 * var(--u)));
+  background: #0c1016; pointer-events: none;
+  clip-path: polygon(calc(var(--c) - 1px) 0, calc(100% - var(--c) + 1px) 0, 100% calc(var(--c) - 1px), 100% calc(100% - var(--c) + 1px),
+                     calc(100% - var(--c) + 1px) 100%, calc(var(--c) - 1px) 100%, 0 calc(100% - var(--c) + 1px), 0 calc(var(--c) - 1px));
 }
-.wtab .wammo {                 /* bullet count on the left */
-  position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
-  font-size: 10px; font-weight: 700; white-space: nowrap;
-  text-shadow: 0 1px 3px #000; pointer-events: none;
-}
-.wtab .wammo b { font-size: 18px; font-weight: 900; }
-.wtab .wammo i { font-style: normal; opacity: .8; }
+.wpanel > * { position: absolute; z-index: 1; pointer-events: none; }
+.wpanel:active { transform: scale(.97); }
+.wpanel.on::before { background: #101a26; box-shadow: inset 0 0 calc(16 * var(--u)) var(--glow); }
+
+/* panel colours (same as the reference: blue gun, green heal, orange grenade, grey hand) */
+.pGun     { --edge: linear-gradient(135deg, #1fa8ff 0%, #8e98a8 50%, #5a6270 100%); --glow: rgba(40, 170, 255, .55); }
+.pHeal    { --edge: linear-gradient(135deg, #22e060, #0f9c3d);                      --glow: rgba(40, 230, 100, .5); }
+.pGrenade { --edge: linear-gradient(135deg, #ff6a00, #ffb800);                      --glow: rgba(255, 150, 0, .5); }
+.pHand    { --edge: linear-gradient(135deg, #aab4c4, #5a6270);                      --glow: rgba(255, 255, 255, .3); }
+
+/* GUN: picture on top, numbers under it on the left, bullets icon on the right */
+.wgun     { left: 7%; right: 7%; top: 9%; width: 86%; height: 48%; object-fit: contain; }
+.wammo    { left: 8%; bottom: 7%; font-size: max(11px, calc(13 * var(--u))); font-weight: 700; line-height: 1; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+.wammo b  { font-size: max(17px, calc(25 * var(--u))); font-weight: 900; }
+.wammo i  { font-style: normal; opacity: .75; }
+.wbullets { right: 8%; bottom: 9%; height: 28%; width: auto; }
+
+/* HEAL: heart + uses left on top, health bar under them */
+.wheart   { left: 9%; top: 13%; height: 44%; width: auto; }
+.wcount   { font-weight: 900; line-height: 1; text-shadow: 0 1px 3px #000; font-size: max(18px, calc(28 * var(--u))); }
+.pHeal .wcount    { right: 11%; top: 17%; }
+.wbar     { left: 9%; right: 9%; bottom: 12%; height: 14%; background: rgba(255, 255, 255, .12);
+            clip-path: polygon(8% 0, 100% 0, 92% 100%, 0 100%); }
+.wbar i   { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #19e05a; transition: width .2s; }
+
+/* GRENADE + HAND */
+.wicon2   { height: 70%; width: auto; top: 15%; }
+.pGrenade .wicon2 { left: 12%; }
+.pGrenade .wcount { right: 12%; bottom: 12%; }
+.pHand .wicon2    { left: 50%; transform: translateX(-50%); height: 68%; }
+
+.itab.empty { opacity: .45; }
 
 /* ---------- HUD edit mode: drag the battle pieces too ---------- */
 body.hud-editing #compass,
@@ -182,6 +224,11 @@ conic-gradient(#ff6a00 var(--p), rgba(255, 255, 255, .35) 0) border-box;
   transform: none;
   margin: 0;
 }
+
+/* the shoot button shows the fist instead of the bullet while the gun is on the back (game.js adds .hand-mode) */
+#btnShoot #shootKnob img.hand-ico { display: none; object-fit: contain; filter: none; }   /* the fist is already white: no invert */
+#btnShoot.hand-mode #shootKnob img.bullet-ico { display: none; }
+#btnShoot.hand-mode #shootKnob img.hand-ico { display: block; }
 
 #mapView { background: transparent; }
 
@@ -235,13 +282,6 @@ body.hud-editing #crosshair { display: none !important; }   /* stay out of the w
 #miniMap { top: calc(var(--sat) + 130 * var(--u)); width: calc(120 * var(--u)); min-width: 84px; }
 #mapTag { font-size: max(9px, calc(11 * var(--u))); }
 
-/* WEAPON BAR */
-#weaponBar { bottom: calc(var(--sab) + 26 * var(--u)); gap: calc(6 * var(--u)); }
-.wtab { width: calc(130 * var(--u)); height: calc(52 * var(--u)); }
-.wtab .wicon { right: calc(10 * var(--u)); }
-.wtab .wammo { left: calc(16 * var(--u)); font-size: max(8px, calc(10 * var(--u))); }
-.wtab .wammo b { font-size: max(13px, calc(18 * var(--u))); }
-
 /* CROSSHAIR scales with the screen too */
 #crosshair {
   width: calc((28 + 30 * var(--spread)) * var(--u));
@@ -284,39 +324,6 @@ body.hud-editing #crosshair { display: none !important; }   /* stay out of the w
 
 
 /* ======================================================================
-   GLOO WALL BUTTON (#btnGloo): Dario's "drop the wall" button
-   Paste at the VERY END of battle.css.
-   It sat at the top-left behind the player card because it had no
-   --a / --r, which is what places every .act button on the arc.
-   ====================================================================== */
-#btnGloo {
-  --a: 215deg; --r: calc(var(--ab) * 4.3);     /* third arc, up-left of the skill button */
-  --sb: calc(var(--ab) * 1.15);                /* a bit bigger than the other buttons */
-  width: var(--sb); height: var(--sb);
-  margin: calc(var(--sb) / -2) 0 0 calc(var(--sb) / -2);
-  box-sizing: border-box;
-  color: #e6faff;
-  /* ice / glass look, same colours as the wall */
-  background: radial-gradient(circle at 35% 30%,
-              rgba(255, 255, 255, .55), rgba(140, 215, 255, .28) 45%, rgba(30, 110, 160, .45));
-  border: 2px solid rgba(190, 235, 255, .85);
-  box-shadow: 0 0 10px rgba(120, 210, 255, .55), inset 0 0 8px rgba(255, 255, 255, .35);
-  opacity: 1;
-}
-#btnGloo svg { filter: drop-shadow(0 0 4px rgba(150, 230, 255, .9)); }
-#btnGloo img { filter: invert(1) drop-shadow(0 0 4px rgba(150, 230, 255, .9)); }
-#btnGloo:active {
-  background: radial-gradient(circle at 35% 30%,
-              rgba(255, 255, 255, .8), rgba(150, 225, 255, .55) 50%, rgba(40, 130, 180, .6));
-  box-shadow: 0 0 18px rgba(150, 230, 255, .95), inset 0 0 10px rgba(255, 255, 255, .6);
-}
-
-/* game.js hides this button until Dario's skill is active, so the HUD editor
-   never saw it. In edit mode, always show it so you can drag it. */
-body.hud-editing #btnGloo { display: flex !important; }
-
-
-/* ======================================================================
    GUN SWITCH BUTTON (#btnGun): gun on the back <-> gun in the hand
    Paste at the VERY END of battle.css.
    Placed on its own arc (--a / --r) like the other action buttons.
@@ -324,3 +331,31 @@ body.hud-editing #btnGloo { display: flex !important; }
    in the hand, which gives the orange glow from hud.css (.act.on).
    ====================================================================== */
 #btnGun { --a: 245deg; --r: calc(var(--ab) * 4); }
+
+/* ======================================================================
+   WEAPON CARD: see-through buttons on one dark panel, no coloured edges
+       [      GUN      ] [ HAND ]
+       [ GRENADE ] [ HEAL ]
+   Keep this at the VERY END of battle.css.
+   ====================================================================== */
+#weaponBar .wcard {
+  width: auto; background: rgba(10, 12, 18, .55);   /* the panel behind the buttons */
+  grid-template-columns: repeat(2, calc(88 * var(--u))) calc(76 * var(--u));
+}
+#weaponBar .pGun     { grid-area: 1 / 1 / 2 / 3; }
+#weaponBar .pHand    { grid-area: 1 / 3; }
+#weaponBar .pGrenade { grid-area: 2 / 1; }
+#weaponBar .pHeal    { grid-area: 2 / 2; }
+
+#weaponBar .wpanel {
+  background: none; clip-path: none;
+  border: 1px solid rgba(255, 255, 255, .45);      /* same thin line as the HUD buttons */
+  border-radius: calc(12 * var(--u));
+}
+#weaponBar .wpanel::before { display: none; }
+#weaponBar .wpanel.on { border-color: #fff; }   /* shows what is selected */
+
+/* heal: only icon + number, laid out like the grenade */
+#weaponBar .wbar { display: none; }
+#weaponBar .wheart { left: 12%; top: 22%; height: 56%; }
+#weaponBar .pHeal .wcount { right: 12%; top: auto; bottom: 12%; }
