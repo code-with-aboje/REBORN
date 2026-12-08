@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/hud.css">  
 <link rel="stylesheet" href="css/battle.css">
 <link rel="stylesheet" href="css/notify.css">
+<link rel="preload" as="image" href="/loading-bg.webp" fetchpriority="high">
 <style>
   /* start-screen spinner (shown on tap, before the fox loading loop) */
   #startSpinner {
@@ -72,29 +73,49 @@
   @media (prefers-reduced-motion: reduce) { #bloodScreen.pulse .bs-vig { animation: none; } }
 </style>
 <style>
-  /* Final Fantasy style loading window: shown on BEGIN, hides the world while it loads */
+  /* LOADING SCENE: shown on BEGIN, hides the world while it loads. Picture + REBORN title + progress bar.
+     (the ids ffLoad / ffTitle / ffFill / ffPct and the "fail" class are used by the script near the bottom) */
+  @font-face { font-family: "RebornTitle"; font-weight: 900; font-display: block;
+    src: url(data:font/woff;base64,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) format("woff"); }
   #ffLoad {
-    position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center;
-    background: #000;
-    font-family: Orbitron, system-ui, sans-serif; color: #f2f4ff;
-    padding: env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+    position: fixed; inset: 0; z-index: 100000; overflow: hidden;
+    background: #2d6bdc url(/loading-bg.webp) center 30% / cover no-repeat;   /* the file lives in the public folder */
+    font-family: Orbitron, system-ui, sans-serif; color: #fff;
   }
   #ffLoad[hidden] { display: none; }
+  #ffLoad .ff-shade {                      /* darkens the bottom so the bar reads over the white clouds */
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to top, rgba(6, 24, 72, .72) 0%, rgba(6, 24, 72, .35) 22%, rgba(6, 24, 72, 0) 42%);
+  }
+  #ffLoad .ff-logo {
+position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
+    letter-spacing: .155em; padding-left: .155em;   /* the padding balances the trailing letter-spacing, so it is truly centred */
+    background: linear-gradient(180deg, #fff 0%, #c4e4ff 100%); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    filter: drop-shadow(0 .06em .09em rgba(12, 40, 110, .55)) drop-shadow(0 0 .16em rgba(255, 255, 255, .55));
+    pointer-events: none; user-select: none; white-space: nowrap;
+  }
   #ffLoad .ff-win {
-    width: min(70vw, 460px); padding: 18px 22px 16px; box-sizing: border-box;
-    border: 2px solid #fff; border-radius: 10px;
-    background: #000;
-    box-shadow: 0 0 18px rgba(255, 140, 0, .25);
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(7vh + env(safe-area-inset-bottom, 0px));
+    width: min(62vw, 620px);
   }
-  #ffLoad .ff-title { font-size: 15px; letter-spacing: .28em; text-align: center; text-shadow: 0 2px 0 #000; margin-bottom: 12px; }
-  #ffLoad .ff-bar { height: 16px; border: 2px solid #fff; border-radius: 4px; background: #111; overflow: hidden; box-shadow: inset 0 2px 6px #000; }
+  #ffLoad .ff-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  #ffLoad .ff-title { font-size: clamp(11px, 2.3vh, 15px); letter-spacing: .32em; text-shadow: 0 1px 6px rgba(6, 24, 72, .8); }
+  #ffLoad .ff-pct { font-size: clamp(11px, 2.3vh, 15px); letter-spacing: .18em; text-shadow: 0 1px 6px rgba(6, 24, 72, .8); }
+  #ffLoad .ff-bar {
+    height: clamp(8px, 1.6vh, 12px); border-radius: 999px; overflow: hidden;
+    background: rgba(255, 255, 255, .22); border: 1px solid rgba(255, 255, 255, .55);
+    box-shadow: 0 2px 10px rgba(6, 24, 72, .45);
+  }
   #ffLoad .ff-fill {
-    height: 100%; width: 0%;
+    height: 100%; width: 0%; border-radius: 999px;
     background: linear-gradient(180deg, #fff3e0 0%, #ffb347 35%, #ff8c00 70%, #d96a00 100%);
-    box-shadow: 0 0 10px #ff8c00;
+    box-shadow: 0 0 12px rgba(255, 140, 0, .9);
   }
-  #ffLoad .ff-pct { margin-top: 8px; font-size: 12px; letter-spacing: .2em; text-align: right; opacity: .85; }
-  #ffLoad.fail .ff-fill { background: linear-gradient(180deg, #ffc2c2, #ff4c4c 60%, #a01414); box-shadow: 0 0 10px #ff4c4c; }
+  #ffLoad.fail .ff-fill { background: linear-gradient(180deg, #ffc2c2, #ff4c4c 60%, #a01414); box-shadow: 0 0 12px #ff4c4c; }
+  #ffLoad.fail .ff-title { color: #ffd0d0; }
 </style>
 </head>
 <body>
@@ -678,10 +699,14 @@
 </div>
 <div id="authSpinner" hidden></div>
 <div id="ffLoad" hidden>
+  <div class="ff-shade"></div>
+  <div class="ff-logo">REBORN</div>
   <div class="ff-win">
-    <div class="ff-title" id="ffTitle">LOADING...</div>
+    <div class="ff-row">
+      <div class="ff-title" id="ffTitle">LOADING...</div>
+      <div class="ff-pct" id="ffPct">0%</div>
+    </div>
     <div class="ff-bar"><div class="ff-fill" id="ffFill"></div></div>
-    <div class="ff-pct" id="ffPct">0%</div>
   </div>
 </div>
 <script>
