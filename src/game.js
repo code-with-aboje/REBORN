@@ -1292,7 +1292,7 @@ function setupInput(canvas) {
   const turn = (dx, dy, k = 1) => {
     const air = (jumpedUp && !grounded && !gliding) ? AIR_TURN_BOOST : 1;   // faster camera only during a real jump, never on the ground or when falling
     yaw -= dx * 0.006 * k * air;
-    pitch = Math.max(gliding ? -1.3 : -0.5, Math.min(1.2, pitch + dy * 0.005 * k));
+    pitch = Math.max(gliding ? -1.3 : -1.0, Math.min(1.2, pitch + dy * 0.005 * k));
   };
 
   canvas.addEventListener("pointerdown", e => {
@@ -1741,7 +1741,7 @@ function tickOthers(dt) {
 
 // ---------------------------------------------------------------
 //  EACH FRAME
-
+if (!gliding && pitch < -1.0) pitch += (-1.0 - pitch) * Math.min(1, dt * 4);
 function update(dt) {
   dt = Math.min(dt, 0.05);
   updateLoot(dt);
