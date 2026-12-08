@@ -27,6 +27,7 @@ import { aimZone } from "./aimlock.js";
 import { onLeaderboard } from "./leaderboard.js";
 import { tuneNode } from "./guntune.js";
 import { showHitMarker } from "./hitmarker.js";
+import { showKillMarker, prewarmKillMarker } from "./killmarker.js";
 import * as Grenade from "./grenade.js";
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
 
@@ -213,6 +214,8 @@ function onReconnected() {
   clearRemotePlayers();
   lastMove = "";
   sendHello();           // the server forgets who we were: log in again (it puts us back in our world)
+  if (floorPortal && socket.readyState === WebSocket.OPEN)
+  socket.send(JSON.stringify({ type: "portal_open", x: floorPortal.root.position.x, baseY: floorPortal.baseY, z: floorPortal.root.position.z, f: floorPortal.f ?? facing, dest: floorPortal.dest }));
   showReconnect(false);
 }
 
@@ -653,6 +656,7 @@ if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id));   // number + sparks on the body of whoever got hit
   // my bullet hit someone: show the marker for the body part (the server tells us the zone)
   if (msg.type === "hit" && msg.by === myId && msg.kind === "bullet") showHitMarker(msg.zone);
+  if (msg.type === "hit" && msg.by === myId && msg.id !== myId && msg.hp <= 0) showKillMarker(msg.kind === "bullet" && msg.zone === "head");
 
   if (msg.type === "hit" && msg.id === myId) {
     window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) });   // always a percent
