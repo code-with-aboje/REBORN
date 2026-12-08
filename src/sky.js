@@ -25,7 +25,7 @@ const NAME_WIDTH = 360;    // size (bigger = larger name)
 // --------------------------------
 
 // hour of the day in Nigeria (UTC+1), for example 14.5 = 2:30 pm
-function getNigeriaHour() {
+export function getNigeriaHour() {
   if (TEST_HOUR !== null) return TEST_HOUR;
   const d = new Date();
   return (d.getUTCHours() + 1) % 24 + d.getUTCMinutes() / 60;
