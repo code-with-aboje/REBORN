@@ -306,6 +306,7 @@
     renderMail();                                           // cards show as unread once...
     mails.forEach(function (m) { m.read = true; });         // ...then everything counts as read
     saveMail(); renderBadge();
+    checkGifts(true);
   }
   function closeMail() {
     if (!mailOpen) return;
@@ -400,6 +401,67 @@
     }
   }
 
+  // ---------------------------------------------------------------
+  //  GIFT MAIL: gifts live in the database (inventory rows with source = 'gift'),
+  //  so they arrive even if the player was offline. Each one becomes a mail once.
+  // ---------------------------------------------------------------
+  var giftBusy = false, giftAt = 0;
+  function giftSeenKey() { return "reborn_gifts_seen_" + myUid(); }
+  function giftSeenLoad() {
+    try { var a = JSON.parse(localStorage.getItem(giftSeenKey()) || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; }
+  }
+  function giftSeenSave(list) { try { localStorage.setItem(giftSeenKey(), JSON.stringify(list.slice(-200))); } catch (e) {} }
+
+  function checkGifts(force) {
+    var sb = window.sb;
+    if (giftBusy || !sb || !myUid()) return;
+    if (!force && Date.now() - giftAt < 20000) return;
+    giftBusy = true; giftAt = Date.now();
+    loadMail();                                   // saved mail must be in memory before we add anything
+    (async function () {
+      try {
+        var ses = await sb.auth.getSession();
+        var me = ses && ses.data && ses.data.session && ses.data.session.user.id;
+        if (!me) return;
+        var inv = await sb.from("inventory").select("item_id, acquired_at, gift_from, gift_msg")
+          .eq("user_id", me).eq("source", "gift").order("acquired_at", { ascending: false }).limit(30);
+        if (inv.error || !inv.data || !inv.data.length) return;
+        var seen = giftSeenLoad();
+        var fresh = inv.data.filter(function (g) { return seen.indexOf(String(g.item_id)) === -1; });
+        if (!fresh.length) return;
+
+        var names = {}, senders = {};
+        var ids = fresh.map(function (g) { return String(g.item_id); });
+        var froms = fresh.map(function (g) { return g.gift_from; }).filter(Boolean)
+          .filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var q1 = await sb.from("shop_items").select("id, name").in("id", ids);
+        if (!q1.error && q1.data) q1.data.forEach(function (r) { names[String(r.id)] = r.name; });
+        if (froms.length) {
+          var q2 = await sb.from("profiles").select("id, username").in("id", froms);
+          if (!q2.error && q2.data) q2.data.forEach(function (r) { senders[r.id] = r.username; });
+        }
+
+        fresh.slice().reverse().forEach(function (g) {          // oldest first, so the newest ends on top
+          var who = String(senders[g.gift_from] || "A FRIEND");
+          var what = String(names[String(g.item_id)] || "an item");
+          var txt = who + " gifted you " + what + ".";
+          if (g.gift_msg) txt += ' "' + String(g.gift_msg).slice(0, 60) + '"';
+          var m = addMail({ title: "GIFT RECEIVED", text: txt });
+          var t = new Date(g.acquired_at).getTime();
+          if (t) m.at = t;
+          seen.push(String(g.item_id));
+        });
+        mails.sort(function (a, b) { return b.at - a.at; });
+        giftSeenSave(seen);
+        saveMail(); renderBadge(); if (mailOpen) renderMail();
+        toast("NEW GIFT IN MAIL");
+      } catch (e) {
+      } finally { giftBusy = false; }
+    })();
+  }
+  setInterval(function () { if (!document.hidden) checkGifts(false); }, 30000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) checkGifts(false); });
+
   // game.js replaces the socket when it reconnects and fires "game-socket": hook each socket once
   var hooked = typeof WeakSet === "function" ? new WeakSet() : null;
   function hook() {
@@ -410,7 +472,7 @@
   }
   window.addEventListener("game-socket", hook);
   hook();
-  window.addEventListener("profile-ready", loadMail);   // the player is known now: load saved mail
+  window.addEventListener("profile-ready", function () { loadMail(); checkGifts(true); });   // the player is known now: load saved mail
 
   // public hooks
   var TeamUp = window.TeamUp = window.TeamUp || {};

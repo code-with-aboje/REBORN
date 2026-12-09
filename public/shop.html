@@ -336,7 +336,7 @@ font-size:10px;font-weight:900;color:#fff}
 
 <template id="tpl-gifts-item">
   <article class="card gift">
-    <div class="art"><svg><use href="#s-shirt" width="100%" height="100%"/></svg></div>
+    <div class="art"><img class="aimg" alt="" hidden><svg><use href="#s-shirt" width="100%" height="100%"/></svg></div>
     <div class="info"><div><b class="n"></b><span class="s"></span></div><span class="pp"><i class="coin"></i><em class="p"></em></span></div>
   </article>
 </template>
@@ -441,7 +441,7 @@ function setArt(box, src){
 
 // THE RULE: a list is never drawn until its images are ready. We show skeleton cards, preload every
 // image, then swap in the real cards. Images we already loaded once are drawn straight away.
-function whenReady(list, skel, build){
+function whenReady(list, skel, build, host){
   var urls = [];
   list.forEach(function(it){
     if(it.img) urls.push(assetUrl(it.img));
@@ -449,7 +449,7 @@ function whenReady(list, skel, build){
   });
   var todo = urls.filter(function(u){ return IMG_DONE[u] === undefined; });
   if(!todo.length){ build(); return; }
-  var holder = skel(); body.appendChild(holder);
+  var holder = skel(); (host || body).appendChild(holder);
   var my = RTOKEN, left = todo.length, fired = false;
   function go(){ if(fired) return; fired = true; if(my !== RTOKEN) return; holder.remove(); build(); }
   todo.forEach(function(u){
@@ -867,7 +867,7 @@ function render(key){
   $("#view").classList.toggle("fill", key === "emotes" || key === "packs");
   body.innerHTML = "";
   if(key === "topup"){ renderTopup(); $("#view").scrollTop = 0; return; }
-  if(key === "gifts"){ renderGifts(); $("#view").scrollTop = 0; return; }
+  if(key === "gifts"){ renderGifts(); loadFriends(); $("#view").scrollTop = 0; return; }
   if(key === "weapons"){ renderWeapons(); $("#view").scrollTop = 0; return; }
   if(key === "emotes"){ renderEmotes(); $("#view").scrollTop = 0; return; }
   if(key === "packs"){ renderPacks(); $("#view").scrollTop = 0; return; }
@@ -894,7 +894,7 @@ function render(key){
   $("#view").scrollTop = 0;
 }
 
-var BALANCE = 0;
+var BALANCE = 0, DC_BAL = 0;
 // the real balance comes from Supabase (the client is created in main.js)
 function setChip(id, txt){
   var e = document.getElementById(id); if(!e) return;
@@ -909,6 +909,7 @@ async function loadBalance(quiet){
     BALANCE = Number(r.data.coins) || 0;
     setChip("bal", BALANCE.toLocaleString("en-US"));
     var dcv = r.data.doom_credits != null ? r.data.doom_credits : r.data.dc;
+    DC_BAL = Number(dcv) || 0;
     setChip("dcb", dcv != null ? Number(dcv).toLocaleString("en-US") : "\u2014");
     if(!quiet && SHOP_STATE === "ready") render(location.hash.slice(1));
   } catch(e) { console.error("balance load failed", e); if(!quiet){ setChip("bal", "\u2014"); setChip("dcb", "\u2014"); } }
@@ -1000,16 +1001,34 @@ function renderTopup(){
   update();
 }
 
-var FRIENDS = null;   // not connected to the database yet, so no fake friends are shown
+var FRIENDS = null, FRIENDS_FAIL = false, FRIENDS_SIG = "";   // null = not loaded yet (skeleton)
+async function loadFriends(){
+  try {
+    var sb = parent.sb; if(!sb) throw new Error("not connected");
+    var ses = await sb.auth.getSession();
+    if(!ses.data || !ses.data.session) throw new Error("not logged in");
+    var r = await sb.rpc("list_friends");
+    if(r.error) throw r.error;
+    var list = (r.data || []).map(function(x){ return {n:x.username || "Player", uid:String(x.uid)}; });
+    var sig = JSON.stringify(list), changed = FRIENDS === null || sig !== FRIENDS_SIG;
+    FRIENDS = list; FRIENDS_SIG = sig; FRIENDS_FAIL = false;
+    if(changed && location.hash === "#gifts") render("gifts");
+  } catch(e) {
+    console.error("friends load failed", e);
+    if(FRIENDS === null && !FRIENDS_FAIL){ FRIENDS_FAIL = true; if(location.hash === "#gifts") render("gifts"); }
+  }
+}
 
 function renderGifts(){
   var KINDS = [["skins","Skins","shirt"],["emotes","Emotes","emote"],["characters","Characters","char"],["weapons","Weapons","gun"]];
-  var kind = "skins", selItem = null, selFriend = null;
+  var kind = "skins", selItem = null, selFriend = null, curSel = null, sending = false;   // curSel: "coins" | "dc" | null (free)
   var wrap = document.createElement("div");
-  wrap.innerHTML = '<div class="step">STEP 1 \u00b7 CHOOSE AN ITEM</div><div class="methods" id="gKinds"></div><div class="grid gifts" id="gItems"></div><div class="step">STEP 2 \u00b7 CHOOSE A FRIEND</div><div class="grid friends" id="gFriends"></div>';
-  var kb = wrap.querySelector("#gKinds"), gi = wrap.querySelector("#gItems"), gf = wrap.querySelector("#gFriends");
+  wrap.innerHTML = '<div class="step">STEP 1 \u00b7 CHOOSE AN ITEM</div><div class="methods" id="gKinds"></div><div class="grid gifts" id="gItems"></div><div class="step">STEP 2 \u00b7 CHOOSE A FRIEND</div><input class="msg" id="gSearch" placeholder="Search friends by name or UID" style="width:100%;max-width:320px;margin-bottom:10px" hidden><div class="grid friends" id="gFriends"></div>';
+  var kb = wrap.querySelector("#gKinds"), gi = wrap.querySelector("#gItems"), gf = wrap.querySelector("#gFriends"), gs = wrap.querySelector("#gSearch");
   var pay = $("#tpl-gifts-pay").content.firstElementChild.cloneNode(true);
   var btn = pay.querySelector(".paybtn"), note = pay.querySelector(".note");
+  var curBox = document.createElement("div"); curBox.className = "methods"; curBox.hidden = true;   // Tokens / DC choice, only for items that have both prices
+  pay.querySelectorAll(".pay-r")[1].insertBefore(curBox, pay.querySelector(".msg"));
 
   var kbtns = KINDS.map(function(k){
     var b = document.createElement("button");
@@ -1019,61 +1038,127 @@ function renderGifts(){
     return b;
   });
 
+  var drawTok = 0;
   function drawItems(){
     gi.innerHTML = "";
+    var my = ++drawTok;
     var sym = KINDS.filter(function(k){ return k[0] === kind; })[0][2];
     if(DATA[kind] === null){
       if(SHOP_STATE === "failed"){ gi.appendChild(emptyNote("COULD NOT LOAD")); return; }
-      for(var s = 0; s < 6; s++){ var sk = document.createElement("div"); sk.className = "skel"; sk.style.height = "64px"; gi.appendChild(sk); }
+      for(var s = 0; s < 6; s++){ var sk = document.createElement("div"); sk.className = "skel"; sk.style.height = "140px"; gi.appendChild(sk); }
       return;
     }
     // nothing in the shop for this kind = nothing to gift
     if(!DATA[kind].length){ gi.appendChild(noItems()); return; }
-    DATA[kind].forEach(function(it){
-      var n = $("#tpl-gifts-item").content.firstElementChild.cloneNode(true);
-      n.style.setProperty("--c", it.c);
-      n.querySelector("use").setAttribute("href", "#s-" + sym);
-      n.querySelector(".n").textContent = it.n || ""; n.querySelector(".n").hidden = !it.n;
-      n.querySelector(".s").textContent = it.s || "Emote";
-      n.querySelector(".p").textContent = it.p;
-      n._it = it;
-      n.addEventListener("click", function(){ selItem = it; update(); });
-      gi.appendChild(n);
+    var list = DATA[kind];
+    // same rule as the rest of the shop: skeletons until the images are ready
+    whenReady(list, function(){
+      var g = document.createElement("div"); g.style.display = "contents";
+      for(var s2 = 0; s2 < 6; s2++){ var k2 = document.createElement("div"); k2.className = "skel"; k2.style.height = "140px"; g.appendChild(k2); }
+      return g;
+    }, function(){
+      if(my !== drawTok) return;
+      list.forEach(function(it){
+        var n = $("#tpl-gifts-item").content.firstElementChild.cloneNode(true);
+        n.style.setProperty("--c", it.c || "#ffd21a");
+        n.querySelector("use").setAttribute("href", "#s-" + sym);
+        n.querySelector(".n").textContent = it.n || ""; n.querySelector(".n").hidden = !it.n;
+        n.querySelector(".s").textContent = it.s || kind.slice(0, -1);
+        n.querySelector(".p").textContent = it.p;
+        setArt(n.querySelector(".art"), it.img);
+        n._it = it;
+        n.addEventListener("click", function(){ selItem = it; curSel = it.pt ? "coins" : (it.pd ? "dc" : null); update(); });
+        gi.appendChild(n);
+      });
+      update();
+    }, gi);
+  }
+
+  // friends = the same list the social panel shows (list_friends)
+  function drawFriends(){
+    gf.innerHTML = "";
+    if(FRIENDS === null){
+      if(FRIENDS_FAIL){ gf.appendChild(emptyNote("COULD NOT LOAD YOUR FRIENDS")); return; }
+      for(var q = 0; q < 4; q++){ var fs = document.createElement("div"); fs.className = "skel"; fs.style.height = "54px"; gf.appendChild(fs); }
+      return;
+    }
+    if(!FRIENDS.length){ gf.appendChild(emptyNote("NO FRIENDS YET. ADD SOME IN THE SOCIAL PANEL.")); return; }
+    gs.hidden = false;
+    var term = gs.value.trim().toLowerCase();
+    var shown = FRIENDS.filter(function(f){ return !term || f.n.toLowerCase().indexOf(term) > -1 || f.uid.indexOf(term) > -1; });
+    if(!shown.length){ gf.appendChild(emptyNote("NO FRIEND MATCHES")); return; }
+    shown.forEach(function(f){
+      var n = $("#tpl-gifts-friend").content.firstElementChild.cloneNode(true);
+      n.querySelector(".av").textContent = f.n.charAt(0).toUpperCase();
+      n.querySelector(".fn").textContent = f.n;
+      n.querySelector(".st").remove();
+      n._f = f;
+      n.addEventListener("click", function(){ selFriend = f; update(); });
+      gf.appendChild(n);
     });
   }
 
-  if(FRIENDS === null) gf.appendChild(emptyNote("FRIENDS LIST COMING SOON"));
-  else FRIENDS.forEach(function(f){
-    var n = $("#tpl-gifts-friend").content.firstElementChild.cloneNode(true);
-    n.querySelector(".av").textContent = f.n.charAt(0);
-    n.querySelector(".fn").textContent = f.n;
-    var st = n.querySelector(".st");
-    st.textContent = f.on ? "ONLINE" : "OFFLINE";
-    if(f.on) st.classList.add("on");
-    n._f = f;
-    n.addEventListener("click", function(){ selFriend = f; update(); });
-    gf.appendChild(n);
-  });
-
-  btn.addEventListener("click", function(){
-    note.textContent = "Demo only: your server takes the tokens and adds the item to " + selFriend.n + ".";
+  var GIFT_ERR = {
+    not_logged_in: "Log in to send gifts.", not_found: "This item is no longer available.",
+    not_giftable: "This item can't be gifted.", friend_not_found: "That player no longer exists.",
+    self: "You can't gift yourself.", not_friends: "You can only gift to friends.",
+    recipient_owns: "They already own this.", wrong_currency: "Pick how to pay.",
+    not_enough_tokens: "Not enough tokens.", not_enough_dc: "Not enough DC."
+  };
+  btn.addEventListener("click", async function(){
+    if(btn.disabled || !selItem || !selFriend) return;
+    var sb = parent.sb;
+    if(!sb){ toastMsg("Log in to send gifts.", true); return; }
+    var item = selItem, friend = selFriend, msgBox = pay.querySelector(".msg");
+    sending = true; update();
+    uxBusy(true, "Sending gift...");
+    try{
+      var r = await sb.rpc("gift_item", {p_item: item.id, p_to: friend.uid, p_currency: curSel, p_message: msgBox.value.trim() || null});
+      if(r.error || !r.data){
+        console.error("gift_item failed", r);
+        var em = r.error ? r.error.message : "no data";
+        toastMsg(/function|schema cache/i.test(em) ? "Gifting is not switched on yet." : "Gift failed: " + em, true);
+        return;
+      }
+      if(r.data.error){ toastMsg(GIFT_ERR[r.data.error] || "Could not send the gift.", true); if(r.data.error === "not_found") loadShop(true); return; }
+      toastMsg("Sent " + (item.n || "your gift") + " to " + friend.n + "!");
+      msgBox.value = ""; selItem = null; curSel = null;
+      loadBalance(true);
+    }catch(e){
+      console.error("gift_item threw", e);
+      toastMsg("Something went wrong. Check your connection and try again.", true);
+    }finally{
+      sending = false; uxBusy(false); update();
+    }
   });
 
   wrap.appendChild(pay);
   body.appendChild(wrap);
+  gs.addEventListener("input", function(){ drawFriends(); update(); });
   drawItems();
+  drawFriends();
 
   function update(){
-    var cost = selItem ? parseInt(selItem.p.replace(/,/g, ""), 10) : 0;
+    var cost = 0, label = "-";
+    if(selItem){
+      cost = curSel === "coins" ? (selItem.pt || 0) : curSel === "dc" ? (selItem.pd || 0) : 0;
+      label = curSel === "coins" ? fmt(selItem.pt) + " T" : curSel === "dc" ? fmt(selItem.pd) + " DC" : "Free";
+    }
     Array.prototype.forEach.call(gi.children, function(c){ c.classList.toggle("sel", c._it === selItem); });
     Array.prototype.forEach.call(gf.children, function(c){ c.classList.toggle("sel", c._f === selFriend); });
     kbtns.forEach(function(b, i){ b.classList.toggle("on", KINDS[i][0] === kind); });
     pay.querySelector(".what").textContent = selItem ? (selItem.n || "Selected item") : "Pick an item";
     pay.querySelector(".who").textContent = selFriend ? selFriend.n : "Pick a friend";
-    pay.querySelector(".cost").textContent = selItem ? fmt(cost) + " T" : "-";
-    var poor = selItem && cost > BALANCE;
-    btn.disabled = !(selItem && selFriend) || poor;
-    note.textContent = poor ? "Not enough tokens." : "";
+    pay.querySelector(".cost").textContent = label;
+    curBox.innerHTML = ""; curBox.hidden = !(selItem && selItem.pt && selItem.pd);
+    if(!curBox.hidden) [["coins", "Tokens"], ["dc", "DC"]].forEach(function(c){
+      var cb = document.createElement("button"); cb.type = "button"; cb.className = "m" + (curSel === c[0] ? " on" : ""); cb.textContent = c[1];
+      cb.onclick = function(){ curSel = c[0]; update(); };
+      curBox.appendChild(cb);
+    });
+    var poor = selItem && ((curSel === "coins" && cost > BALANCE) || (curSel === "dc" && cost > DC_BAL));
+    btn.disabled = sending || !(selItem && selFriend) || !!poor;
+    note.textContent = poor ? (curSel === "dc" ? "Not enough DC." : "Not enough tokens.") : "";
   }
   update();
 }
