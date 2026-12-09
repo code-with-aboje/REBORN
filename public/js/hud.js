@@ -757,8 +757,8 @@
     "body:not(.hud-editing) #btnPick.io-orb{pointer-events:none}" +
     "#btnPick .io-wheel{position:relative;width:100%;height:100%}" +
     "#btnPick .io-ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible}" +
-    "#btnPick .io-seg{fill:rgba(8,18,30,.78);stroke:#3fd0ff;stroke-width:1.4;filter:drop-shadow(0 0 4px rgba(60,200,255,.55));pointer-events:auto;cursor:pointer;transition:fill .08s,stroke .08s}" +
-    "#btnPick .io-seg.on{fill:rgba(90,255,150,.32);stroke:#9dffc0;filter:drop-shadow(0 0 8px rgba(120,255,170,.9))}" +
+"#btnPick .io-seg{fill:rgba(8,18,30,.78);stroke:#3fd0ff;stroke-width:1.4;pointer-events:auto;cursor:pointer;transition:fill .08s,stroke .08s}" +
+"#btnPick .io-seg.on{fill:rgba(90,255,150,.32);stroke:#9dffc0}" +
     "#btnPick .io-lbl{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;color:#e9f8ff;font:700 9px/1 Orbitron,system-ui,sans-serif;letter-spacing:1px;white-space:nowrap;pointer-events:none;text-shadow:0 0 6px rgba(60,200,255,.8)}" +
     "#btnPick .io-lbl svg{display:block}" +
     "#btnPick .io-lbl.on{color:#b9ffd0;text-shadow:0 0 8px rgba(120,255,170,1)}";
