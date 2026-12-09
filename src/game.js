@@ -1127,7 +1127,7 @@ function pickUp(def) {
 // ---------------------------------------------------------------
 //  GROUND ITEMS: packs dropped from the menu (built with pickups.js)
 // ---------------------------------------------------------------
-const HEALTH_IMG = "health.png";   // the heart picture (same one pickups.js uses). Change the path if yours lives elsewhere
+const HEALTH_IMG = "images/icons/hud_heart.png";   // the heart picture (same one pickups.js uses). Change the path if yours lives elsewhere
 const ITEM_NAMES = { heal: "HEALTH PACK", grenade: "GRENADE" };
 const groundNodes = new Map();     // uid -> { item: { dispose }, d: { uid, id, amount, x, y, z } }
 let groundPending = null;          // ground items that arrived before the scene was ready
