@@ -2656,6 +2656,22 @@ window.addEventListener("message", e => {
     spawnFloorPortal(e.data.id);
   }
 });
+// the shop (iframe) bought something: update the token / DC counters on the HUD at once
+window.addEventListener("message", e => {
+  const m = e.data;
+  if (!m || m.type !== "shop-balance") return;
+  if (Number.isFinite(m.coins)) {
+    window.HUD?.setPlayer({ money: m.coins });
+    const el = document.getElementById("money");
+    if (el) el.textContent = m.coins.toLocaleString("en-US");
+  }
+  if (Number.isFinite(m.dc)) {
+    window.HUD?.setPlayer({ dc: m.dc });
+    const el = document.getElementById("dcredits");
+    if (el) el.textContent = m.dc.toLocaleString("en-US");
+  }
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "balance_refresh" }));   // the server's copy was out of date too
+});
 // pause the 3D game while the shop is open
 let shopOpen = false;
 window.addEventListener("shop-open", () => {

@@ -598,6 +598,8 @@ async function claimItem(it, btn, cur){
     }
     if(r.data.error){ toastMsg(CLAIM_ERR[r.data.error] || "Could not claim this item.", true); if(r.data.error === "not_found") loadShop(true); return; }
     if(!isPack) OWNED.add(it.id);
+    // the buy RPC already returns the new balances: hand them to the game so its token counter drops right now
+    try{ window.parent.postMessage({type:"shop-balance", coins:Number(r.data.coins), dc:Number(r.data.doom_credits)}, "*"); }catch(e){}
     loadBalance(true);
     render(location.hash.slice(1));
     celebrate(it);

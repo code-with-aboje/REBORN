@@ -153,6 +153,17 @@ function pickupItem(s, msg) {
   broadcast({ type: "ground_item_gone", uid: g.uid }, null, s.world);
 }
 
+// the shop changed his balance directly in the database: read it again and tell his game
+async function refreshBalance(s) {
+  if (!s.authId) return;
+  const { data } = await supabase.from("profiles").select(`coins, ${DC_COL}`).eq("id", s.authId).single();
+  if (!data) return;
+  s.coins = Number(data.coins);
+  s.dc = Number(data[DC_COL] || 0);
+  send(s, { type: "coins", amount: 0, total: s.coins });
+  send(s, { type: "dc", amount: 0, total: s.dc });
+}
+
 // checks the player's login token and loads their saved profile
 async function onHello(socket, msg) {
   if (typeof msg.token !== "string") return;
@@ -1492,6 +1503,7 @@ wss.on("connection", (socket) => {
     if (msg.type === "chat_history") onChatHistory(socket, msg);
     // the client sends this on login so the server knows which uid this socket belongs to
     if (msg.type === "hello") { onHello(socket, msg); return; }
+    if (msg.type === "balance_refresh") { refreshBalance(socket).catch(e => console.log("balance refresh failed:", e.message)); return; }
     if (msg.type === "items_refresh") {   // he came back from the shop: count his packs again
       if (socket.authId) queuePack(socket, () => loadPacks(socket));
       return;
