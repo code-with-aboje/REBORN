@@ -73,9 +73,7 @@ export const STANCE_HEIGHT = {
 
 // things she can interact with. "node" must match the object name in Blender exactly
 export const INTERACT_RANGE = 1.8;     // how close she must be (meters)
-export const INTERACTABLES = [
-  { id: "bag", node: "pickup_bag", type: "pickup", label: "BAG" }
-];
+export const INTERACTABLES = [];   // map objects she can use (none for now)
 
 // each location sets its own physics here (called by zones.js)
 export function setPhysics(p) {

@@ -716,10 +716,9 @@
 })();
 
 // INTERACT WHEEL: the menu that opens when she is near something.
-// Styled like the in-game wheel: dark glass wedges with a cyan rim, the wedge under your finger turns green,
-// and the centre shows the object's name and distance.
-//   InteractOrb.set(key, ["pickup", "open", "push"], { title: "CRATE", distance: "1.8" })   shows the wheel
-//   InteractOrb.set(key, [], null)                                                          hides it
+// Dark glass wedges with a cyan rim; the wedge under your finger turns green. Buttons only, no text in the centre.
+//   InteractOrb.set(key, ["pickup"])   shows the wheel with those buttons
+//   InteractOrb.set(key, [])           hides it
 //   a tap on a wedge fires window event "interact-action" with detail { action, key }
 //   to add an action: add one entry to ACTIONS below. The wedges always split the circle evenly.
 (function () {
@@ -762,20 +761,13 @@
     "#btnPick .io-seg.on{fill:rgba(90,255,150,.32);stroke:#9dffc0;filter:drop-shadow(0 0 8px rgba(120,255,170,.9))}" +
     "#btnPick .io-lbl{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;color:#e9f8ff;font:700 9px/1 Orbitron,system-ui,sans-serif;letter-spacing:1px;white-space:nowrap;pointer-events:none;text-shadow:0 0 6px rgba(60,200,255,.8)}" +
     "#btnPick .io-lbl svg{display:block}" +
-    "#btnPick .io-lbl.on{color:#b9ffd0;text-shadow:0 0 8px rgba(120,255,170,1)}" +
-    "#btnPick .io-center{position:absolute;left:50%;top:50%;width:" + (R_IN * 2) + "px;height:" + (R_IN * 2) + "px;transform:translate(-50%,-50%);" +
-      "border-radius:50%;box-sizing:border-box;border:2px solid #3fd0ff;" +
-      "background:radial-gradient(circle at 50% 40%,rgba(20,40,58,.95),rgba(6,14,24,.95));" +
-      "box-shadow:0 0 14px rgba(60,200,255,.6),inset 0 0 12px rgba(60,200,255,.25);" +
-      "display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:Orbitron,system-ui,sans-serif;pointer-events:none}" +
-    "#btnPick .io-center b{font:700 11px/1 Orbitron,system-ui,sans-serif;letter-spacing:1.5px}" +
-    "#btnPick .io-center i{font:500 9px/1 Orbitron,system-ui,sans-serif;font-style:normal;color:#7fdcff;margin-top:5px}";
+    "#btnPick .io-lbl.on{color:#b9ffd0;text-shadow:0 0 8px rgba(120,255,170,1)}";
   document.head.appendChild(css);
 
   const NS = "http://www.w3.org/2000/svg";
   let shownKey = null;
   window.InteractOrb = {
-    set: function (key, actions, info) {
+    set: function (key, actions) {
       if (key === shownKey) return;                       // only touch the page when something changed
       shownKey = key;
       const orb = document.getElementById("btnPick");
@@ -830,17 +822,6 @@
         seg.addEventListener("pointerleave", function () { setOn(i, false); });
       });
 
-      const center = document.createElement("div");
-      center.className = "io-center";
-      const title = document.createElement("b");
-      title.textContent = (info && info.title) || "";
-      center.appendChild(title);
-      if (info && info.distance != null) {
-        const dist = document.createElement("i");
-        dist.textContent = info.distance + " m";
-        center.appendChild(dist);
-      }
-      wheel.appendChild(center);
       orb.appendChild(wheel);
     }
   };

@@ -1114,20 +1114,20 @@ const ITEM_DATA = {
 // hides the object and puts it in the inventory
 function pickUp(def) {
   const node = worldNodes[def.id];
-  if (!node) return;
+  if (!node) { console.warn("pickup: no mesh for", def.id); window.HUD?.toast("CAN'T PICK UP"); return; }
   node.setEnabled(false);
   inventory.push(def.id);
   saveInventory();
   if (ITEM_DATA[def.id] && window.HUD) HUD.addItem({ ...ITEM_DATA[def.id], amount: 1 });
   nearby = null;
-  if (window.HUD) HUD.toast("PICKED UP " + def.label);
+  if (window.HUD) HUD.toast("PICKED UP " + (def.label || def.id));
   console.log("inventory:", inventory);
 }
 
 // ---------------------------------------------------------------
 //  GROUND ITEMS: packs dropped from the menu (built with pickups.js)
 // ---------------------------------------------------------------
-const HEALTH_IMG = "images/icon/hud_heart.png";   // the heart picture (same one pickups.js uses). Change the path if yours lives elsewhere
+const HEALTH_IMG = "health.png";   // the heart picture (same one pickups.js uses). Change the path if yours lives elsewhere
 const ITEM_NAMES = { heal: "HEALTH PACK", grenade: "GRENADE" };
 const groundNodes = new Map();     // uid -> { item: { dispose }, d: { uid, id, amount, x, y, z } }
 let groundPending = null;          // ground items that arrived before the scene was ready
@@ -2262,6 +2262,9 @@ camera.position.y += (Math.random() - 0.5) * 0.05 * (fallFx);
 
 
   // shows the interact orb when she is near something (a map object or a dropped pack)
+// buttons shown on a dropped HP pack or grenade. Only PICK UP does something yet; the rest log to the console
+const GROUND_ACTIONS = ["pickup", "push", "open", "place", "pull", "sit", "inspect"];
+
 function updateInteract() {
   if (groundPending && scene) { const list = groundPending; groundPending = null; list.forEach(addGroundItem); }
   nearby = null;
@@ -2274,19 +2277,19 @@ function updateInteract() {
     const d = Math.hypot(c.x - p.x, c.z - p.z);
     if (d < best) {
       best = d;
-      // def.actions (optional) lists more buttons for that object, e.g. actions: ["pickup", "open"]
-      nearby = { key: "def:" + def.id, kind: "def", def, actions: def.actions || ["pickup"], title: def.label || def.node, dist: d };
+      // every map object shows PICK UP only
+      nearby = { key: "def:" + def.id, kind: "def", def, actions: ["pickup"] };
     }
   }
   for (const [uid, gn] of groundNodes) {
     const d = Math.hypot(gn.d.x - p.x, gn.d.z - p.z);
-    if (d < best) { best = d; nearby = { key: "ground:" + uid, kind: "ground", uid, data: gn.d, actions: ["pickup"], title: ITEM_NAMES[gn.d.id] || "ITEM", dist: d }; }
+    if (d < best) { best = d; nearby = { key: "ground:" + uid, kind: "ground", uid, data: gn.d, actions: GROUND_ACTIONS }; }
   }
   // PERF: only touch the page when the answer changed, not 60 times a second
   const key = nearby ? nearby.key : "";
   if (key === pickShown) return;
   pickShown = key;
-  window.InteractOrb?.set(key, nearby ? nearby.actions : [], nearby ? { title: nearby.title, distance: nearby.dist.toFixed(1) } : null);
+  window.InteractOrb?.set(key, nearby ? nearby.actions : []);
 }
 let pickBtn = null, pickShown = null;
 
