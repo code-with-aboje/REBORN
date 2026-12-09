@@ -220,6 +220,7 @@ async function onHello(socket, msg) {
     await loadPacks(socket);   // the packs he bought in the shop
     sendGround(socket);
     sendTeamState(socket);   // a player who reconnects gets his team back
+    { const t = teams.get(teamOf.get(socket.uid)); if (t) broadcastTeam(t); }   // his teammates learn his new socket id
   } catch (e) {
     console.log("hello failed:", e.message);
   }
@@ -385,7 +386,7 @@ function teamPayload(team) {
     type: "team_state",
     team: {
       id: team.id, max: TEAM_MAX,
-      members: team.members.map(u => ({ uid: u, name: team.names.get(u) || "?", leader: u === team.leader }))
+      members: team.members.map(u => ({ uid: u, name: team.names.get(u) || "?", leader: u === team.leader, sid: online.get(u) ? online.get(u).id : null }))   // sid = socket id, so the client can tell who is a teammate
     }
   };
 }
@@ -1071,11 +1072,14 @@ function contactCall(p) {
   p.lastContact = now;
   send(p, { type: "announce", sounds: ["contact"] });
 }
+// true when both players are in the same team (bullets pass through teammates)
+const sameTeam = (a, b) => !!a.uid && !!b.uid && teamOf.has(a.uid) && teamOf.get(a.uid) === teamOf.get(b.uid);
+
 function bulletContacts(shooter, o, d, dist) {
   const len = Math.hypot(d.x, d.y, d.z) || 1;
   const dx = d.x / len, dy = d.y / len, dz = d.z / len;
   for (const c of wss.clients) {
-    if (c === shooter || c.readyState !== 1 || !c.pos || c.hp <= 0 || c.world !== shooter.world) continue;
+    if (c === shooter || c.readyState !== 1 || !c.pos || c.hp <= 0 || c.world !== shooter.world || sameTeam(c, shooter)) continue;
     const rx = c.pos.x - o.x, ry = c.pos.y + 1 - o.y, rz = c.pos.z - o.z;   // from the muzzle to his chest
     const t = rx * dx + ry * dy + rz * dz;                                   // how far along the bullet's path
     if (t < 0 || t > dist) continue;
@@ -1546,6 +1550,7 @@ wss.on("connection", (socket) => {
       for (const c of wss.clients) {
         if (c === socket || c.readyState !== 1 || !c.pos || c.hp <= 0) continue;
         if (c.world !== socket.world) continue;   // can only shoot players in the same world
+        if (sameTeam(c, socket)) continue;        // no friendly fire: the bullet passes through teammates
         const h = bodyHit(c, o, d, dist);
         if (h && h.t < bestT) { best = c; bestT = h.t; bestZone = h.zone; }
       }

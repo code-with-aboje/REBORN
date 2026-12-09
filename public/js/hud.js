@@ -217,51 +217,68 @@
   const bagCss = document.createElement("style");
   bagCss.textContent = `
 #bagScreen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;box-sizing:border-box;
-  padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
-  background:rgba(2,6,14,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);font-family:inherit;pointer-events:auto}
+  padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  background:radial-gradient(ellipse at center,rgba(20,12,4,.6),rgba(0,0,0,.9));backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  font-family:Orbitron,system-ui,sans-serif;pointer-events:auto}
 #bagScreen.bg-open{display:flex}
-#bagCard{width:min(100%,660px);max-height:100%;display:flex;flex-direction:column;box-sizing:border-box;color:#e8f4ff;overflow:hidden;
-  background:linear-gradient(180deg,rgba(18,30,48,.98),rgba(8,14,26,.98));border:1.5px solid rgba(140,210,255,.4);border-radius:18px;
-  box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 24px rgba(80,170,255,.18)}
-#bagScreen .bg-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid rgba(140,210,255,.18);flex:0 0 auto}
-#bagScreen .bg-title{flex:1;font-weight:800;font-size:16px;letter-spacing:2px}
-#bagScreen .bg-count{font-size:12px;letter-spacing:1px;opacity:.7}
-#bagClose{width:42px;height:42px;padding:0;border-radius:50%;border:1.5px solid rgba(225,235,245,.5);background:rgba(255,255,255,.06);color:#fff;font-size:24px;line-height:1;cursor:pointer}
-#bagScreen .bg-body{display:flex;gap:16px;padding:16px 18px 18px;flex:1 1 auto;min-height:0;overflow:hidden}
-#bagScreen .bg-list{flex:1 1 55%;min-width:0;display:flex;flex-direction:column;gap:10px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-#bagScreen .bg-side{flex:1 1 45%;min-width:0;display:flex;flex-direction:column;gap:14px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
-#bagScreen .bg-row{flex:0 0 auto;display:flex;align-items:center;gap:14px;min-height:72px;padding:10px 14px;box-sizing:border-box;border-radius:14px;
-  border:1.5px solid rgba(140,210,255,.2);background:rgba(255,255,255,.04);cursor:pointer}
-#bagScreen .bg-row.bg-on{border-color:#5cc8ff;background:rgba(60,150,230,.18);box-shadow:0 0 12px rgba(80,170,255,.25)}
-#bagScreen .bg-th{flex:0 0 54px;width:54px;height:54px;display:grid;place-items:center;border-radius:12px;background:rgba(0,0,0,.35);overflow:hidden;font-size:10px;letter-spacing:1px;opacity:.95}
-#bagScreen .bg-th img{max-width:90%;max-height:90%;object-fit:contain}
-#bagScreen .bg-nm{flex:1;min-width:0;font-weight:800;font-size:14px;letter-spacing:1px}
-#bagScreen .bg-x{font-weight:800;font-size:20px;color:#ffb84d}
-#bagScreen .bg-empty{padding:28px 10px;text-align:center;font-size:13px;line-height:1.6;opacity:.7;letter-spacing:.5px}
-#bagScreen .bg-info{padding:14px 16px;border-radius:14px;background:rgba(0,0,0,.3);border:1px solid rgba(140,210,255,.15)}
-#bagScreen .bg-iname{font-weight:800;font-size:14px;letter-spacing:1.5px;margin-bottom:6px}
-#bagScreen .bg-itext{font-size:12px;line-height:1.5;opacity:.8}
-#bagScreen .bg-qty{display:flex;align-items:center;gap:10px}
-#bagScreen .bg-qty-l{flex:1;font-size:12px;letter-spacing:1.5px;opacity:.75}
-#bagScreen .bg-q{width:46px;height:46px;padding:0;border-radius:50%;border:1.5px solid rgba(225,235,245,.5);background:rgba(255,255,255,.06);color:#fff;font-size:22px;line-height:1;cursor:pointer}
-#bagScreen .bg-q.bg-max{width:auto;padding:0 14px;border-radius:23px;font-size:12px;font-weight:800;letter-spacing:1px}
-#bagScreen .bg-qn{min-width:36px;text-align:center;font-weight:800;font-size:20px}
-#bagScreen .bg-acts{display:flex;gap:12px;margin-top:auto}
-#bagScreen .bg-act{flex:1;min-height:54px;padding:0 10px;border-radius:14px;font-weight:800;font-size:14px;letter-spacing:1.5px;cursor:pointer;font-family:inherit}
-#bagScreen .bg-use{background:#2f9bff;border:none;color:#fff}
-#bagScreen .bg-drop{background:transparent;border:1.5px solid #ffb84d;color:#ffb84d}
-#bagScreen button:disabled{opacity:.35;cursor:default}
+#bagCard{--ac:#f5a623;--cut:14px;position:relative;width:min(100%,640px);max-height:100%;display:flex;flex-direction:column;box-sizing:border-box;color:#fff;
+  background:var(--ac);padding:1px;
+  clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+#bagInner{display:flex;flex-direction:column;min-height:0;max-height:calc(100vh - 20px);overflow:hidden;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),radial-gradient(circle at 0 0,rgba(245,166,35,.16),transparent 60%),linear-gradient(160deg,#16161a,#08080a 70%);
+  clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+#bagScreen .bg-head{display:flex;align-items:center;gap:10px;padding:8px 12px 8px 22px;border-bottom:1px solid rgba(245,166,35,.25);flex:0 0 auto;
+  background:linear-gradient(90deg,rgba(245,166,35,.16),transparent)}
+#bagScreen .bg-title{flex:1;font-weight:900;font-size:14px;letter-spacing:3px;color:#f5a623;text-shadow:0 0 8px rgba(245,166,35,.7)}
+#bagScreen .bg-count{font-size:11px;letter-spacing:2px;opacity:.75}
+#bagClose{flex:0 0 auto;width:34px;height:34px;padding:0;border:0;color:#000;background:linear-gradient(180deg,#ffc14d,#f5a623);font-size:22px;font-weight:900;line-height:1;cursor:pointer;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+#bagScreen .bg-body{display:flex;gap:12px;padding:12px 16px 14px 22px;flex:1 1 auto;min-height:0;overflow:hidden}
+#bagScreen .bg-list{flex:1 1 52%;min-width:0;display:flex;flex-direction:column;gap:8px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#bagScreen .bg-side{flex:1 1 48%;min-width:0;display:flex;flex-direction:column;gap:10px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#bagScreen .bg-row{flex:0 0 auto;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 12px;box-sizing:border-box;cursor:pointer;
+  border-left:3px solid rgba(245,166,35,.35);background:rgba(255,255,255,.04);transition:background .15s,border-color .15s}
+#bagScreen .bg-row.bg-on{border-left-color:#f5a623;background:linear-gradient(90deg,rgba(245,166,35,.25),rgba(245,166,35,.04));box-shadow:0 0 12px rgba(245,166,35,.2)}
+#bagScreen .bg-th{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;background:rgba(0,0,0,.45);overflow:hidden;font-size:8px;letter-spacing:1px;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+#bagScreen .bg-th img{max-width:75%;max-height:75%;object-fit:contain}
+#bagScreen .bg-nm{flex:1;min-width:0;font-weight:700;font-size:12px;letter-spacing:1px}
+#bagScreen .bg-x{font-weight:900;font-size:16px;color:#f5a623}
+#bagScreen .bg-empty{padding:16px 8px;text-align:center;font-size:11px;line-height:1.7;opacity:.7;letter-spacing:1px}
+#bagScreen .bg-info{padding:10px 12px;background:rgba(255,255,255,.04);border-left:3px solid #f5a623;font-family:system-ui,"Segoe UI",sans-serif}
+#bagScreen .bg-iname{font-family:Orbitron,system-ui,sans-serif;font-weight:900;font-size:12px;letter-spacing:1.5px;margin-bottom:4px}
+#bagScreen .bg-itext{font-size:12px;line-height:1.45;color:#e6e6ea}
+#bagScreen .bg-qty{display:flex;align-items:center;gap:8px}
+#bagScreen .bg-qty-l{flex:1;font-size:10px;letter-spacing:1.5px;opacity:.75}
+#bagScreen .bg-q{width:34px;height:34px;padding:0;border:1px solid rgba(245,166,35,.6);background:rgba(245,166,35,.1);color:#f5a623;font-size:18px;font-weight:900;line-height:1;cursor:pointer;
+  clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+#bagScreen .bg-q.bg-max{width:auto;padding:0 12px;font-size:10px;letter-spacing:1px;font-family:inherit}
+#bagScreen .bg-qn{min-width:28px;text-align:center;font-weight:900;font-size:16px}
+#bagScreen .bg-acts{display:flex;gap:10px;margin-top:auto}
+#bagScreen .bg-act{flex:1;min-height:42px;padding:0 8px;border:0;font-weight:900;font-size:12px;letter-spacing:3px;cursor:pointer;font-family:inherit;
+  clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);transition:filter .15s}
+#bagScreen .bg-use{background:linear-gradient(180deg,#ffc14d,#f5a623);color:#000}
+#bagScreen .bg-drop{background:linear-gradient(180deg,#444,#222);color:#f5a623;box-shadow:inset 0 0 0 1px #f5a623}
+#bagScreen button:disabled{opacity:.35;cursor:default;filter:grayscale(.6)}
+#bagScreen .bg-act:not(:disabled):hover{filter:brightness(1.15)}
 #bagScreen .bg-act:not(:disabled):active,#bagScreen .bg-q:not(:disabled):active{transform:scale(.96)}
 @media (max-width:560px){
   #bagScreen .bg-body{flex-direction:column;overflow-y:auto}
   #bagScreen .bg-list,#bagScreen .bg-side{flex:0 0 auto;overflow:visible}
-}`;
+}
+@media (max-height:420px){
+  #bagScreen .bg-head{padding-top:4px;padding-bottom:4px}
+  #bagScreen .bg-body{padding-top:8px;padding-bottom:8px;gap:10px}
+  #bagScreen .bg-row{min-height:46px}
+  #bagScreen .bg-act{min-height:36px}
+}
+`;
   document.head.appendChild(bagCss);
 
   const bagScreen = document.createElement("div");
   bagScreen.id = "bagScreen";
   bagScreen.innerHTML =
-    '<div id="bagCard" role="dialog" aria-label="items">' +
+    '<div id="bagCard" role="dialog" aria-label="items"><div id="bagInner">' +
       '<div class="bg-head"><span class="bg-title">ITEMS</span><span class="bg-count" id="bagCount">0 / 30</span>' +
         '<button type="button" id="bagClose" aria-label="close">&times;</button></div>' +
       '<div class="bg-body">' +
@@ -276,7 +293,7 @@
             '<button type="button" class="bg-act bg-drop" id="bagDrop" disabled>DROP</button></div>' +
         '</div>' +
       '</div>' +
-    '</div>';
+    '</div></div>';
   orbScreen.parentNode.appendChild(bagScreen);
   bagScreen.style.zIndex = String((parseInt(getComputedStyle(orbScreen).zIndex, 10) || 50) + 1);   // same layer as the menu, on top of it
 
@@ -316,14 +333,16 @@
     $("bagQn").textContent = dropQty;
   }
 
+  let bagOpenedAt = 0;        // the tap that opens the bag must not also close it
   function openBag() {
+    bagOpenedAt = Date.now();
     renderBag();
     bagScreen.classList.add("bg-open");
   }
   function closeBag() { bagScreen.classList.remove("bg-open"); }
 
   $("bagClose").onclick = closeBag;
-  bagScreen.onclick = function (e) { if (e.target === bagScreen) closeBag(); };
+  bagScreen.onclick = function (e) { if (e.target === bagScreen && Date.now() - bagOpenedAt > 450) closeBag(); };
   ["pointerdown", "touchstart", "touchmove"].forEach(function (ev) {
     bagScreen.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true });
   });

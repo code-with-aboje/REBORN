@@ -654,6 +654,7 @@ if (msg.type === "ground_item") { addGroundItem(msg); return; }
 if (msg.type === "ground_item_gone") { removeGroundItem(msg.uid); return; }
 if (msg.type === "heal") { window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) }); window.HUD?.toast("HEALED"); return; }
 if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
+  if (msg.type === "team_state") teamSids = new Set(((msg.team && msg.team.members) || []).map(m => m.sid).filter(v => v != null));   // who my teammates are (no aim lock / assist on them)
   if (!scene) return;
 
   // movement: the server sends one batch 20 times a second (only the players near us that moved)
@@ -1420,6 +1421,7 @@ const CROSSHAIR_SETTLE = 8;     // how fast it closes again (bigger = faster)
 // the crosshair dot is red only while it is on an enemy's HEAD (css: #crosshair.locked). Checked 20 times a second
 let lockTimer = 0, aimLocked = false;
 const lockDir = new Vector3(), lockOrigin = new Vector3();
+let teamSids = new Set();   // socket ids of my teammates (from team_state). The server lets bullets pass through them
 function updateAimLock(dt) {
   lockTimer -= dt;
   if (lockTimer > 0) return;
@@ -1436,6 +1438,7 @@ function updateAimLock(dt) {
     for (const id in others) {
       const ch = others[id];
       if (!ch.group || !ch.group.isEnabled()) continue;    // dead players are hidden
+      if (teamSids.has(Number(id))) continue;              // teammates are not targets
       if (aimZone(lockOrigin, lockDir, reach, ch.group.position, otherNet[id])) { on = true; break; }
     }
   }
@@ -1459,6 +1462,7 @@ function aimAssist(dt) {
   for (const id in others) {
     const ch = others[id];
     if (!ch.group || !ch.group.isEnabled()) continue;
+    if (teamSids.has(Number(id))) continue;                // aim assist never pulls onto a teammate
     const feet = ch.group.position, net = otherNet[id];
     // already on his body: leave the aim alone, so you can drag up to the head
     if (aimZone(from, look, ASSIST_RANGE, feet, net)) return;
