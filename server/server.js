@@ -116,6 +116,7 @@ async function onHello(socket, msg) {
     send(socket, { type: "dc", amount: 0, total: socket.dc });
     send(socket, profileMsg(socket));
     sendItems(socket);
+    sendTeamState(socket);   // a player who reconnects gets his team back
   } catch (e) {
     console.log("hello failed:", e.message);
   }
@@ -257,6 +258,194 @@ function onPresenceQuery(socket, msg) {
   }
   send(socket, { type: "presence", online: out });
 }
+// ---------------------------------------------------------------
+//  TEAM UP: teams of up to TEAM_MAX players. The server owns everything (the client only asks).
+//    client -> server: team_online_query {uids}, team_invite {to}, team_accept {from}, team_decline {from}, team_leave
+//    server -> client: team_online {list}, team_state {team}, team_hp {hp}, team_invite_in, team_invite_sent,
+//                      team_invite_result, team_invite_gone, team_event {text}, team_fail {text}
+//  Teams live in memory (like calls). A dropped connection keeps its seat for TEAM_GRACE_MS.
+// ---------------------------------------------------------------
+const TEAM_MAX = 4;               // players per team
+const TEAM_INVITE_MS = 60000;     // an invite dies after this long
+const TEAM_GRACE_MS = 30000;      // a player who dropped keeps his seat this long (minimized tab, bad signal)
+const TEAM_MAX_PENDING = 8;       // invites one player can have waiting at the same time
+const teams = new Map();          // teamId -> { id, leader, members: [uid], names: Map(uid -> name) }
+const teamOf = new Map();         // uid -> teamId
+const teamInvites = new Map();    // "from>to" -> { from, to, fromName, toName, timer }
+let nextTeamId = 1;
+
+const inviteKey = (from, to) => from + ">" + to;
+
+function teamPayload(team) {
+  if (!team) return { type: "team_state", team: null };
+  return {
+    type: "team_state",
+    team: {
+      id: team.id, max: TEAM_MAX,
+      members: team.members.map(u => ({ uid: u, name: team.names.get(u) || "?", leader: u === team.leader }))
+    }
+  };
+}
+function sendTeamState(socket) {
+  const team = teams.get(teamOf.get(socket.uid));
+  if (team) team.hpKey = null;   // the next health tick resends everybody's health
+  send(socket, teamPayload(team));
+}
+function broadcastTeam(team) {
+  team.hpKey = null;             // members changed: resend health at the next tick
+  for (const u of team.members) send(online.get(u), teamPayload(team));
+}
+function teamEvent(uid, text) { send(online.get(uid), { type: "team_event", text }); }
+function teamFail(socket, text) { send(socket, { type: "team_fail", text }); }
+
+// which of my friends (uids sent by the client) are online right now
+function onTeamOnlineQuery(socket, msg) {
+  if (!socket.uid || !Array.isArray(msg.uids)) return;
+  const list = [];
+  for (const u of msg.uids.slice(0, 200)) {
+    const uid = String(u);
+    const s = online.get(uid);
+    if (!s || s === socket || s.readyState !== 1) continue;
+    list.push({ uid, name: s.name, inTeam: teamOf.has(uid), invited: teamInvites.has(inviteKey(socket.uid, uid)) });
+  }
+  send(socket, { type: "team_online", list });
+}
+
+function takeInvite(key) {
+  const inv = teamInvites.get(key);
+  if (!inv) return null;
+  clearTimeout(inv.timer);
+  teamInvites.delete(key);
+  return inv;
+}
+function expireInvite(key) {
+  const inv = takeInvite(key);
+  if (!inv) return;
+  send(online.get(inv.to), { type: "team_invite_gone", from: inv.from });
+  send(online.get(inv.from), { type: "team_invite_result", to: inv.to, name: inv.toName, result: "expired" });
+}
+
+function onTeamInvite(socket, msg) {
+  if (!socket.uid) return;
+  const to = String(msg.to);
+  const target = online.get(to);
+  if (!target || target === socket || target.readyState !== 1) return teamFail(socket, "PLAYER IS OFFLINE");
+  if (teamOf.has(to)) {
+    return teamFail(socket, teamOf.get(to) === teamOf.get(socket.uid) ? "ALREADY IN YOUR TEAM" : "PLAYER IS IN ANOTHER TEAM");
+  }
+  const mine = teams.get(teamOf.get(socket.uid));
+  if (mine && mine.members.length >= TEAM_MAX) return teamFail(socket, "TEAM IS FULL");
+  const key = inviteKey(socket.uid, to);
+  if (teamInvites.has(key)) return teamFail(socket, "ALREADY INVITED");
+  let pending = 0;
+  for (const i of teamInvites.values()) if (i.from === socket.uid) pending++;
+  if (pending >= TEAM_MAX_PENDING) return teamFail(socket, "TOO MANY INVITES");
+
+  teamInvites.set(key, {
+    from: socket.uid, to, fromName: socket.name, toName: target.name,
+    timer: setTimeout(() => expireInvite(key), TEAM_INVITE_MS)
+  });
+  send(target, { type: "team_invite_in", from: socket.uid, name: socket.name, ttl: TEAM_INVITE_MS });
+  send(socket, { type: "team_invite_sent", to, name: target.name });
+}
+
+function onTeamAccept(socket, msg) {
+  if (!socket.uid) return;
+  const from = String(msg.from);
+  const inv = takeInvite(inviteKey(from, socket.uid));
+  if (!inv) return teamFail(socket, "INVITE EXPIRED");
+  const host = online.get(from);
+  if (!host) return teamFail(socket, "PLAYER IS OFFLINE");
+  if (teamOf.has(socket.uid)) return teamFail(socket, "YOU ARE ALREADY IN A TEAM");
+  let team = teams.get(teamOf.get(from));
+  if (team && team.members.length >= TEAM_MAX) return teamFail(socket, "TEAM IS FULL");
+
+  if (!team) {   // the inviter had no team yet: he becomes the leader of a new one
+    team = { id: nextTeamId++, leader: from, members: [from], names: new Map([[from, host.name]]) };
+    teams.set(team.id, team);
+    teamOf.set(from, team.id);
+  }
+  team.members.push(socket.uid);
+  team.names.set(socket.uid, socket.name);
+  teamOf.set(socket.uid, team.id);
+
+  // every other invite that was waiting for me is void now
+  for (const [k, i] of [...teamInvites]) {
+    if (i.to !== socket.uid) continue;
+    takeInvite(k);
+    send(socket, { type: "team_invite_gone", from: i.from });
+    send(online.get(i.from), { type: "team_invite_result", to: i.to, name: i.toName, result: "busy" });
+  }
+
+  broadcastTeam(team);
+  for (const u of team.members) teamEvent(u, u === socket.uid ? "YOU JOINED " + host.name + "'S TEAM" : socket.name + " JOINED THE TEAM");
+}
+
+function onTeamDecline(socket, msg) {
+  if (!socket.uid) return;
+  const from = String(msg.from);
+  const inv = takeInvite(inviteKey(from, socket.uid));
+  if (!inv) return;
+  send(online.get(from), { type: "team_invite_result", to: socket.uid, name: socket.name, result: "declined" });
+}
+
+// removes a player from his team (he left, or he has been offline too long)
+function leaveTeam(uid, why) {
+  const team = teams.get(teamOf.get(uid));
+  if (!team) return;
+  const name = team.names.get(uid) || "A PLAYER";
+  team.members = team.members.filter(u => u !== uid);
+  teamOf.delete(uid);
+  const me = online.get(uid);
+  send(me, teamPayload(null));
+  if (why === "left") teamEvent(uid, "YOU LEFT THE TEAM");
+
+  if (team.members.length < 2) {   // a team of one is not a team
+    for (const u of team.members) {
+      teamOf.delete(u);
+      send(online.get(u), teamPayload(null));
+      teamEvent(u, "TEAM DISBANDED");
+    }
+    teams.delete(team.id);
+    return;
+  }
+  if (team.leader === uid) team.leader = team.members[0];
+  broadcastTeam(team);
+  for (const u of team.members) teamEvent(u, name + (why === "offline" ? " WENT OFFLINE" : " LEFT THE TEAM"));
+}
+function onTeamLeave(socket) { if (socket.uid) leaveTeam(socket.uid, "left"); }
+
+// a player has been gone past the grace time: drop his seat and the invites that involve him
+function teamPlayerGone(uid) {
+  if (online.has(uid)) return;   // he came back
+  for (const [k, i] of [...teamInvites]) {
+    if (i.from !== uid && i.to !== uid) continue;
+    takeInvite(k);
+    if (i.to === uid) send(online.get(i.from), { type: "team_invite_result", to: uid, name: i.toName, result: "offline" });
+    else send(online.get(i.to), { type: "team_invite_gone", from: uid });
+  }
+  leaveTeam(uid, "offline");
+}
+
+// TEAM HEALTH: a few times a second every team gets { team_hp, hp: { uid: percent } } (-1 = offline).
+// It is only sent when something changed, so a calm team costs nothing.
+const TEAM_HP_MS = 400;
+setInterval(() => {
+  for (const team of teams.values()) {
+    const hp = {};
+    let key = "";
+    for (const u of team.members) {
+      const s = online.get(u);
+      const v = s ? Math.round(Math.max(0, s.hp) / (s.maxHp || 100) * 100) : -1;
+      hp[u] = v;
+      key += u + ":" + v + ",";
+    }
+    if (key === team.hpKey) continue;
+    team.hpKey = key;
+    for (const u of team.members) send(online.get(u), { type: "team_hp", hp });
+  }
+}, TEAM_HP_MS);
+
 let nextId = 1;
 
 // ---------------------------------------------------------------
@@ -1211,6 +1400,11 @@ wss.on("connection", (socket) => {
     // the client sends this on login so the server knows which uid this socket belongs to
     if (msg.type === "hello") { onHello(socket, msg); return; }
     if (msg.type === "presence_query") { onPresenceQuery(socket, msg); return; }
+    if (msg.type === "team_online_query") { onTeamOnlineQuery(socket, msg); return; }
+    if (msg.type === "team_invite") { onTeamInvite(socket, msg); return; }
+    if (msg.type === "team_accept") { onTeamAccept(socket, msg); return; }
+    if (msg.type === "team_decline") { onTeamDecline(socket, msg); return; }
+    if (msg.type === "team_leave") { onTeamLeave(socket); return; }
 
     if (msg.type === "call-invite") onCallInvite(socket, msg.to);
     if (msg.type === "call-accept") onCallAccept(socket);
@@ -1262,6 +1456,7 @@ wss.on("connection", (socket) => {
       recentWorld.set(socket.uid, { world: socket.world, at: Date.now() });   // so he can come back to this world
     }
     boardDirty = true;   // he leaves the board
+    if (socket.uid) { const gone = socket.uid; setTimeout(() => teamPlayerGone(gone), TEAM_GRACE_MS); }   // team seat is kept for a while
     const call = calls.get(socket.id);
     if (call) endCall(call, "call-ended");   // the other player is not left stuck on "Ringing"
     broadcast({ type: "leave", id: socket.id }, null, socket.world);

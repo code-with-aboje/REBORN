@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/hud.css">  
 <link rel="stylesheet" href="css/battle.css">
 <link rel="stylesheet" href="css/notify.css">
+<link rel="stylesheet" href="css/team.css">
 <link rel="preload" as="image" href="/loading-bg.webp" fetchpriority="high">
 <style>
   /* start-screen spinner (shown on tap, before the fox loading loop) */
@@ -116,6 +117,27 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
   }
   #ffLoad.fail .ff-fill { background: linear-gradient(180deg, #ffc2c2, #ff4c4c 60%, #a01414); box-shadow: 0 0 12px #ff4c4c; }
   #ffLoad.fail .ff-title { color: #ffd0d0; }
+
+  /* GOLDEN SPARK at the tip of the bar (moved by paint() in the script below).
+     It lives in .ff-barwrap, outside .ff-bar, because the bar clips (overflow:hidden) */
+  #ffLoad .ff-barwrap { position: relative; }
+  #ffLoad .ff-spark { position: absolute; top: 50%; left: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #ffLoad .ff-spark.on { opacity: 1; }
+  #ffLoad.fail .ff-spark { display: none; }
+  #ffLoad .ff-spark i { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); border-radius: 50%; }
+  #ffLoad .sp-core { width: clamp(7px, 1.3vh, 10px); height: clamp(7px, 1.3vh, 10px); background: #fff;
+    box-shadow: 0 0 3px 1px rgba(255, 214, 120, .9); }
+  #ffLoad .sp-h { width: clamp(46px, 9vh, 76px); height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, transparent, #fff 50%, transparent); animation: spTwinkle .5s ease-in-out infinite alternate; }
+  #ffLoad .sp-v { width: 2px; height: clamp(16px, 3vh, 26px); border-radius: 2px;
+    background: linear-gradient(180deg, transparent, #fff 50%, transparent); animation: spTwinkle .5s ease-in-out .25s infinite alternate; }
+  /* little embers that fly off the tip (--dx / --dy = where each one goes, --t = how long, --d = delay) */
+  #ffLoad .ff-spark b { position: absolute; left: 0; top: 0; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; border-radius: 50%;
+    background: #ffd36a; box-shadow: 0 0 2px 1px rgba(255, 170, 30, .8); opacity: 0;
+    animation: spFly var(--t, .8s) ease-out var(--d, 0s) infinite; }
+  @keyframes spTwinkle { from { opacity: .45; transform: translate(-50%, -50%) scale(.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } }
+  @keyframes spFly     { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #ffLoad .ff-spark *, #ffLoad .ff-spark b { animation: none; } #ffLoad .ff-spark b { display: none; } }
 </style>
 </head>
 <body>
@@ -297,6 +319,25 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
 
 <button id="bankBtn" aria-label="bank">$</button>
 
+<!-- TEAM UP: button in the top-left row. The dropdown opens under it (logic in js/team.js) -->
+<button id="teamBtn" aria-label="team up">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 20c.4-3.6 3-5.6 6.2-5.6s5.8 2 6.2 5.6"/><path d="M16.5 4.9a3.2 3.2 0 0 1 0 6.2"/><path d="M18.5 14.7c1.6.8 2.5 2.4 2.7 5.3"/></svg>
+  <i id="teamBadge" hidden></i>
+</button>
+<div id="teamDrop" hidden>
+  <div class="td-head"><span class="td-title">TEAM UP</span><span class="td-count" id="teamCount"></span></div>
+  <div class="td-squad" id="teamSquad" hidden>
+    <div class="td-sub">YOUR TEAM</div>
+    <div id="teamMembers"></div>
+    <button class="td-leave" id="teamLeave" type="button">LEAVE TEAM</button>
+  </div>
+  <div class="td-search"><input id="teamSearch" type="search" placeholder="Search friends" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24"></div>
+  <div class="td-sub">ONLINE FRIENDS</div>
+  <div id="teamList"></div>
+</div>
+<!-- TEAM PANEL: your teammates (name + health), shown on the left while you are in a team -->
+<div id="teamPanel" hidden></div>
+
 <!-- UPDATE BELL: turns red when an update is ready (logic in js/updates.js) -->
 <button id="notifyBtn" aria-label="notifications">
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -324,6 +365,12 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
 <label for="fullscreen"> fullscreen</label>
 <button id="fsBtn"  aria-label="fullscreen">FS</button>
 </div>
+
+<!-- MAIL: opens the full screen mail page (logic in js/team.js). Sits just left of FS. -->
+<button id="mailBtn" aria-label="mail">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6.5L20.5 7"/></svg>
+  <i id="mailDot" hidden></i>
+</button>
     
     <!-- BAG -->
     <button id="micBtn" aria-label="microphone"></button>
@@ -425,6 +472,17 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
   <!-- PORTALS -->
   <div id="portalFrame">
     <iframe src="portal.html" title="Portals"></iframe>
+  </div>
+
+  <!-- MAIL: full screen page for information and notifications (logic in js/team.js) -->
+  <div id="mailScreen">
+    <div id="mailTop">
+      <span id="mailTitle">MAIL</span>
+      <button class="ml-tool" id="mailReadAll" type="button">READ ALL</button>
+      <button class="ml-tool" id="mailClear" type="button">CLEAR</button>
+      <button id="mailClose" type="button" aria-label="close">&times;</button>
+    </div>
+    <div id="mailList"></div>
   </div>
 
   <!-- MINI CALL -->
@@ -706,14 +764,25 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
       <div class="ff-title" id="ffTitle">LOADING...</div>
       <div class="ff-pct" id="ffPct">0%</div>
     </div>
-    <div class="ff-bar"><div class="ff-fill" id="ffFill"></div></div>
+    <div class="ff-barwrap">
+      <div class="ff-bar"><div class="ff-fill" id="ffFill"></div></div>
+      <div class="ff-spark" id="ffSpark" aria-hidden="true">
+        <i class="sp-h"></i><i class="sp-v"></i><i class="sp-core"></i>
+        <b style="--dx:-30px;--dy:-12px;--t:.8s;--d:0s"></b>
+        <b style="--dx:-44px;--dy:6px;--t:1s;--d:.15s"></b>
+        <b style="--dx:-22px;--dy:14px;--t:.7s;--d:.3s"></b>
+        <b style="--dx:-14px;--dy:-15px;--t:.9s;--d:.45s"></b>
+        <b style="--dx:-52px;--dy:-8px;--t:1.1s;--d:.6s"></b>
+        <b style="--dx:-36px;--dy:12px;--t:.85s;--d:.75s"></b>
+      </div>
+    </div>
   </div>
 </div>
 <script>
 // FF-style loading bar. game.js reports real progress with setLoadProgress(0..1) and, when the world is
 // ready, waits for ffLoadFinish() (bar fills to 100%, window disappears) before it starts the intro.
 (function () {
-  var el = document.getElementById("ffLoad"), fill = document.getElementById("ffFill");
+  var el = document.getElementById("ffLoad"), fill = document.getElementById("ffFill"), spark = document.getElementById("ffSpark");
   var pct = document.getElementById("ffPct"), title = document.getElementById("ffTitle");
   var target = 0, shown = 0, active = false, finishing = false, last = 0, waiters = [];
 
@@ -722,6 +791,8 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
   function paint() {
     fill.style.width = (shown * 100).toFixed(1) + "%";
     pct.textContent = Math.round(shown * 100) + "%";
+    spark.style.left = (shown * 100).toFixed(1) + "%";                   // the golden spark rides the tip of the fill
+    spark.classList.toggle("on", shown > 0.004 && shown < 0.995);        // hidden at 0% and when the bar is full
   }
   function done() {
     active = false; finishing = false; el.hidden = true;
@@ -779,6 +850,7 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
 <script src="js/settings.js"></script>
 <script src="js/updates.js"></script>
 <script src="js/emotes.js"></script>
+<script src="js/team.js"></script>
 <script>
 // slide-down message notification, shown when the social panel is closed
 (function () {

@@ -130,6 +130,12 @@ input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-a
 .spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .7s linear infinite;display:inline-block;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 .btn.loading{opacity:.7;pointer-events:none}
+/* skeleton loaders: grey shimmer until the cards / images are ready */
+.sk::after,.art.ld::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,#ffffff14,transparent);animation:skSlide 1.3s infinite}
+@keyframes skSlide{to{transform:translateX(100%)}}
+.card.sk{position:relative;min-height:190px;background:var(--raise)}
+.art.ld img{opacity:0}
+.card .foot .row{display:flex;gap:6px}
 .btn.loading::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .7s linear infinite}
 </style>
 </head>
@@ -182,13 +188,16 @@ const SECTIONS = [
   { id: "events", label: "Events" },
   { id: "settings", label: "Settings" },
 ];
-const SHOP_TABS = { skins: "Outfits", characters: "Characters", weapons: "Weapons", emotes: "Emotes", topup: "Top-up" };
+const SHOP_TABS = { skins: "Outfits", characters: "Characters", weapons: "Weapons", emotes: "Emotes", packs: "Packs", topup: "Top-up" };
 const SHOP_NOTE = {
   skins: "Skins players can buy and equip.", characters: "Operators with stats and a signature power.",
   weapons: "Guns grouped by type, with damage, range and fire rate.", emotes: "Short animations players can show off.",
+  packs: "Bundles of items (medkits, grenades, ammo) players buy with Tokens or DC. Grouped by type in the shop.",
   topup: "Token packs players buy with real money. Price is in naira.",
 };
-const SINGULAR = { skins: "outfit", characters: "character", weapons: "weapon", emotes: "emote", topup: "pack" };
+const SINGULAR = { skins: "outfit", characters: "character", weapons: "weapon", emotes: "emote", packs: "pack", topup: "pack" };
+// pack types shown on the left of the shop's Packs tab. Add a new type here AND in shop.html (PACK_GROUPS), same id.
+const PACK_KINDS = [["health","Health"],["grenades","Grenades"],["ammo","Ammo"]];
 const WEAPON_KINDS = [["ar","Assault rifle"],["smg","Submachine gun"],["lmg","Light machine gun"],["sniper","Sniper rifle"],["shotgun","Shotgun"],["pistol","Pistol"]];
 const ONLINE_MS = 2 * 60 * 1000;   // a player counts as online if seen in the last 2 minutes
 
@@ -369,6 +378,7 @@ async function drawShop(view, top, tab) {
   top.append(add);
   view.append(Object.assign(el("div"), { id: "status" }));
   const grid = el("div", "cards"); grid.id = "grid"; view.append(grid);
+  for (let i = 0; i < 6; i++) grid.append(el("div", "card sk"));   // skeleton cards until the list arrives
   await loadItems();
 }
 
@@ -399,7 +409,13 @@ function drawCards() {
     const card = el("div", "card" + (it.is_active ? "" : " off"));
     card.style.setProperty("--c", it.color || "#ffd21a");
     const art = el("div", "art");
-    if (it.img) { const im = el("img"); im.alt = ""; im.src = assetUrl(it.img); im.onerror = () => im.remove(); art.append(im); }
+    if (it.img) {
+      art.classList.add("ld");   // shimmer until the picture is ready
+      const im = el("img"); im.alt = "";
+      im.onload = () => art.classList.remove("ld");
+      im.onerror = () => { im.remove(); art.classList.remove("ld"); };
+      im.src = assetUrl(it.img); art.append(im);
+    }
     if (it.tag) art.append(el("span", "tag", it.tag));
     const sub = it.category === "topup" ? fmt(it.stats && it.stats.t) + " T + " + fmt(it.stats && it.stats.b) + " bonus" : it.sub;
     const body = el("div", "body");
@@ -407,7 +423,9 @@ function drawCards() {
     const foot = el("div", "foot");
     foot.append(el("span", "price", money(it)));
     const edit = el("button", "btn mini", "Edit"); edit.onclick = () => openDrawer(it);
-    foot.append(edit);
+    const del = el("button", "btn mini danger", "Delete"); del.onclick = () => deleteItem(it);
+    const row = el("span", "row"); row.append(edit, del);
+    foot.append(row);
     body.append(foot);
     card.append(art, body);
     grid.append(card);
@@ -430,6 +448,9 @@ function formHTML(cat) {
   h += `<div class="two">${fld("sort", "Sort order", 'type="number" step="1"')}<label>Visibility<span style="display:block;margin-top:12px;color:#fff"><input id="f_active" type="checkbox">Show in shop</span></label></div>`;
   if (cat === "weapons") h += `<div class="group"><h4>Weapon</h4><label>Type<select id="f_kind">${WEAPON_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
     <div class="three">${fld("dmg", "Damage", 'type="number" min="0" max="100"')}${fld("rng", "Range", 'type="number" min="0" max="100"')}${fld("rate", "Fire rate", 'type="number" min="0" max="100"')}</div></div>`;
+  if (cat === "packs") h += `<div class="group"><h4>Pack</h4><label>Type (the list on the left of the shop)<select id="f_kind">${PACK_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
+    ${fld("qty", "Items in this pack", 'type="number" min="1" step="1" placeholder="e.g. 5"')}
+    <p class="note-line">Set a Token price, a DC price, or both.</p></div>`;
   if (cat === "characters") h += `<div class="group"><h4>Stats</h4><div class="three">${fld("str", "Strength", 'type="number" min="0" max="100"')}${fld("spd", "Speed", 'type="number" min="0" max="100"')}${fld("def", "Defense", 'type="number" min="0" max="100"')}</div></div>
     <div class="group"><h4>Signature power</h4>${fld("pn", "Power name", 'maxlength="40"')}${fld("pd", "Description", 'maxlength="120"')}${fld("pi", "Power image", "")}</div>`;
   return h;
@@ -449,6 +470,7 @@ function openDrawer(it) {
     set("pn", it?.power?.n); set("pd", it?.power?.d); set("pi", it?.power?.img);
   }
   if (tab === "topup") { set("tok", it?.stats?.t ?? 0); set("bonus", it?.stats?.b ?? 0); }
+  if (tab === "packs") { set("kind", it?.kind || PACK_KINDS[0][0]); set("qty", it?.stats?.q ?? 1); }
   $("#dTitle").textContent = (it ? "Edit " : "Add ") + SINGULAR[tab];
   $("#dSave").textContent = "Save item";
   $("#dDelete").hidden = !it;
@@ -471,6 +493,10 @@ async function saveItem() {
     item.power = v("pn") ? { n: v("pn"), d: v("pd"), img: v("pi") } : null;
   }
   if (tab === "topup") item.stats = { t: n("tok"), b: n("bonus") };
+  if (tab === "packs") {
+    item.kind = v("kind"); item.stats = { q: n("qty") || 1 };
+    if (!item.price && !item.price_dc) return say("Set a Token price, a DC price, or both.", true);   // packs are never free
+  }
   if (tab === "emotes") item.model_url = v("model").replace(/\s+/g, "").replace(/^\/+/, "") || null;
   try {
     busy(true);
@@ -481,13 +507,16 @@ async function saveItem() {
   } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
 
-async function deleteItem() {
-  if (!editing || !confirm("Delete " + (editing.name || "this item") + "? This cannot be undone.")) return;
+// Works from the Delete button on a card, or from the one inside the editor.
+// The shop reads the same table, so a deleted item is gone from the shop too.
+async function deleteItem(it) {
+  it = it || editing;
+  if (!it || !confirm("Delete " + (it.name || "this item") + "? It will be removed from the shop for everyone. This cannot be undone.")) return;
   try {
     busy(true);
-    const name = editing.name;
-    await rpc("admin_delete", { item_id: editing.id });
-    await logShop("deleted", { name, category: editing.category, price: editing.price });
+    const name = it.name;
+    await rpc("admin_delete", { item_id: it.id });
+    await logShop("deleted", { name, category: it.category, price: it.price });
     closeDrawer(); say(name ? "Deleted " + name + "." : "Deleted."); await loadItems();
   } catch (e) { e.code ? lock(e.message) : say(e.message, true); } finally { busy(false); }
 }
@@ -635,7 +664,7 @@ $("#lockBtn").onclick = () => lock("");
 $("#dClose").onclick = closeDrawer;
 $("#scrim").onclick = closeDrawer;
 $("#dSave").onclick = () => (mod ? saveModeration() : saveItem());
-$("#dDelete").onclick = deleteItem;
+$("#dDelete").onclick = () => deleteItem(editing);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#drawer").hidden) closeDrawer(); });
 window.addEventListener("hashchange", () => { if (!$("#app").hidden) drawView(); });
 
