@@ -3,9 +3,9 @@ const FRAMES = 14;
 const SIZE = 50;
 const TIME = 450;
 const SHEETS = {
-  legs:  "/hitmarker_hit_sheet.png",
-  chest: "/hitmarker_crit_sheet.png",
-  head:  "/hitmarker_kill_sheet.png"
+  legs:  "/hitmarker_hit_sheet.webp",
+  chest: "/hitmarker_crit_sheet.webp",
+  head:  "/hitmarker_kill_sheet.webp"
 };
 
 const markers = {};   // one wrapper per zone, created up front

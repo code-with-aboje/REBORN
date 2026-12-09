@@ -10,8 +10,8 @@ const ICON_SIZE = 130;       // px on screen
 const ICON_OFFSET_Y = -95;   // px from crosshair centre
 const PATH = "/";
 const SHEETS = {
-  head: "kill_icon_headshot_sheet.png",
-  body: "kill_icon_body_sheet.png"
+  head: "kill_icon_headshot_sheet.webp",
+  body: "kill_icon_body_sheet.webp"
 };
 
 const DURATION = (FRAMES / FPS) * 1000;
