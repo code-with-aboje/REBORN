@@ -77,11 +77,15 @@ if (socialNode) new MutationObserver(() => {
   else if (pendingIncoming) window.dispatchEvent(new CustomEvent("call-state", { detail: pendingIncoming }));   // panel closed while ringing: mini box takes over
 }).observe(socialNode, { attributes: true, attributeFilter: ["class"] });
 
+const CALL_FORWARD = new Set(["incoming-call", "ringing", "call-accepted", "call-declined",
+                              "call-timeout", "call-failed", "call-ended"]);
 const onSocketCallMsg = ev => {
+  // only call messages are parsed here. Every other message (movement 20x a second, the whole world on join)
+  // is parsed once, in onSocketMessage, instead of twice
+  const head = typeof ev.data === "string" ? /^\{"type":"([a-z-]+)"/.exec(ev.data) : null;
+  if (!head || !CALL_FORWARD.has(head[1])) return;
   const m = JSON.parse(ev.data);
-  const forward = ["incoming-call", "ringing", "call-accepted", "call-declined",
-                   "call-timeout", "call-failed", "call-ended"];
-  if (forward.includes(m.type)) {
+  {
     pendingIncoming = m.type === "incoming-call" ? m : null;
     window.dispatchEvent(new CustomEvent("call-state", { detail: m }));   // mini box listens for this
     if (panelOpen()) hideMini();   // panel open: the middle shows the call, not the mini box
@@ -570,6 +574,28 @@ function handleBuildMsg(msg) {
   else if (msg.type === "paint") netPaint(msg);
 }
 
+// one other player's movement (from a "states" batch)
+function applyState(msg) {
+  let o = others[msg.id];
+  if (!o) {
+    o = new Character(scene, "other" + msg.id);
+    others[msg.id] = o;
+    o.load(false);
+  }
+  const revived = o.awaitingRespawn;   // first position after respawn
+  o.applyNet(msg);
+  if (revived) {
+    o.awaitingRespawn = false;
+    o.dead = false;
+    o.culled = false;             // tickOthers hides him again if he is too far
+    o.placed = false;             // jump to the new spot, don't slide from the old one
+    o.tick(0);
+    if (o.group) o.group.setEnabled(true);   // the kill message switched him off
+  }
+  otherNet[msg.id] = msg;   // kept for proximity voice
+  if (msg.name) setNameTag(msg.id, msg.name);
+}
+
 const onSocketMessage = (e) => {
   lastRecvAt = Date.now();   // any message proves the connection is alive (see the reconnect code)
   const msg = JSON.parse(e.data);
@@ -620,26 +646,9 @@ if (msg.type === "heal") { window.HUD?.setPlayer({ health: Math.round(msg.hp / (
 if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   if (!scene) return;
 
-  if (msg.type === "state") {
-    let o = others[msg.id];
-    if (!o) {
-      o = new Character(scene, "other" + msg.id);
-      others[msg.id] = o;
-      o.load(false);
-    }
-    const revived = o.awaitingRespawn;   // first position after respawn
-    o.applyNet(msg);
-    if (revived) {
-      o.awaitingRespawn = false;
-      o.dead = false;
-      o.culled = false;             // tickOthers hides him again if he is too far
-      o.placed = false;             // jump to the new spot, don't slide from the old one
-      o.tick(0);
-      o.group.setEnabled(true);     // the kill message switched him off
-    }
-    otherNet[msg.id] = msg;   // kept for proximity voice
-    if (msg.name) setNameTag(msg.id, msg.name);
-  }
+  // movement: the server sends one batch 20 times a second (only the players near us that moved)
+  if (msg.type === "states") { for (const st of msg.list) applyState(st); return; }
+  if (msg.type === "state") { applyState(msg); return; }
 
   if (msg.type === "dc_tag") { setDcTag(msg.id, msg.amount); return; }
   if (msg.type === "net") { setNetTag(msg.id, !!msg.bad); return; }   // server says his connection is bad / fine again
@@ -1906,7 +1915,8 @@ async function loadWorld() {
 
 // ---------------------------------------------------------------
 //  DISTANCE CULLING for other players (skinned + animated models are the most expensive thing on screen)
-//  The server already stops sending players beyond its VIEW_RANGE (120 m in server.js), so keep
+//  The server already stops sending players beyond its VIEW_RANGE (120 m in server.js) and sends only the
+//  closest MAX_SEEN (40) players, so there are never more than 40 bodies here. Keep
 //  CULL_HIDE below that, or this never kicks in. Far players are not dropped, just updated less often.
 // ---------------------------------------------------------------
 const CULL_FADE_START = 80;     // m: players start to fade out here...

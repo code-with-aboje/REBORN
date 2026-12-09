@@ -150,7 +150,7 @@ const httpServer = http.createServer(async (req, res) => {
   res.writeHead(200, { "Content-Type": "text/plain" });
   res.end("ok");
 });
-const wss = new WebSocketServer({ server: httpServer });
+const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024 });   // no single message bigger than 64 KB (a voice handshake is at most 12 KB)
 httpServer.listen(process.env.PORT || 8080);
 
 // ---------------------------------------------------------------
@@ -361,6 +361,13 @@ try {
   console.log("loaded", builds.size, "pieces from", BUILD_FILE);
 } catch (e) { /* no save file yet */ }
 
+// the "build_all" message every new player gets, built once and reused until a piece changes (like paintCache)
+let buildCache = null;
+function buildAllMsg() {
+  if (!buildCache) buildCache = JSON.stringify({ type: "build_all", pieces: [...builds.values()] });
+  return buildCache;
+}
+
 let saveTimer = null;
 function saveBuilds() {
   if (saveTimer) return;
@@ -528,28 +535,95 @@ function bountyTo(viewer, who) {
   if (who.portal) viewer.send(JSON.stringify({ type: "portal_open", id: who.id, ...who.portal }));   // his open portal too
   if (who.netBad) viewer.send(JSON.stringify({ type: "net", id: who.id, bad: true }));             // his red network bar too
 }
-// ---- range filter: a player's movement only goes to players who are near him ----
-const VIEW_RANGE = 120;                 // metres. Raise it to see farther, lower it to save bandwidth
+// ---------------------------------------------------------------
+//  MOVEMENT TICK: moves are NOT passed on one by one any more.
+//  Each player's latest move is remembered, and 20 times a second every player gets ONE message
+//  ({ type:"states", list:[...] }) with the players near him that moved since the last tick.
+//  Each player only gets the MAX_SEEN closest players (a crowd of 300 can't melt anyone's game or the server).
+//  The grid means only players in the 9 cells around you are checked, not everybody on the server.
+// ---------------------------------------------------------------
+const VIEW_RANGE = 120;          // metres. Raise it to see farther, lower it to save bandwidth (also the grid cell size)
 const VIEW2 = VIEW_RANGE * VIEW_RANGE;
-function sendState(state, from) {
-  const out = JSON.stringify(state);
+const STATE_TICK_MS = 50;        // 20 Hz: how often movement goes out
+const SEEN_TICK_MS = 250;        // how often "who is closest to whom" is worked out again
+const MAX_SEEN = 40;             // each player sees (and gets movement from) at most this many of the closest players
+const SEEN_STICKY = 10;          // metres: players you already see count as this much closer, so the edge of the list doesn't flicker
+const SLOW_CLIENT = 256 * 1024;  // bytes still waiting to go out: above this a player skips movement ticks until he catches up
+const MOVE_MAX_BYTES = 4096;     // a move message bigger than this is ignored
+let seenAt = 0;
+
+// works out, for every player with a position, which players he sees. Sends "leave" for the ones he stops seeing
+function updateSeen() {
+  const grid = new Map();   // world -> Map("cx,cz" -> sockets)
   for (const c of wss.clients) {
-    if (c === from || c.readyState !== 1 || c.world !== from.world || !c.pos || !c.seen) continue;
-    const dx = c.pos.x - from.pos.x, dz = c.pos.z - from.pos.z;
-    if (dx * dx + dz * dz <= VIEW2) {
-      if (!c.seen.has(from.id)) { c.seen.add(from.id); bountyTo(c, from); }   // he just came into c's view
-      c.send(out);
-      if (!from.seen.has(c.id)) {                 // a player standing still comes into view
-        from.seen.add(c.id);
-        if (c.lastState) from.send(JSON.stringify(c.lastState));
-        bountyTo(from, c);
+    if (c.readyState !== 1 || !c.pos) continue;
+    let g = grid.get(c.world);
+    if (!g) grid.set(c.world, g = new Map());
+    const k = Math.floor(c.pos.x / VIEW_RANGE) + "," + Math.floor(c.pos.z / VIEW_RANGE);
+    let arr = g.get(k);
+    if (!arr) g.set(k, arr = []);
+    arr.push(c);
+  }
+  for (const v of wss.clients) {
+    if (v.readyState !== 1 || !v.seen || !v.pos) continue;   // no position (dead, changing world): keep what he sees for now
+    const g = grid.get(v.world);
+    const cx = Math.floor(v.pos.x / VIEW_RANGE), cz = Math.floor(v.pos.z / VIEW_RANGE);
+    const cand = [];
+    if (g) {
+      for (let ix = cx - 1; ix <= cx + 1; ix++) {
+        for (let iz = cz - 1; iz <= cz + 1; iz++) {
+          const arr = g.get(ix + "," + iz);
+          if (!arr) continue;
+          for (const c of arr) {
+            if (c === v) continue;
+            const dx = c.pos.x - v.pos.x, dz = c.pos.z - v.pos.z, d2 = dx * dx + dz * dz;
+            if (d2 > VIEW2) continue;
+            const d = Math.sqrt(d2);
+            cand.push({ id: c.id, key: v.seen.has(c.id) ? d - SEEN_STICKY : d });
+          }
+        }
       }
-    } else {
-      if (c.seen.delete(from.id)) c.send(JSON.stringify({ type: "leave", id: from.id }));
-      if (from.seen.delete(c.id)) from.send(JSON.stringify({ type: "leave", id: c.id }));
     }
+    if (cand.length > MAX_SEEN) { cand.sort((a, b) => a.key - b.key); cand.length = MAX_SEEN; }
+    const next = new Set();
+    for (const e of cand) next.add(e.id);
+    for (const id of v.seen) {
+      if (next.has(id)) continue;
+      const t = byId.get(id);
+      if (!t) continue;                                                        // disconnected: he already got the "leave"
+      if (t.world === v.world && !t.pos && t.corpse) { next.add(id); continue; }   // dead / respawning: keep him, so his body isn't rebuilt
+      if (t.world === v.world) send(v, { type: "leave", id });                // out of range, or no longer one of the closest
+    }
+    for (const id of next) {
+      if (v.seen.has(id)) continue;
+      const t = byId.get(id);
+      if (!t) continue;
+      (v.fresh || (v.fresh = new Set())).add(id);   // he just came into view: send his state on this tick even if he stands still
+      bountyTo(v, t);
+    }
+    v.seen = next;
   }
 }
+
+function stateTick() {
+  const now = Date.now();
+  if (now - seenAt >= SEEN_TICK_MS) { seenAt = now; updateSeen(); }
+  for (const c of wss.clients) if (c.dirty && c.lastState) c.stateStr = JSON.stringify(c.lastState);   // once per mover, not once per viewer
+  for (const v of wss.clients) {
+    if (v.readyState !== 1 || !v.seen || !v.seen.size) continue;
+    if (v.bufferedAmount > SLOW_CLIENT) continue;   // he can't keep up: skip this tick (the next one has newer positions anyway)
+    const parts = [];
+    for (const id of v.seen) {
+      const t = byId.get(id);
+      if (!t || !t.lastState || !t.stateStr) continue;
+      if (t.dirty || (v.fresh && v.fresh.has(id))) parts.push(t.stateStr);
+    }
+    v.fresh = null;
+    if (parts.length) v.send('{"type":"states","list":[' + parts.join(",") + "]}");
+  }
+  for (const c of wss.clients) c.dirty = false;
+}
+setInterval(stateTick, STATE_TICK_MS);
 
 // sends to everyone, or only to players in `world` when a world is given
 function broadcast(obj, except = null, world = null) {
@@ -1045,7 +1119,7 @@ wss.on("connection", (socket) => {
   console.log("player connected:", socket.id);
   socket.seen = new Set();
   socket.send(JSON.stringify({ type: "welcome", id: socket.id, version: SERVER_VERSION }));
-  socket.send(JSON.stringify({ type: "build_all", pieces: [...builds.values()] }));   // everything built so far
+  socket.send(buildAllMsg());   // everything built so far (cached, not rebuilt for every player)
   sendPaintAll(socket);   // and all the grass and mud
   for (const c of wss.clients) {
     if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
@@ -1061,11 +1135,12 @@ wss.on("connection", (socket) => {
     if (msg.type === "move") {
       if (overLimit(socket, "moveWin", MOVE_MAX_PER_SEC)) return;   // too many moves this second: drop it
       if (socket.corpse) return;                                 // dead body: old moves must not bring it back
+      if (data.length > MOVE_MAX_BYTES) return;                  // a normal move is a few hundred bytes
       if (!num(msg.x) || !num(msg.y) || !num(msg.z)) return;   // ignore bad positions
       socket.pos = { x: msg.x, y: msg.y, z: msg.z };
-      const state = { ...msg, type: "state", id: socket.id, name: socket.name || "" };
-      socket.lastState = state;   // remembered, so players arriving later can see him
-      sendState(state, socket);
+      socket.lastState = { ...msg, type: "state", id: socket.id, name: socket.name || "" };   // remembered, so players arriving later can see him
+      socket.dirty = true;                                       // goes out on the next movement tick (see MOVEMENT TICK)
+      return;
     }
 
     // the player went through a portal into another world
@@ -1117,6 +1192,7 @@ wss.on("connection", (socket) => {
       const p = cleanPiece(msg.piece);
       if (p && (builds.has(p.uid) || builds.size < MAX_PIECES)) {
         builds.set(p.uid, p);
+        buildCache = null;
         saveBuilds();
         broadcast({ type: "build_set", piece: p }, socket);
       }
@@ -1124,6 +1200,7 @@ wss.on("connection", (socket) => {
     if (msg.type === "paint") onPaint(socket, msg);   // grass and mud strokes (works when dead, like building)
     if (msg.type === "build_del" && typeof msg.uid === "string") {
       if (builds.delete(msg.uid)) {
+        buildCache = null;
         saveBuilds();
         broadcast({ type: "build_del", uid: msg.uid }, socket);
       }
