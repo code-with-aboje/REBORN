@@ -2275,7 +2275,7 @@ function updateInteract() {
     if (d < best) {
       best = d;
       // def.actions (optional) lists more buttons for that object, e.g. actions: ["pickup", "open"]
-      nearby = { key: "def:" + def.id, kind: "def", def, actions: def.actions || ["pickup"] };
+    if (d < best) { best = d; nearby = { key: "ground:" + uid, kind: "ground", uid, data: gn.d, actions: ["pickup"], title: "ITEM", dist: d }; }
     }
   }
   for (const [uid, gn] of groundNodes) {
@@ -2286,7 +2286,7 @@ function updateInteract() {
   const key = nearby ? nearby.key : "";
   if (key === pickShown) return;
   pickShown = key;
-  window.InteractOrb?.set(key, nearby ? nearby.actions : []);
+  window.InteractOrb?.set(key, nearby ? nearby.actions : [], nearby ? { title: nearby.title, distance: nearby.dist.toFixed(1) } : null);
 }
 let pickBtn = null, pickShown = null;
 

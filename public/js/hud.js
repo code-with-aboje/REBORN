@@ -715,97 +715,133 @@
   };
 })();
 
-// INTERACT ORB: replaces the old "PICK ..." button (#btnPick keeps its place and becomes the orb).
-//   A small glowing core in the middle, and the action buttons float on a ring around it,
-//   styled like the other round action buttons.
-//   InteractOrb.set(key, ["pickup", "open", "place", "push"])   shows those buttons, [] hides the orb
-//   a tap fires window event "interact-action" with detail { action, key }
-//   the ring keeps one size for up to 4 buttons and only grows outward from the 5th
-//   to add a new action: add one entry to ACTIONS below (label + icon)
+// INTERACT WHEEL: the menu that opens when she is near something.
+// Styled like the in-game wheel: dark glass wedges with a cyan rim, the wedge under your finger turns green,
+// and the centre shows the object's name and distance.
+//   InteractOrb.set(key, ["pickup", "open", "push"], { title: "CRATE", distance: "1.8" })   shows the wheel
+//   InteractOrb.set(key, [], null)                                                          hides it
+//   a tap on a wedge fires window event "interact-action" with detail { action, key }
+//   to add an action: add one entry to ACTIONS below. The wedges always split the circle evenly.
 (function () {
-  const SVG = function (d) {
-    return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  const SVGI = function (d) {
+    return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
   };
   const ACTIONS = {
-    pickup: { label: "PICK UP", icon: SVG('<path d="M12 14V4M8 8l4-4 4 4M5 19h14"/>') },
-    open:   { label: "OPEN",    icon: SVG('<path d="M7 21V4h10v17M5 21h14M13.5 12.5h.01"/>') },
-    place:  { label: "PLACE",   icon: SVG('<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>') },
-    push:   { label: "PUSH",    icon: SVG('<path d="M4 12h12M12 7l5 5-5 5M20 5v14"/>') }
+    pickup:  { label: "PICK UP", icon: SVGI('<path d="M12 14V4M8 8l4-4 4 4M5 19h14"/>') },
+    open:    { label: "OPEN",    icon: SVGI('<path d="M7 21V4h10v17M5 21h14M13.5 12.5h.01"/>') },
+    place:   { label: "PLACE",   icon: SVGI('<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>') },
+    push:    { label: "PUSH",    icon: SVGI('<path d="M4 12h12M12 7l5 5-5 5M20 5v14"/>') },
+    pull:    { label: "PULL",    icon: SVGI('<path d="M11 6l-5 6 5 6M18 6l-5 6 5 6"/>') },
+    sit:     { label: "SIT",     icon: SVGI('<path d="M7 4v8h10M7 12v8"/>') },
+    inspect: { label: "INSPECT", icon: SVGI('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>') }
   };
-  const BTN = 54, GAP = 4, BASE_COUNT = 4;   // button size and space between buttons (px). Raise BTN for bigger buttons
-  const CORE = 24;                           // the small orb in the middle (px)
-  const BOX = 98;                            // the orb's own box: it stays this size, the ring spreads out from its centre
+
+  const SIZE = 210, C = SIZE / 2;     // wheel size in px, and its centre
+  const R_OUT = 100, R_IN = 52;       // outer and inner radius of the ring (px)
+  const GAP = 3;                      // gap between wedges (degrees)
+
+  // a point on the wheel. Angle 0 is straight up, going clockwise
+  function pt(r, deg) {
+    const a = (deg - 90) * Math.PI / 180;
+    return [C + r * Math.cos(a), C + r * Math.sin(a)];
+  }
+  function wedge(a1, a2) {
+    const p1 = pt(R_OUT, a1), p2 = pt(R_OUT, a2), p3 = pt(R_IN, a2), p4 = pt(R_IN, a1);
+    const big = a2 - a1 > 180 ? 1 : 0;
+    return "M" + p1 + " A" + R_OUT + " " + R_OUT + " 0 " + big + " 1 " + p2 +
+           " L" + p3 + " A" + R_IN + " " + R_IN + " 0 " + big + " 0 " + p4 + " Z";
+  }
 
   const css = document.createElement("style");
   css.textContent =
-    // the box is invisible and does not catch taps (except while you move HUD buttons around in edit mode)
-    "#btnPick.io-orb{background:none!important;border:none!important;box-shadow:none!important;padding:0;box-sizing:border-box;" +
-      "width:" + BOX + "px;height:" + BOX + "px;overflow:visible}" +
+    "#btnPick.io-orb{background:none!important;border:none!important;box-shadow:none!important;padding:0;overflow:visible;box-sizing:border-box}" +
     "body:not(.hud-editing) #btnPick.io-orb{pointer-events:none}" +
-    "#btnPick .io-ring{position:relative;width:100%;height:100%;pointer-events:none}" +
-    "#btnPick .io-core{position:absolute;left:50%;top:50%;width:" + CORE + "px;height:" + CORE + "px;margin:-" + (CORE / 2) + "px 0 0 -" + (CORE / 2) + "px;" +
-      "border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(190,235,255,.95),rgba(70,160,255,.75) 55%,rgba(30,80,160,.6));" +
-      "box-shadow:0 0 12px rgba(80,170,255,.8),0 0 26px rgba(80,170,255,.35);animation:ioPulse 1.6s ease-in-out infinite}" +
-    "#btnPick .io-track{position:absolute;left:50%;top:50%;border-radius:50%;border:1px solid rgba(140,210,255,.28);box-sizing:border-box}" +
-    "@keyframes ioPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}" +
-    // same look as the other round action buttons: dark glass, thin light edge, white icon
-    "#btnPick .io-btn{position:absolute;width:" + BTN + "px;height:" + BTN + "px;margin:-" + (BTN / 2) + "px 0 0 -" + (BTN / 2) + "px;" +
-      "border-radius:50%;border:1.5px solid rgba(225,235,245,.6);background:rgba(18,30,48,.6);color:#fff;" +
-      "backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);pointer-events:auto;touch-action:none;" +
-      "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;cursor:pointer;" +
-      "font:800 7.5px/1 system-ui,sans-serif;letter-spacing:.3px;text-align:center}" +
-    "#btnPick .io-btn svg{display:block}" +
-    "#btnPick .io-btn:active{transform:scale(.92);background:rgba(60,130,210,.75)}";
+    "#btnPick .io-wheel{position:relative;width:100%;height:100%}" +
+    "#btnPick .io-ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible}" +
+    "#btnPick .io-seg{fill:rgba(8,18,30,.78);stroke:#3fd0ff;stroke-width:1.4;filter:drop-shadow(0 0 4px rgba(60,200,255,.55));pointer-events:auto;cursor:pointer;transition:fill .08s,stroke .08s}" +
+    "#btnPick .io-seg.on{fill:rgba(90,255,150,.32);stroke:#9dffc0;filter:drop-shadow(0 0 8px rgba(120,255,170,.9))}" +
+    "#btnPick .io-lbl{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;color:#e9f8ff;font:700 9px/1 Orbitron,system-ui,sans-serif;letter-spacing:1px;white-space:nowrap;pointer-events:none;text-shadow:0 0 6px rgba(60,200,255,.8)}" +
+    "#btnPick .io-lbl svg{display:block}" +
+    "#btnPick .io-lbl.on{color:#b9ffd0;text-shadow:0 0 8px rgba(120,255,170,1)}" +
+    "#btnPick .io-center{position:absolute;left:50%;top:50%;width:" + (R_IN * 2) + "px;height:" + (R_IN * 2) + "px;transform:translate(-50%,-50%);" +
+      "border-radius:50%;box-sizing:border-box;border:2px solid #3fd0ff;" +
+      "background:radial-gradient(circle at 50% 40%,rgba(20,40,58,.95),rgba(6,14,24,.95));" +
+      "box-shadow:0 0 14px rgba(60,200,255,.6),inset 0 0 12px rgba(60,200,255,.25);" +
+      "display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:Orbitron,system-ui,sans-serif;pointer-events:none}" +
+    "#btnPick .io-center b{font:700 11px/1 Orbitron,system-ui,sans-serif;letter-spacing:1.5px}" +
+    "#btnPick .io-center i{font:500 9px/1 Orbitron,system-ui,sans-serif;font-style:normal;color:#7fdcff;margin-top:5px}";
   document.head.appendChild(css);
 
-  // distance from the centre so n round buttons sit side by side on a ring
-  function ringRadius(n) { return (BTN + GAP) / (2 * Math.sin(Math.PI / n)); }
-
+  const NS = "http://www.w3.org/2000/svg";
   let shownKey = null;
   window.InteractOrb = {
-    set: function (key, actions) {
+    set: function (key, actions, info) {
       if (key === shownKey) return;                       // only touch the page when something changed
       shownKey = key;
       const orb = document.getElementById("btnPick");
       if (!orb) return;
       actions = (actions || []).filter(function (a) { return ACTIONS[a]; });
-      if (!actions.length) { orb.style.display = "none"; orb.textContent = ""; return; }
+      orb.textContent = "";
+      if (!actions.length) { orb.style.display = "none"; return; }
 
-      const n = actions.length;
-      const R = ringRadius(Math.max(BASE_COUNT, n));                      // fixed up to 4 buttons, wider after that
-      const step = 2 * Math.asin((BTN + GAP) / (2 * R));                 // buttons sit shoulder to shoulder, starting at the top
       orb.className = "act io-orb";
       orb.style.display = "block";
-      orb.style.width = BOX + "px";
-      orb.style.height = BOX + "px";
-      orb.textContent = "";
+      orb.style.width = SIZE + "px";
+      orb.style.height = SIZE + "px";
 
-      const ring = document.createElement("div");
-      ring.className = "io-ring";
-      const track = document.createElement("div");
-      track.className = "io-track";
-      track.style.cssText = "width:" + (R * 2) + "px;height:" + (R * 2) + "px;margin:-" + R + "px 0 0 -" + R + "px";
-      const core = document.createElement("div");
-      core.className = "io-core";
-      ring.append(track, core);
+      const wheel = document.createElement("div");
+      wheel.className = "io-wheel";
+      const ring = document.createElementNS(NS, "svg");
+      ring.setAttribute("class", "io-ring");
+      ring.setAttribute("viewBox", "0 0 " + SIZE + " " + SIZE);
+      wheel.appendChild(ring);
+
+      const span = 360 / actions.length;
+      const segs = [], lbls = [];
+      function setOn(i, on) {
+        segs[i].classList.toggle("on", on);
+        lbls[i].classList.toggle("on", on);
+      }
 
       actions.forEach(function (a, i) {
-        const ang = -Math.PI / 2 + i * step;
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "io-btn";
-        b.setAttribute("aria-label", ACTIONS[a].label);
-        b.innerHTML = ACTIONS[a].icon + "<span>" + ACTIONS[a].label + "</span>";
-        b.style.left = "calc(50% + " + (Math.cos(ang) * R).toFixed(1) + "px)";
-        b.style.top = "calc(50% + " + (Math.sin(ang) * R).toFixed(1) + "px)";
-        b.addEventListener("pointerdown", function (e) {
+        const mid = i * span;                              // first wedge starts at the top
+        const seg = document.createElementNS(NS, "path");
+        seg.setAttribute("d", wedge(mid - span / 2 + GAP / 2, mid + span / 2 - GAP / 2));
+        seg.setAttribute("class", "io-seg");
+        ring.appendChild(seg);
+        segs.push(seg);
+
+        const p = pt((R_OUT + R_IN) / 2, mid);
+        const lbl = document.createElement("div");
+        lbl.className = "io-lbl";
+        lbl.style.left = p[0].toFixed(1) + "px";
+        lbl.style.top = p[1].toFixed(1) + "px";
+        lbl.innerHTML = ACTIONS[a].icon + "<span>" + ACTIONS[a].label + "</span>";
+        wheel.appendChild(lbl);
+        lbls.push(lbl);
+
+        seg.addEventListener("pointerdown", function (e) {
           e.preventDefault(); e.stopPropagation();
           if (document.body.classList.contains("hud-editing")) return;
+          setOn(i, true);
           window.dispatchEvent(new CustomEvent("interact-action", { detail: { action: a, key: shownKey } }));
         });
-        ring.appendChild(b);
+        seg.addEventListener("pointerup", function () { setOn(i, false); });
+        seg.addEventListener("pointerleave", function () { setOn(i, false); });
       });
-      orb.appendChild(ring);
+
+      const center = document.createElement("div");
+      center.className = "io-center";
+      const title = document.createElement("b");
+      title.textContent = (info && info.title) || "";
+      center.appendChild(title);
+      if (info && info.distance != null) {
+        const dist = document.createElement("i");
+        dist.textContent = info.distance + " m";
+        center.appendChild(dist);
+      }
+      wheel.appendChild(center);
+      orb.appendChild(wheel);
     }
   };
 })();
