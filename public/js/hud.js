@@ -107,6 +107,15 @@
     });
     return total;
   }
+  // "RARE · DMG 40 · text", leaving out whatever a weapon does not have
+  function weaponLine(o, first) {
+    const parts = [];
+    if (first) parts.push(first);
+    if (o.rarity) parts.push(o.rarity);
+    if (o.damage != null && o.damage !== "") parts.push("DMG " + o.damage);
+    if (o.description) parts.push(o.description);
+    return parts.join("  \u00B7  ");
+  }
   function bonusText(b) {
     const out = [];
     const short = { strength: "STR", speed: "SPD", defense: "DEF" };
@@ -143,7 +152,7 @@
   function renderAll() {
     renderItems(); renderWeapons(); renderEquip(); fillCharacterTab(); renderPreview();
   }
-  function openOrb() { orbScreen.classList.add("h-open"); renderAll(); }
+  function openOrb() { orbScreen.classList.add("h-open"); renderAll(); loadOwnedWeapons(false); }
   function closeOrb() { orbScreen.classList.remove("h-open"); }
 
   $("orb").onclick = openOrb;
@@ -189,7 +198,7 @@
     }
     img.innerHTML = o.image ? '<img src="' + o.image + '" alt="">' : '<span class="h-ph">' + o.code + '</span>';
     $("pvName").textContent = o.name;
-    if (selected.kind === "weapon") $("pvSub").textContent = "WEAPON \u00B7 " + o.rarity + " \u00B7 DMG " + o.damage;
+    if (selected.kind === "weapon") $("pvSub").textContent = weaponLine(o, "WEAPON");
     else if (selected.kind === "gear") $("pvSub").textContent = o.slot.toUpperCase() + " \u00B7 " + bonusText(o.bonus);
     else $("pvSub").textContent = "ITEM \u00B7 x" + o.amount;
   }
@@ -237,6 +246,11 @@
   useBtn.onclick = function () {
     const item = findIn(items, selected.code);
     if (!item) return;
+    if (item.stack) {                                   // heal / grenade: game.js + the server handle it
+      window.dispatchEvent(new CustomEvent("item-use", { detail: item.id }));
+      if (item.id === "grenade") closeOrb();            // so the shoot button can throw it
+      return;
+    }
     if (item.type === "heal") {
       if (player.health >= player.maxHealth) { showToast("HEALTH IS FULL"); return; }
       player.health = Math.min(player.maxHealth, player.health + item.value);
@@ -265,10 +279,37 @@
   function renderDrop() {
     const o = selected.kind === "item" ? findIn(items, selected.code) : null;
     dropBtn.disabled = !o;
+    syncDropQty(o);
   }
+  // how many to drop from a stack (grenades / heal packs):  [-] 1 [+]  DROP
+  let dropQty = 1, dropQtyFor = null;
+  const qtyBox = document.createElement("span");
+  qtyBox.style.cssText = "display:none;align-items:center;gap:6px;margin-right:6px";
+  const qMinus = document.createElement("button"), qPlus = document.createElement("button"), qNum = document.createElement("b");
+  [qMinus, qPlus].forEach(function (b) { b.type = "button"; b.className = "h-action-btn"; b.style.minWidth = "34px"; });
+  qMinus.textContent = "\u2212"; qPlus.textContent = "+"; qNum.textContent = "1";
+  qNum.style.cssText = "min-width:22px;text-align:center";
+  qtyBox.append(qMinus, qNum, qPlus);
+  dropBtn.parentNode.insertBefore(qtyBox, dropBtn);
+  qMinus.onclick = function () { dropQty = Math.max(1, dropQty - 1); const o = findIn(items, selected.code); syncDropQty(o); };
+  qPlus.onclick = function () { dropQty += 1; const o = findIn(items, selected.code); syncDropQty(o); };
+  function syncDropQty(o) {
+    qtyBox.style.display = (o && o.amount > 1) ? "inline-flex" : "none";
+    if (!o) { dropQtyFor = null; return; }
+    if (dropQtyFor !== o.code) { dropQtyFor = o.code; dropQty = 1; }
+    dropQty = Math.max(1, Math.min(o.amount, dropQty));
+    qNum.textContent = dropQty;
+  }
+
   dropBtn.onclick = function () {
     const item = findIn(items, selected.code);
     if (!item) return;
+    if (item.stack) {                                   // drop only the number picked, never the whole pack
+      const n = Math.max(1, Math.min(item.amount, dropQty));
+      emit("hud:drop", { code: item.code, id: item.id, amount: n });
+      window.dispatchEvent(new CustomEvent("item-drop", { detail: { id: item.id, amount: n } }));
+      return;                                           // the server sends the new counts back
+    }
     emit("hud:drop", { code: item.code });
     items.splice(items.indexOf(item), 1);
     clearSelection();
@@ -288,7 +329,7 @@
     weapons.forEach(function (w) {
       const card = document.createElement("div");
       card.className = "h-card" + (selected.kind === "weapon" && selected.code === w.code ? " h-selected" : "");
-      card.dataset.r = w.rarity;
+      card.dataset.r = w.rarity || "COMMON";
       card.innerHTML = thumb(w) + '<div class="h-nm">' + w.name + '</div>' +
                        (equipped.weapon === w.code ? '<span class="h-eq-badge">E</span>' : '');
       card.onclick = function () { select("weapon", w.code); };
@@ -299,7 +340,7 @@
 
     const o = selected.kind === "weapon" ? findIn(weapons, selected.code) : null;
     $("wName").textContent = o ? o.name : "SELECT A WEAPON";
-    $("wText").textContent = o ? o.rarity + "  \u00B7  DMG " + o.damage + "  \u00B7  " + o.description : "Tap a weapon to preview it in the circle.";
+    $("wText").textContent = o ? weaponLine(o, "") : "Tap a weapon to preview it in the circle.";
     equipBtn.disabled = !o;
     equipBtn.textContent = o && equipped.weapon === o.code ? "UNEQUIP" : "EQUIP";
   }
@@ -318,6 +359,7 @@
   // ---------------------------------------------------------------
   function renderEquip() {
     const row = $("slotsRow");
+    if (!row) return;                       // the EQUIP tab was removed from the menu
     row.innerHTML = "";
     ["weapon", "armor", "accessory"].forEach(function (slot) {
       const o = equippedObj(slot);
@@ -413,6 +455,49 @@
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeOrb(); });
 
+  // ---- weapons the player owns: the same table the profile reads (owned_weapons) ----
+  const R2 = window.ASSET_BASE || "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
+  function assetUrl(p) {
+    if (!p) return "";
+    return /^(https?:|data:|blob:|\/\/)/i.test(p) ? p : R2.replace(/\/+$/, "") + "/" + String(p).replace(/^\/+/, "");
+  }
+  const WTYPE = { ar: "ASSAULT RIFLE", smg: "SMG", lmg: "LMG", sniper: "SNIPER RIFLE", shotgun: "SHOTGUN", pistol: "PISTOL" };
+  let wLoading = false, wAt = 0;
+  async function loadOwnedWeapons(force) {
+    const sb = window.sb;
+    if (!sb || wLoading) return;
+    if (!force && Date.now() - wAt < 15000) return;
+    wLoading = true; wAt = Date.now();
+    try {
+      const ses = await sb.auth.getSession();
+      if (!(ses && ses.data && ses.data.session)) return;
+      const r = await sb.from("owned_weapons").select("weapon_id, name, color, image_url, weapon_type").order("name");
+      if (r.error || !r.data) return;
+      replaceList(weapons, r.data.map(function (w) {
+        return { code: String(w.weapon_id), name: w.name || "WEAPON", rarity: "", damage: null,
+                 description: WTYPE[w.weapon_type] || String(w.weapon_type || "").toUpperCase(), image: assetUrl(w.image_url) };
+      }));
+    } catch (e) {} finally { wLoading = false; }
+  }
+  window.addEventListener("profile-ready", function () { loadOwnedWeapons(true); });
+
+  // ---- bought packs (heal / grenade): the server keeps the counts, game.js calls setItemCount ----
+  const STACKS = {
+    heal:    { code: "HEAL",    name: "HEALTH PACK", description: "Restores HP. Drop some on the ground for a teammate.", image: "" },
+    grenade: { code: "GRENADE", name: "GRENADE",     description: "Select it, then use the shoot button to throw. Drop some for a teammate.", image: "images/icons/hud_grenade.png" }
+  };
+  function setStack(id, n) {
+    const d = STACKS[id];
+    if (!d) return;
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    const have = findIn(items, d.code);
+    if (n <= 0) {
+      if (have) { items.splice(items.indexOf(have), 1); if (selected.kind === "item" && selected.code === d.code) clearSelection(); }
+    } else if (have) have.amount = n;
+    else items.push(Object.assign({ amount: n, type: "misc", value: 0, stack: true, id: id }, d));
+    renderAll();
+  }
+
   function replaceList(list, next) {
     list.length = 0;
     next.forEach(function (x) { list.push(x); });
@@ -436,6 +521,8 @@
     setItems: function (list) { replaceList(items, list); },
     setWeapons: function (list) { replaceList(weapons, list); },
     setGear: function (list) { replaceList(gear, list); },
+    setStack: setStack,
+    loadWeapons: function () { loadOwnedWeapons(true); },
     addItem: function (item) {
       const have = findIn(items, item.code);
       if (have) have.amount += item.amount || 1;
@@ -522,5 +609,6 @@
     const tab = document.getElementById('itab' + S);
     if (el) el.textContent = n;
     if (tab) tab.classList.toggle('empty', n <= 0);
+    if (window.HUD && window.HUD.setStack) window.HUD.setStack(id, n);   // and the ITEMS tab in the menu
   };
 })();

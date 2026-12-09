@@ -1130,6 +1130,14 @@ window.addEventListener("item-use", e => {
   else if (e.detail === "grenade") setGrenade(!grenadeSel);   // tap again to put it away
 });
 
+// DROP from the menu's ITEMS tab: the server takes that many off the player's count and puts them on the ground
+window.addEventListener("item-drop", e => {
+  if (dead || socket.readyState !== WebSocket.OPEN) return;
+  const d = e.detail || {};
+  if (d.id !== "heal" && d.id !== "grenade") return;
+  socket.send(JSON.stringify({ type: "drop_item", id: d.id, amount: Math.max(1, Math.floor(d.amount) || 1) }));
+});
+
 // ---------------- GRENADE ----------------
 let grenadeSel = false;      // grenade picked: the shoot button throws it
 let grenadeAim = false;      // shoot button held: the arc is showing

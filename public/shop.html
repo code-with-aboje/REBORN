@@ -848,6 +848,14 @@ function buildPacks(){
     cur.list.forEach(function(it){
       var node = tpl.content.firstElementChild.cloneNode(true);
       fill(node, it);
+      // show how many items the pack holds (admin: "Items in this pack" = stats.q), e.g. HEALTH \u00b7 \u00d74
+      var qs = node.querySelector(".s"); var q = it.st ? Number(it.st.q) : 0, hpv = it.st ? Number(it.st.hp) : 0;
+      if(qs){
+        var bits = it.s ? [it.s] : [];
+        if(q > 1) bits.push("\u00d7" + q);
+        if(hpv > 0) bits.push("+" + hpv + " HP" + (q > 1 ? " each" : ""));
+        if(bits.length) qs.textContent = bits.join(" \u00b7 ");
+      }
       var tg = node.querySelector(".tag"); if(tg && !tg.textContent) tg.remove();
       grid.appendChild(node);
     });

@@ -450,6 +450,7 @@ function formHTML(cat) {
     <div class="three">${fld("dmg", "Damage", 'type="number" min="0" max="100"')}${fld("rng", "Range", 'type="number" min="0" max="100"')}${fld("rate", "Fire rate", 'type="number" min="0" max="100"')}</div></div>`;
   if (cat === "packs") h += `<div class="group"><h4>Pack</h4><label>Type (the list on the left of the shop)<select id="f_kind">${PACK_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
     ${fld("qty", "Items in this pack", 'type="number" min="1" step="1" placeholder="e.g. 5"')}
+    ${fld("hp", "HP each item gives (health packs)", 'type="number" min="0" step="1" placeholder="e.g. 50"')}
     <p class="note-line">Set a Token price, a DC price, or both.</p></div>`;
   if (cat === "characters") h += `<div class="group"><h4>Stats</h4><div class="three">${fld("str", "Strength", 'type="number" min="0" max="100"')}${fld("spd", "Speed", 'type="number" min="0" max="100"')}${fld("def", "Defense", 'type="number" min="0" max="100"')}</div></div>
     <div class="group"><h4>Signature power</h4>${fld("pn", "Power name", 'maxlength="40"')}${fld("pd", "Description", 'maxlength="120"')}${fld("pi", "Power image", "")}</div>`;
@@ -470,7 +471,7 @@ function openDrawer(it) {
     set("pn", it?.power?.n); set("pd", it?.power?.d); set("pi", it?.power?.img);
   }
   if (tab === "topup") { set("tok", it?.stats?.t ?? 0); set("bonus", it?.stats?.b ?? 0); }
-  if (tab === "packs") { set("kind", it?.kind || PACK_KINDS[0][0]); set("qty", it?.stats?.q ?? 1); }
+  if (tab === "packs") { set("kind", it?.kind || PACK_KINDS[0][0]); set("qty", it?.stats?.q ?? 1); set("hp", it?.stats?.hp ?? 0); }
   $("#dTitle").textContent = (it ? "Edit " : "Add ") + SINGULAR[tab];
   $("#dSave").textContent = "Save item";
   $("#dDelete").hidden = !it;
@@ -494,7 +495,7 @@ async function saveItem() {
   }
   if (tab === "topup") item.stats = { t: n("tok"), b: n("bonus") };
   if (tab === "packs") {
-    item.kind = v("kind"); item.stats = { q: n("qty") || 1 };
+    item.kind = v("kind"); item.stats = { q: n("qty") || 1, hp: n("hp") };
     if (!item.price && !item.price_dc) return say("Set a Token price, a DC price, or both.", true);   // packs are never free
   }
   if (tab === "emotes") item.model_url = v("model").replace(/\s+/g, "").replace(/^\/+/, "") || null;
