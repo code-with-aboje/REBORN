@@ -1127,7 +1127,7 @@ function pickUp(def) {
 // ---------------------------------------------------------------
 //  GROUND ITEMS: packs dropped from the menu (built with pickups.js)
 // ---------------------------------------------------------------
-const HEALTH_IMG = "health.png";   // the heart picture (same one pickups.js uses). Change the path if yours lives elsewhere
+const HEALTH_IMG = "images/icon/hud_heart.png";   // the heart picture (same one pickups.js uses). Change the path if yours lives elsewhere
 const ITEM_NAMES = { heal: "HEALTH PACK", grenade: "GRENADE" };
 const groundNodes = new Map();     // uid -> { item: { dispose }, d: { uid, id, amount, x, y, z } }
 let groundPending = null;          // ground items that arrived before the scene was ready
@@ -2275,12 +2275,12 @@ function updateInteract() {
     if (d < best) {
       best = d;
       // def.actions (optional) lists more buttons for that object, e.g. actions: ["pickup", "open"]
-    if (d < best) { best = d; nearby = { key: "ground:" + uid, kind: "ground", uid, data: gn.d, actions: ["pickup"], title: "ITEM", dist: d }; }
+      nearby = { key: "def:" + def.id, kind: "def", def, actions: def.actions || ["pickup"], title: def.label || def.node, dist: d };
     }
   }
   for (const [uid, gn] of groundNodes) {
     const d = Math.hypot(gn.d.x - p.x, gn.d.z - p.z);
-    if (d < best) { best = d; nearby = { key: "ground:" + uid, kind: "ground", uid, data: gn.d, actions: ["pickup"] }; }
+    if (d < best) { best = d; nearby = { key: "ground:" + uid, kind: "ground", uid, data: gn.d, actions: ["pickup"], title: ITEM_NAMES[gn.d.id] || "ITEM", dist: d }; }
   }
   // PERF: only touch the page when the answer changed, not 60 times a second
   const key = nearby ? nearby.key : "";
