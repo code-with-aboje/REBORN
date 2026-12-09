@@ -541,10 +541,10 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
       <div id="preview">
         <div id="pvImg"><span class="h-ph">&mdash;</span></div>
         <div id="pvName">NOTHING SELECTED</div>
-        <div id="pvSub">PICK AN ITEM OR WEAPON</div>
+        <div id="pvSub">PICK A WEAPON</div>
       </div>
 
-      <!-- LEFT: items / character / equipment / settings -->
+      <!-- LEFT: character / settings (the items are in the bag card, see hud.js) -->
       <div class="h-side" id="sysPanel">
         <div class="h-hd">
           <span class="h-hd-title">SYSTEM</span>
@@ -552,24 +552,12 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
         </div>
 
         <div id="tabs">
-          <button class="h-tab h-active" data-pane="itemsPane">ITEMS</button>
-          <button class="h-tab" data-pane="characterPane">CHARACTER</button>
+          <button class="h-tab h-active" data-pane="characterPane">CHARACTER</button>
           <button class="h-tab" data-pane="settingsPane">SETTINGS</button>
         </div>
 
         <div id="panes">
-          <div class="h-pane h-show" id="itemsPane">
-            <div class="h-hd-count" id="itemCount">0 / 30</div>
-            <div class="h-grid" id="itemGrid"></div>
-            <div class="h-detail" id="itemDetail">
-              <div class="h-d-name" id="detailName">SELECT AN ITEM</div>
-              <div class="h-d-text" id="detailText">Tap an item to see what it does.</div>
-              <button class="h-action-btn" id="useBtn" disabled>USE</button>
-              <button class="h-action-btn" id="dropBtn" disabled>DROP</button>
-            </div>
-          </div>
-
-          <div class="h-pane" id="characterPane">
+          <div class="h-pane h-show" id="characterPane">
             <div id="charTitle">NAME</div>
             <div class="h-xp-box">
               <div class="h-xp-top"><span>LEVEL</span><span id="xpLevel">1</span><span id="xpNum">0 / 100 XP</span></div>

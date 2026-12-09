@@ -150,7 +150,7 @@
   const panes = document.querySelectorAll(".h-pane");
 
   function renderAll() {
-    renderItems(); renderWeapons(); renderEquip(); fillCharacterTab(); renderPreview();
+    renderBag(); renderWeapons(); renderEquip(); fillCharacterTab(); renderPreview();
   }
   function openOrb() { orbScreen.classList.add("h-open"); renderAll(); loadOwnedWeapons(false); }
   function closeOrb() { orbScreen.classList.remove("h-open"); }
@@ -193,7 +193,7 @@
     if (!o) {
       img.innerHTML = '<span class="h-ph">&mdash;</span>';
       $("pvName").textContent = "NOTHING SELECTED";
-      $("pvSub").textContent = "PICK AN ITEM OR WEAPON";
+      $("pvSub").textContent = "PICK A WEAPON";
       return;
     }
     img.innerHTML = o.image ? '<img src="' + o.image + '" alt="">' : '<span class="h-ph">' + o.code + '</span>';
@@ -203,52 +203,142 @@
     else $("pvSub").textContent = "ITEM \u00B7 x" + o.amount;
   }
 
-    function select(kind, code) {
-    console.log("select:", kind, code);
+  function select(kind, code) {
     selected = { kind: kind, code: code };
-    renderItems(); renderWeapons(); renderEquip(); renderPreview(); syncActionButtons();
+    renderWeapons(); renderEquip(); renderPreview();
   }
 
 
   function clearSelection() { selected = { kind: null, code: null }; }
-  function syncActionButtons() {
-    const o = selected.kind === "item" ? findIn(items, selected.code) : null;
-    useBtn.disabled = !o;
-    dropBtn.disabled = !o;
-  }
   // ---------------------------------------------------------------
-  //  ITEMS (left)
+  //  BAG CARD: opened by the bag button next to the portal button.
+  //  Shows the packs, how many to drop, and the USE / DROP buttons.
   // ---------------------------------------------------------------
-  const itemGrid = $("itemGrid");
-  const useBtn = $("useBtn");
+  const bagCss = document.createElement("style");
+  bagCss.textContent = `
+#bagScreen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;box-sizing:border-box;
+  padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  background:rgba(2,6,14,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);font-family:inherit;pointer-events:auto}
+#bagScreen.bg-open{display:flex}
+#bagCard{width:min(100%,660px);max-height:100%;display:flex;flex-direction:column;box-sizing:border-box;color:#e8f4ff;overflow:hidden;
+  background:linear-gradient(180deg,rgba(18,30,48,.98),rgba(8,14,26,.98));border:1.5px solid rgba(140,210,255,.4);border-radius:18px;
+  box-shadow:0 12px 40px rgba(0,0,0,.6),0 0 24px rgba(80,170,255,.18)}
+#bagScreen .bg-head{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid rgba(140,210,255,.18);flex:0 0 auto}
+#bagScreen .bg-title{flex:1;font-weight:800;font-size:16px;letter-spacing:2px}
+#bagScreen .bg-count{font-size:12px;letter-spacing:1px;opacity:.7}
+#bagClose{width:42px;height:42px;padding:0;border-radius:50%;border:1.5px solid rgba(225,235,245,.5);background:rgba(255,255,255,.06);color:#fff;font-size:24px;line-height:1;cursor:pointer}
+#bagScreen .bg-body{display:flex;gap:16px;padding:16px 18px 18px;flex:1 1 auto;min-height:0;overflow:hidden}
+#bagScreen .bg-list{flex:1 1 55%;min-width:0;display:flex;flex-direction:column;gap:10px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#bagScreen .bg-side{flex:1 1 45%;min-width:0;display:flex;flex-direction:column;gap:14px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#bagScreen .bg-row{flex:0 0 auto;display:flex;align-items:center;gap:14px;min-height:72px;padding:10px 14px;box-sizing:border-box;border-radius:14px;
+  border:1.5px solid rgba(140,210,255,.2);background:rgba(255,255,255,.04);cursor:pointer}
+#bagScreen .bg-row.bg-on{border-color:#5cc8ff;background:rgba(60,150,230,.18);box-shadow:0 0 12px rgba(80,170,255,.25)}
+#bagScreen .bg-th{flex:0 0 54px;width:54px;height:54px;display:grid;place-items:center;border-radius:12px;background:rgba(0,0,0,.35);overflow:hidden;font-size:10px;letter-spacing:1px;opacity:.95}
+#bagScreen .bg-th img{max-width:90%;max-height:90%;object-fit:contain}
+#bagScreen .bg-nm{flex:1;min-width:0;font-weight:800;font-size:14px;letter-spacing:1px}
+#bagScreen .bg-x{font-weight:800;font-size:20px;color:#ffb84d}
+#bagScreen .bg-empty{padding:28px 10px;text-align:center;font-size:13px;line-height:1.6;opacity:.7;letter-spacing:.5px}
+#bagScreen .bg-info{padding:14px 16px;border-radius:14px;background:rgba(0,0,0,.3);border:1px solid rgba(140,210,255,.15)}
+#bagScreen .bg-iname{font-weight:800;font-size:14px;letter-spacing:1.5px;margin-bottom:6px}
+#bagScreen .bg-itext{font-size:12px;line-height:1.5;opacity:.8}
+#bagScreen .bg-qty{display:flex;align-items:center;gap:10px}
+#bagScreen .bg-qty-l{flex:1;font-size:12px;letter-spacing:1.5px;opacity:.75}
+#bagScreen .bg-q{width:46px;height:46px;padding:0;border-radius:50%;border:1.5px solid rgba(225,235,245,.5);background:rgba(255,255,255,.06);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+#bagScreen .bg-q.bg-max{width:auto;padding:0 14px;border-radius:23px;font-size:12px;font-weight:800;letter-spacing:1px}
+#bagScreen .bg-qn{min-width:36px;text-align:center;font-weight:800;font-size:20px}
+#bagScreen .bg-acts{display:flex;gap:12px;margin-top:auto}
+#bagScreen .bg-act{flex:1;min-height:54px;padding:0 10px;border-radius:14px;font-weight:800;font-size:14px;letter-spacing:1.5px;cursor:pointer;font-family:inherit}
+#bagScreen .bg-use{background:#2f9bff;border:none;color:#fff}
+#bagScreen .bg-drop{background:transparent;border:1.5px solid #ffb84d;color:#ffb84d}
+#bagScreen button:disabled{opacity:.35;cursor:default}
+#bagScreen .bg-act:not(:disabled):active,#bagScreen .bg-q:not(:disabled):active{transform:scale(.96)}
+@media (max-width:560px){
+  #bagScreen .bg-body{flex-direction:column;overflow-y:auto}
+  #bagScreen .bg-list,#bagScreen .bg-side{flex:0 0 auto;overflow:visible}
+}`;
+  document.head.appendChild(bagCss);
 
-  function renderItems() {
-    const keep = itemGrid.scrollTop;
-    itemGrid.innerHTML = "";
+  const bagScreen = document.createElement("div");
+  bagScreen.id = "bagScreen";
+  bagScreen.innerHTML =
+    '<div id="bagCard" role="dialog" aria-label="items">' +
+      '<div class="bg-head"><span class="bg-title">ITEMS</span><span class="bg-count" id="bagCount">0 / 30</span>' +
+        '<button type="button" id="bagClose" aria-label="close">&times;</button></div>' +
+      '<div class="bg-body">' +
+        '<div class="bg-list" id="bagList"></div>' +
+        '<div class="bg-side">' +
+          '<div class="bg-info"><div class="bg-iname" id="bagName">SELECT AN ITEM</div><div class="bg-itext" id="bagText">Tap an item to see what it does.</div></div>' +
+          '<div class="bg-qty" id="bagQty"><span class="bg-qty-l">AMOUNT TO DROP</span>' +
+            '<button type="button" class="bg-q" id="bagMinus" aria-label="less">&minus;</button><b class="bg-qn" id="bagQn">1</b>' +
+            '<button type="button" class="bg-q" id="bagPlus" aria-label="more">+</button>' +
+            '<button type="button" class="bg-q bg-max" id="bagMax">MAX</button></div>' +
+          '<div class="bg-acts"><button type="button" class="bg-act bg-use" id="bagUse" disabled>USE</button>' +
+            '<button type="button" class="bg-act bg-drop" id="bagDrop" disabled>DROP</button></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  orbScreen.parentNode.appendChild(bagScreen);
+  bagScreen.style.zIndex = String((parseInt(getComputedStyle(orbScreen).zIndex, 10) || 50) + 1);   // same layer as the menu, on top of it
+
+  let bagSel = null;          // code of the selected item
+  let dropQty = 1;
+
+  function renderBag() {
+    const list = $("bagList");
+    if (!list) return;
+    if (bagSel && !findIn(items, bagSel)) bagSel = null;
+    if (!bagSel && items.length) bagSel = items[0].code;   // something is always selected
+    list.innerHTML = "";
     items.forEach(function (it) {
-      const card = document.createElement("div");
-      card.className = "h-card" + (selected.kind === "item" && selected.code === it.code ? " h-selected" : "");
-      card.innerHTML = thumb(it) + '<div class="h-nm">' + it.name + '</div><span class="h-amt">x' + it.amount + '</span>';
-      card.onclick = function () { select("item", it.code); };
-            card.onclick = function () { console.log("card tap", it.code); select("item", it.code); };
-      itemGrid.appendChild(card);
+      const row = document.createElement("div");
+      row.className = "bg-row" + (it.code === bagSel ? " bg-on" : "");
+      row.innerHTML = '<div class="bg-th">' + (it.image ? '<img src="' + it.image + '" alt="">' : '<span>' + it.code + '</span>') + '</div>' +
+                      '<div class="bg-nm">' + it.name + '</div><span class="bg-x">x' + it.amount + '</span>';
+      row.onclick = function () { bagSel = it.code; dropQty = 1; renderBag(); };
+      list.appendChild(row);
     });
-    itemGrid.scrollTop = keep;
-    $("itemCount").textContent = "ITEMS  " + items.length + " / " + ITEM_LIMIT;
+    if (!items.length) {
+      const e = document.createElement("div");
+      e.className = "bg-empty";
+      e.innerHTML = "NOTHING HERE YET<br>Packs you buy in the shop show up here.";
+      list.appendChild(e);
+    }
+    $("bagCount").textContent = items.length + " / " + ITEM_LIMIT;
 
-    const o = selected.kind === "item" ? findIn(items, selected.code) : null;
-    $("detailName").textContent = o ? o.name : "SELECT AN ITEM";
-    $("detailText").textContent = o ? o.description : "Tap an item to see what it does.";
-    useBtn.disabled = !o;
-    renderDrop();
+    const o = findIn(items, bagSel);
+    $("bagName").textContent = o ? o.name : "SELECT AN ITEM";
+    $("bagText").textContent = o ? o.description : "Tap an item to see what it does.";
+    $("bagUse").disabled = !o;
+    $("bagDrop").disabled = !o;
+    const many = !!o && o.amount > 1;
+    $("bagQty").style.display = many ? "flex" : "none";
+    dropQty = o ? Math.max(1, Math.min(o.amount, dropQty)) : 1;
+    $("bagQn").textContent = dropQty;
   }
 
-  useBtn.onclick = function () {
-    const item = findIn(items, selected.code);
+  function openBag() {
+    renderBag();
+    bagScreen.classList.add("bg-open");
+  }
+  function closeBag() { bagScreen.classList.remove("bg-open"); }
+
+  $("bagClose").onclick = closeBag;
+  bagScreen.onclick = function (e) { if (e.target === bagScreen) closeBag(); };
+  ["pointerdown", "touchstart", "touchmove"].forEach(function (ev) {
+    bagScreen.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true });
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeBag(); });
+
+  $("bagMinus").onclick = function () { dropQty = Math.max(1, dropQty - 1); renderBag(); };
+  $("bagPlus").onclick = function () { dropQty += 1; renderBag(); };      // renderBag keeps it within what you have
+  $("bagMax").onclick = function () { const o = findIn(items, bagSel); if (o) { dropQty = o.amount; renderBag(); } };
+
+  $("bagUse").onclick = function () {
+    const item = findIn(items, bagSel);
     if (!item) return;
     if (item.stack) {                                   // heal / grenade: game.js + the server handle it
       window.dispatchEvent(new CustomEvent("item-use", { detail: item.id }));
-      if (item.id === "grenade") closeOrb();            // so the shoot button can throw it
+      if (item.id === "grenade") closeBag();            // so the shoot button can throw it
       return;
     }
     if (item.type === "heal") {
@@ -267,56 +357,38 @@
     }
     emit("hud:use", { code: item.code, name: item.name, type: item.type, value: item.value });
     item.amount--;
-    if (item.amount <= 0) {
-      items.splice(items.indexOf(item), 1);
-      clearSelection();
-    }
+    if (item.amount <= 0) { items.splice(items.indexOf(item), 1); bagSel = null; }
     updateHud();
-    renderItems(); renderPreview(); 
+    renderBag();
   };
 
-    const dropBtn = $("dropBtn");
-  function renderDrop() {
-    const o = selected.kind === "item" ? findIn(items, selected.code) : null;
-    dropBtn.disabled = !o;
-    syncDropQty(o);
-  }
-  // how many to drop from a stack (grenades / heal packs):  [-] 1 [+]  DROP
-  let dropQty = 1, dropQtyFor = null;
-  const qtyBox = document.createElement("span");
-  qtyBox.style.cssText = "display:none;align-items:center;gap:6px;margin-right:6px";
-  const qMinus = document.createElement("button"), qPlus = document.createElement("button"), qNum = document.createElement("b");
-  [qMinus, qPlus].forEach(function (b) { b.type = "button"; b.className = "h-action-btn"; b.style.minWidth = "34px"; });
-  qMinus.textContent = "\u2212"; qPlus.textContent = "+"; qNum.textContent = "1";
-  qNum.style.cssText = "min-width:22px;text-align:center";
-  qtyBox.append(qMinus, qNum, qPlus);
-  dropBtn.parentNode.insertBefore(qtyBox, dropBtn);
-  qMinus.onclick = function () { dropQty = Math.max(1, dropQty - 1); const o = findIn(items, selected.code); syncDropQty(o); };
-  qPlus.onclick = function () { dropQty += 1; const o = findIn(items, selected.code); syncDropQty(o); };
-  function syncDropQty(o) {
-    qtyBox.style.display = (o && o.amount > 1) ? "inline-flex" : "none";
-    if (!o) { dropQtyFor = null; return; }
-    if (dropQtyFor !== o.code) { dropQtyFor = o.code; dropQty = 1; }
-    dropQty = Math.max(1, Math.min(o.amount, dropQty));
-    qNum.textContent = dropQty;
-  }
-
-  dropBtn.onclick = function () {
-    const item = findIn(items, selected.code);
+  $("bagDrop").onclick = function () {
+    const item = findIn(items, bagSel);
     if (!item) return;
     if (item.stack) {                                   // drop only the number picked, never the whole pack
       const n = Math.max(1, Math.min(item.amount, dropQty));
       emit("hud:drop", { code: item.code, id: item.id, amount: n });
       window.dispatchEvent(new CustomEvent("item-drop", { detail: { id: item.id, amount: n } }));
+      dropQty = 1;
       return;                                           // the server sends the new counts back
     }
     emit("hud:drop", { code: item.code });
     items.splice(items.indexOf(item), 1);
-    clearSelection();
-    renderItems(); renderPreview(); renderDrop();    
+    bagSel = null;
+    renderBag();
   };
 
-  
+  // the bag button next to the portal button
+  (function () {
+    const btn = document.getElementById("btnBag");
+    if (!btn) return;
+    btn.addEventListener("pointerdown", function (e) {
+      if (document.body.classList.contains("hud-editing")) return;
+      e.preventDefault(); e.stopPropagation();
+      openBag();
+    });
+  })();
+
   // ---------------------------------------------------------------
   //  WEAPONS (right)
   // ---------------------------------------------------------------
@@ -508,6 +580,8 @@
   window.HUD = {
     open: openOrb,
     close: closeOrb,
+    openBag: openBag,
+    closeBag: closeBag,
     toast: showToast,
     addXp: addXp,
     settings: settings,
@@ -622,38 +696,51 @@
   };
 })();
 
-// INTERACT ORB: replaces the old "PICK ..." button (#btnPick keeps its place, it just becomes a round orb).
+// INTERACT ORB: replaces the old "PICK ..." button (#btnPick keeps its place and becomes the orb).
+//   A small glowing core in the middle, and the action buttons float on a ring around it,
+//   styled like the other round action buttons.
 //   InteractOrb.set(key, ["pickup", "open", "place", "push"])   shows those buttons, [] hides the orb
 //   a tap fires window event "interact-action" with detail { action, key }
-//   the orb keeps one size for up to 4 buttons and only grows outward when you add a 5th, 6th...
-//   to add a new action: add one line to ACTIONS below
+//   the ring keeps one size for up to 4 buttons and only grows outward from the 5th
+//   to add a new action: add one entry to ACTIONS below (label + icon)
 (function () {
-  const ACTIONS = {
-    pickup: "PICK UP",
-    open:   "OPEN",
-    place:  "PLACE",
-    push:   "PUSH"
+  const SVG = function (d) {
+    return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
   };
-  const BTN = 34, GAP = 4, PAD = 5, BASE_COUNT = 4;   // button size, space between, edge padding (px). Raise BTN for bigger buttons
+  const ACTIONS = {
+    pickup: { label: "PICK UP", icon: SVG('<path d="M12 14V4M8 8l4-4 4 4M5 19h14"/>') },
+    open:   { label: "OPEN",    icon: SVG('<path d="M7 21V4h10v17M5 21h14M13.5 12.5h.01"/>') },
+    place:  { label: "PLACE",   icon: SVG('<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>') },
+    push:   { label: "PUSH",    icon: SVG('<path d="M4 12h12M12 7l5 5-5 5M20 5v14"/>') }
+  };
+  const BTN = 54, GAP = 4, BASE_COUNT = 4;   // button size and space between buttons (px). Raise BTN for bigger buttons
+  const CORE = 24;                           // the small orb in the middle (px)
+  const BOX = 98;                            // the orb's own box: it stays this size, the ring spreads out from its centre
 
   const css = document.createElement("style");
   css.textContent =
-    "#btnPick.io-orb{border-radius:50%;padding:0;box-sizing:border-box;touch-action:none;" +
-      "background:radial-gradient(circle at 35% 30%,rgba(120,200,255,.28),rgba(10,18,32,.78) 70%);" +
-      "border:1.5px solid rgba(140,210,255,.55);box-shadow:0 0 14px rgba(80,170,255,.35),inset 0 0 12px rgba(120,200,255,.2);" +
-      "transition:width .18s ease,height .18s ease}" +
-    "#btnPick .io-ring{position:relative;width:100%;height:100%}" +
+    // the box is invisible and does not catch taps (except while you move HUD buttons around in edit mode)
+    "#btnPick.io-orb{background:none!important;border:none!important;box-shadow:none!important;padding:0;box-sizing:border-box;" +
+      "width:" + BOX + "px;height:" + BOX + "px;overflow:visible}" +
+    "body:not(.hud-editing) #btnPick.io-orb{pointer-events:none}" +
+    "#btnPick .io-ring{position:relative;width:100%;height:100%;pointer-events:none}" +
+    "#btnPick .io-core{position:absolute;left:50%;top:50%;width:" + CORE + "px;height:" + CORE + "px;margin:-" + (CORE / 2) + "px 0 0 -" + (CORE / 2) + "px;" +
+      "border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(190,235,255,.95),rgba(70,160,255,.75) 55%,rgba(30,80,160,.6));" +
+      "box-shadow:0 0 12px rgba(80,170,255,.8),0 0 26px rgba(80,170,255,.35);animation:ioPulse 1.6s ease-in-out infinite}" +
+    "#btnPick .io-track{position:absolute;left:50%;top:50%;border-radius:50%;border:1px solid rgba(140,210,255,.28);box-sizing:border-box}" +
+    "@keyframes ioPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}" +
+    // same look as the other round action buttons: dark glass, thin light edge, white icon
     "#btnPick .io-btn{position:absolute;width:" + BTN + "px;height:" + BTN + "px;margin:-" + (BTN / 2) + "px 0 0 -" + (BTN / 2) + "px;" +
-      "border-radius:50%;border:1.5px solid rgba(160,220,255,.7);background:rgba(20,40,70,.85);color:#dff3ff;" +
-      "font:800 8px/1.05 system-ui,sans-serif;letter-spacing:.3px;display:grid;place-items:center;padding:0;text-align:center;cursor:pointer}" +
-    "#btnPick .io-btn:active{transform:scale(.92);background:rgba(60,140,220,.9)}";
+      "border-radius:50%;border:1.5px solid rgba(225,235,245,.6);background:rgba(18,30,48,.6);color:#fff;" +
+      "backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);pointer-events:auto;touch-action:none;" +
+      "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;cursor:pointer;" +
+      "font:800 7.5px/1 system-ui,sans-serif;letter-spacing:.3px;text-align:center}" +
+    "#btnPick .io-btn svg{display:block}" +
+    "#btnPick .io-btn:active{transform:scale(.92);background:rgba(60,130,210,.75)}";
   document.head.appendChild(css);
 
-  // distance from the centre so n round buttons sit side by side on a ring without touching
-  function ringRadius(n) {
-    if (n <= 1) return 0;
-    return (BTN + GAP) / (2 * Math.sin(Math.PI / n));
-  }
+  // distance from the centre so n round buttons sit side by side on a ring
+  function ringRadius(n) { return (BTN + GAP) / (2 * Math.sin(Math.PI / n)); }
 
   let shownKey = null;
   window.InteractOrb = {
@@ -663,27 +750,35 @@
       const orb = document.getElementById("btnPick");
       if (!orb) return;
       actions = (actions || []).filter(function (a) { return ACTIONS[a]; });
-      if (!actions.length) { orb.style.display = "none"; orb.innerHTML = ""; return; }
+      if (!actions.length) { orb.style.display = "none"; orb.textContent = ""; return; }
 
       const n = actions.length;
-      const R = Math.max(ringRadius(BASE_COUNT), ringRadius(n));   // fixed up to 4 buttons, bigger after that
-      const D = Math.round(2 * (R + BTN / 2 + PAD));
+      const R = ringRadius(Math.max(BASE_COUNT, n));                      // fixed up to 4 buttons, wider after that
+      const step = 2 * Math.asin((BTN + GAP) / (2 * R));                 // buttons sit shoulder to shoulder, starting at the top
       orb.className = "act io-orb";
       orb.style.display = "block";
-      orb.style.width = D + "px";
-      orb.style.height = D + "px";
+      orb.style.width = BOX + "px";
+      orb.style.height = BOX + "px";
       orb.textContent = "";
+
       const ring = document.createElement("div");
       ring.className = "io-ring";
+      const track = document.createElement("div");
+      track.className = "io-track";
+      track.style.cssText = "width:" + (R * 2) + "px;height:" + (R * 2) + "px;margin:-" + R + "px 0 0 -" + R + "px";
+      const core = document.createElement("div");
+      core.className = "io-core";
+      ring.append(track, core);
+
       actions.forEach(function (a, i) {
-        const ang = -Math.PI / 2 + (i / n) * Math.PI * 2;
-        const r = n === 1 ? 0 : (n === 2 ? Math.max(R * 0.7, (BTN + GAP) / 2) : R);   // n = 2: tighter so it still looks like an orb
+        const ang = -Math.PI / 2 + i * step;
         const b = document.createElement("button");
         b.type = "button";
         b.className = "io-btn";
-        b.textContent = ACTIONS[a];
-        b.style.left = "calc(50% + " + (Math.cos(ang) * r).toFixed(1) + "px)";
-        b.style.top = "calc(50% + " + (Math.sin(ang) * r).toFixed(1) + "px)";
+        b.setAttribute("aria-label", ACTIONS[a].label);
+        b.innerHTML = ACTIONS[a].icon + "<span>" + ACTIONS[a].label + "</span>";
+        b.style.left = "calc(50% + " + (Math.cos(ang) * R).toFixed(1) + "px)";
+        b.style.top = "calc(50% + " + (Math.sin(ang) * R).toFixed(1) + "px)";
         b.addEventListener("pointerdown", function (e) {
           e.preventDefault(); e.stopPropagation();
           if (document.body.classList.contains("hud-editing")) return;
@@ -691,7 +786,6 @@
         });
         ring.appendChild(b);
       });
-      ring.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
       orb.appendChild(ring);
     }
   };
