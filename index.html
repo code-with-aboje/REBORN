@@ -402,7 +402,7 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="currentColor" d="m10 19l-2.5-5.5L2 11l5.5-2.5L10 3l2.5 5.5L18 11l-5.5 2.5L10 19Zm8 2l-1.25-2.75L14 17l2.75-1.25L18 13l1.25 2.75L22 17l-2.75 1.25L18 21Z"/></svg>
   </button>
   <!-- pick btn -->
-  <button class="act" id="btnPick" style="display:none"></button>
+  <div class="act io-orb" id="btnPick" style="display:none"></div>
 </div>
 
 
@@ -435,15 +435,15 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
       <img class="wbullets" src="images/icons/hud_bullets.png" alt="">
     </button>
 
-    <button class="wpanel itab pHeal" id="itabHeal" data-item="heal" aria-label="heal">
+    <button class="wpanel itab pHeal empty" id="itabHeal" data-item="heal" aria-label="heal">
       <img class="wheart" src="images/icons/hud_heart.png" alt="">
-      <span class="wcount" id="countHeal">3</span>
+      <span class="wcount" id="countHeal">0</span>
       <span class="wbar"><i id="healFill"></i></span>
     </button>
 
-    <button class="wpanel itab pGrenade" id="itabGrenade" data-item="grenade" aria-label="grenade">
+    <button class="wpanel itab pGrenade empty" id="itabGrenade" data-item="grenade" aria-label="grenade">
       <img class="wicon2" src="images/icons/hud_grenade.png" alt="">
-      <span class="wcount" id="countGrenade">3</span>
+      <span class="wcount" id="countGrenade">0</span>
     </button>
 
     <button class="wpanel wtab pHand on" id="wtabHand" data-slot="hand" aria-label="hand">

@@ -29,6 +29,7 @@ import { tuneNode } from "./guntune.js";
 import { showHitMarker } from "./hitmarker.js";
 import { showKillMarker, prewarmKillMarker } from "./killmarker.js";
 import * as Grenade from "./grenade.js";
+import { createGroundItem, renderPickupIcon } from "./pickups.js";   // dropped packs lying in the world + the grenade picture for the menu
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
 
 // SERVER CONNECTIVITY
@@ -641,7 +642,16 @@ if (msg.type === "profile") {
   return;
 }
 // items (heal + grenade): the server keeps the counts, we only show them
-if (msg.type === "items") { window.setItemCount?.("heal", msg.heal); window.setItemCount?.("grenade", msg.grenade); return; }
+if (msg.type === "items") {
+  window.setItemCount?.("heal", msg.heal);
+  window.setItemCount?.("grenade", msg.grenade);
+  if (grenadeSel && !(msg.grenade > 0)) setGrenade(false);   // none left: back to the gun
+  return;
+}
+// items lying on the ground (dropped from the menu)
+if (msg.type === "ground_items") { setGroundItems(msg.list); return; }
+if (msg.type === "ground_item") { addGroundItem(msg); return; }
+if (msg.type === "ground_item_gone") { removeGroundItem(msg.uid); return; }
 if (msg.type === "heal") { window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) }); window.HUD?.toast("HEALED"); return; }
 if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   if (!scene) return;
@@ -1112,6 +1122,54 @@ function pickUp(def) {
   if (window.HUD) HUD.toast("PICKED UP " + def.label);
   console.log("inventory:", inventory);
 }
+
+// ---------------------------------------------------------------
+//  GROUND ITEMS: packs dropped from the menu (built with pickups.js)
+// ---------------------------------------------------------------
+const HEALTH_IMG = "health.png";   // the heart picture (same one pickups.js uses). Change the path if yours lives elsewhere
+const ITEM_NAMES = { heal: "HEALTH PACK", grenade: "GRENADE" };
+const groundNodes = new Map();     // uid -> { item: { dispose }, d: { uid, id, amount, x, y, z } }
+let groundPending = null;          // ground items that arrived before the scene was ready
+
+function addGroundItem(d) {
+  if (!scene) { (groundPending = groundPending || []).push(d); return; }
+  removeGroundItem(d.uid);
+  const item = createGroundItem(scene, d.id, d.amount, new Vector3(d.x, d.y, d.z), { healthImage: HEALTH_IMG });
+  groundNodes.set(d.uid, { item, d });
+}
+function removeGroundItem(uid) {
+  const g = groundNodes.get(uid);
+  if (!g) return;
+  g.item.dispose();
+  groundNodes.delete(uid);
+}
+function setGroundItems(list) {            // the full list for this world (login, portal)
+  for (const uid of [...groundNodes.keys()]) removeGroundItem(uid);
+  groundPending = null;
+  (list || []).forEach(addGroundItem);
+}
+
+// the orb's buttons: the game does "pickup", other actions are announced by the event and handled by whoever owns them
+window.addEventListener("interact-action", e => {
+  const a = e.detail && e.detail.action;
+  const t = nearby;
+  if (!t || dead) return;
+  if (a === "pickup") {
+    if (t.kind === "ground") {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      socket.send(JSON.stringify({ type: "pickup_item", uid: t.uid }));
+      window.HUD?.toast("PICKED UP x" + t.data.amount + " " + ITEM_NAMES[t.data.id]);
+    } else pickUp(t.def);
+  } else {
+    console.log("interact action:", a, t.key);   // open / place / push: hook your logic on the "interact-action" event
+  }
+});
+
+// coming back from the shop: ask the server to count the packs again
+window.addEventListener("shop-close", () => {
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "items_refresh" }));
+});
+
 // COMBAT //
 // ---------------- SHOOTING ----------------
 const GUNS = {
@@ -1135,7 +1193,11 @@ window.addEventListener("item-drop", e => {
   if (dead || socket.readyState !== WebSocket.OPEN) return;
   const d = e.detail || {};
   if (d.id !== "heal" && d.id !== "grenade") return;
-  socket.send(JSON.stringify({ type: "drop_item", id: d.id, amount: Math.max(1, Math.floor(d.amount) || 1) }));
+  const p = Player.group.position;
+  const dx = p.x + Math.sin(facing) * 0.9, dz = p.z + Math.cos(facing) * 0.9;   // a bit in front of her
+  const gy = Physics.groundBelow(dx, p.y + 1.5, dz);
+  socket.send(JSON.stringify({ type: "drop_item", id: d.id, amount: Math.max(1, Math.floor(d.amount) || 1),
+                               x: dx, y: gy === null ? p.y : gy, z: dz }));
 });
 
 // ---------------- GRENADE ----------------
@@ -1209,6 +1271,7 @@ function updateGrenade(dt) {
   if (g.release !== null && (g.release -= dt) <= 0) {
     g.release = null;
     Grenade.launch(scene, grenadeHand(), g.yaw, g.angle);
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "use_item", id: "grenade" }));   // the server takes one off the count
   }
   if (g.t <= 0) grenadeThrow = null;
 }
@@ -1579,7 +1642,7 @@ function setupInput(canvas) {
   bindButton("btnLay", () => setStance(stance === "lay" ? "stand" : "lay"));
   bindButton("gfxBtn", cycleGraphics);
   bindButton("btnSlide", () => Player.requestSlide());
-  bindButton("btnPick", () => { if (nearby) pickUp(nearby); });
+  // btnPick is the interact orb now: its buttons are made in hud.js (InteractOrb) and arrive as "interact-action"
   bindButton("btnPortal", () => portalFrame.classList.add("show"));
 
 
@@ -1866,6 +1929,10 @@ async function loadWorld() {
       console.warn("interactable NOT found:", def.node);
     }
   }
+
+  // pictures for the packs in the ITEMS tab (the grenade is drawn from the same model as the one on the ground)
+  window.HUD?.setStackImage?.("heal", HEALTH_IMG);
+  renderPickupIcon("grenade").then(url => { if (url) window.HUD?.setStackImage?.("grenade", url); }).catch(() => {});
 
   // restore pickups from the last session: hide the objects and refill the inventory
   const saved = loadSavedInventory();
@@ -2190,28 +2257,32 @@ camera.position.y += (Math.random() - 0.5) * 0.05 * (fallFx);
 
 
 
-  // shows the PICK button when she is near an interactable
+  // shows the interact orb when she is near something (a map object or a dropped pack)
 function updateInteract() {
+  if (groundPending && scene) { const list = groundPending; groundPending = null; list.forEach(addGroundItem); }
   nearby = null;
   const p = Player.group.position;
+  let best = INTERACT_RANGE;
   for (const def of INTERACTABLES) {
     const node = worldNodes[def.id];
     if (!node || !node.isEnabled()) continue;
     const c = node.getBoundingInfo().boundingBox.centerWorld;
-    if (Math.hypot(c.x - p.x, c.z - p.z) < INTERACT_RANGE) {
-      nearby = def;
-      break;
+    const d = Math.hypot(c.x - p.x, c.z - p.z);
+    if (d < best) {
+      best = d;
+      // def.actions (optional) lists more buttons for that object, e.g. actions: ["pickup", "open"]
+      nearby = { key: "def:" + def.id, kind: "def", def, actions: def.actions || ["pickup"] };
     }
   }
+  for (const [uid, gn] of groundNodes) {
+    const d = Math.hypot(gn.d.x - p.x, gn.d.z - p.z);
+    if (d < best) { best = d; nearby = { key: "ground:" + uid, kind: "ground", uid, data: gn.d, actions: ["pickup"] }; }
+  }
   // PERF: only touch the page when the answer changed, not 60 times a second
-  const key = nearby ? nearby.id : "";
+  const key = nearby ? nearby.key : "";
   if (key === pickShown) return;
   pickShown = key;
-  const btn = pickBtn || (pickBtn = document.getElementById("btnPick"));
-  if (btn) {
-    btn.style.display = nearby ? "block" : "none";
-    btn.textContent = nearby ? "PICK " + nearby.label : "";
-  }
+  window.InteractOrb?.set(key, nearby ? nearby.actions : []);
 }
 let pickBtn = null, pickShown = null;
 

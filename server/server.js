@@ -39,27 +39,118 @@ function profileMsg(s) {
 
 // ---------------------------------------------------------------
 //  ITEMS (heal + grenade): the server keeps the counts, so they can't be faked.
-//  Counts start fresh on every connection for now (they are not saved yet).
-//  Grenades have no effect yet.
+//  Counts = the packs bought in the shop (inventory.qty, kind from shop_items.kind), loaded at login.
+//  Using, throwing, dropping and picking up change inventory.qty too, so nothing is lost on reconnect.
 // ---------------------------------------------------------------
-const START_ITEMS = { heal: 3, grenade: 3 };
+const START_ITEMS = { heal: 0, grenade: 0 };   // nothing is free: the counts come from the packs bought in the shop
 const HEAL_AMOUNT = 25;   // HP given by one heal
 
 function sendItems(s) {
   send(s, { type: "items", heal: s.items.heal, grenade: s.items.grenade });
 }
 
+// ---- PACKS in the database ----
+const kindToItem = k => /grenade/i.test(String(k || "")) ? "grenade" : /heal|health/i.test(String(k || "")) ? "heal" : null;
+
+// the player's pack rows: [{ item_id, qty, item: "heal" | "grenade" }]
+async function packRows(authId) {
+  const inv = await supabase.from("inventory").select("item_id, qty").eq("user_id", authId);
+  if (inv.error || !inv.data || !inv.data.length) return [];
+  const shop = await supabase.from("shop_items").select("id, kind").eq("category", "packs").in("id", inv.data.map(r => r.item_id));
+  if (shop.error || !shop.data) return [];
+  const kindOf = new Map(shop.data.map(r => [String(r.id), kindToItem(r.kind)]));
+  return inv.data.filter(r => kindOf.get(String(r.item_id)))
+                 .map(r => ({ item_id: r.item_id, qty: Number(r.qty) || 0, item: kindOf.get(String(r.item_id)) }));
+}
+
+async function loadPacks(s) {
+  s.items = { heal: 0, grenade: 0 };
+  try {
+    for (const r of await packRows(s.authId)) s.items[r.item] += r.qty;
+  } catch (e) { console.log("loadPacks failed:", e.message); }
+  sendItems(s);
+}
+
+async function dbTake(authId, item, n) {
+  for (const r of (await packRows(authId)).filter(r => r.item === item && r.qty > 0)) {
+    if (n <= 0) break;
+    const t = Math.min(r.qty, n);
+    await supabase.from("inventory").update({ qty: r.qty - t }).eq("user_id", authId).eq("item_id", r.item_id);
+    n -= t;
+  }
+}
+async function dbGive(authId, item, n) {
+  const rows = (await packRows(authId)).filter(r => r.item === item);
+  if (rows.length) {
+    await supabase.from("inventory").update({ qty: rows[0].qty + n }).eq("user_id", authId).eq("item_id", rows[0].item_id);
+    return;
+  }
+  // he has no pack of this kind in his inventory yet: attach it to any active pack of that kind
+  const shop = await supabase.from("shop_items").select("id, kind").eq("category", "packs").eq("is_active", true);
+  const pack = (shop.data || []).find(r => kindToItem(r.kind) === item);
+  if (!pack) return console.log("dbGive: no shop pack of kind", item);
+  await supabase.from("inventory").insert({ user_id: authId, item_id: String(pack.id), source: "pickup", acquired_at: new Date().toISOString(), qty: n });
+}
+
+// saves go one after the other per player, so two quick changes can't overwrite each other
+function queuePack(s, fn) {
+  s.packQ = (s.packQ || Promise.resolve()).then(fn).catch(e => console.log("pack save failed:", e.message));
+  return s.packQ;
+}
+function adjustItems(s, item, delta) {
+  s.items[item] = Math.max(0, (s.items[item] || 0) + delta);
+  if (s.authId) queuePack(s, () => delta < 0 ? dbTake(s.authId, item, -delta) : dbGive(s.authId, item, delta));
+  sendItems(s);
+}
+
 function useItem(s, id) {
-  if (!s.items || s.hp <= 0 || id !== "heal") return;
+  if (!s.items || s.hp <= 0) return;
   const now = Date.now();
+  if (id === "grenade") {                                                  // the client throws it, the server takes it off the count
+    if (s.items.grenade <= 0) return send(s, { type: "item_fail", text: "NO GRENADES" });
+    return adjustItems(s, "grenade", -1);
+  }
+  if (id !== "heal") return;
   if (s.lastHeal && now - s.lastHeal < 800) return;                       // no double taps
   if (s.items.heal <= 0) return send(s, { type: "item_fail", text: "NO HEALS LEFT" });
   if (s.hp >= s.maxHp) return send(s, { type: "item_fail", text: "HEALTH IS FULL" });
   s.lastHeal = now;
-  s.items.heal--;
   s.hp = Math.min(s.maxHp, s.hp + HEAL_AMOUNT);
   send(s, { type: "heal", hp: s.hp, maxHp: s.maxHp });
-  sendItems(s);
+  adjustItems(s, "heal", -1);
+}
+
+// ---- ITEMS ON THE GROUND (dropped from the menu). They live in memory only: a server restart clears them ----
+const groundItems = new Map();   // uid -> { uid, id, amount, x, y, z, world }
+let groundSeq = 1;
+const GROUND_MAX = 300, DROP_REACH = 6, PICK_REACH = 4;
+const groundMsg = g => ({ type: "ground_item", uid: g.uid, id: g.id, amount: g.amount, x: g.x, y: g.y, z: g.z });
+function sendGround(s) {
+  send(s, { type: "ground_items", list: [...groundItems.values()].filter(g => g.world === s.world).map(groundMsg) });
+}
+const nearPos = (s, x, z, r) => !!s.pos && Math.hypot(s.pos.x - x, s.pos.z - z) <= r;
+
+function dropItem(s, msg) {
+  const id = msg.id;
+  if ((id !== "heal" && id !== "grenade") || !s.items) return;
+  if (!num(msg.x) || !num(msg.y) || !num(msg.z)) return;
+  if (!nearPos(s, msg.x, msg.z, DROP_REACH)) return;                      // can only drop next to himself
+  const n = Math.floor(Number(msg.amount) || 0);
+  if (n < 1) return;
+  if (n > s.items[id]) return send(s, { type: "item_fail", text: "NOT ENOUGH TO DROP" });
+  if (groundItems.size >= GROUND_MAX) return send(s, { type: "item_fail", text: "TOO MANY ITEMS ON THE GROUND" });
+  adjustItems(s, id, -n);
+  const g = { uid: "g" + (groundSeq++), id, amount: n, x: msg.x, y: msg.y, z: msg.z, world: s.world };
+  groundItems.set(g.uid, g);
+  broadcast(groundMsg(g), null, s.world);
+}
+
+function pickupItem(s, msg) {
+  const g = groundItems.get(String(msg.uid));
+  if (!g || g.world !== s.world || !nearPos(s, g.x, g.z, PICK_REACH)) return;
+  groundItems.delete(g.uid);                                               // first one to ask gets it
+  adjustItems(s, g.id, g.amount);
+  broadcast({ type: "ground_item_gone", uid: g.uid }, null, s.world);
 }
 
 // checks the player's login token and loads their saved profile
@@ -115,7 +206,8 @@ async function onHello(socket, msg) {
     send(socket, { type: "coins", amount: 0, total: socket.coins });
     send(socket, { type: "dc", amount: 0, total: socket.dc });
     send(socket, profileMsg(socket));
-    sendItems(socket);
+    await loadPacks(socket);   // the packs he bought in the shop
+    sendGround(socket);
     sendTeamState(socket);   // a player who reconnects gets his team back
   } catch (e) {
     console.log("hello failed:", e.message);
@@ -1350,6 +1442,7 @@ wss.on("connection", (socket) => {
       socket.score = 0;                                  // the score is per visit to Planet Doom
       boardDirty = true;                                 // the board changes for whoever is in Doom
       if (newWorld === DOOM_WORLD) sendBoard(socket);    // he gets the board straight away
+      sendGround(socket);                                // and the items lying in this world
       socket.pos = null;
       socket.lastState = null;
       // new world: forget who he could see. The range filter shows him the ones near him on his first move
@@ -1399,6 +1492,10 @@ wss.on("connection", (socket) => {
     if (msg.type === "chat_history") onChatHistory(socket, msg);
     // the client sends this on login so the server knows which uid this socket belongs to
     if (msg.type === "hello") { onHello(socket, msg); return; }
+    if (msg.type === "items_refresh") {   // he came back from the shop: count his packs again
+      if (socket.authId) queuePack(socket, () => loadPacks(socket));
+      return;
+    }
     if (msg.type === "presence_query") { onPresenceQuery(socket, msg); return; }
     if (msg.type === "team_online_query") { onTeamOnlineQuery(socket, msg); return; }
     if (msg.type === "team_invite") { onTeamInvite(socket, msg); return; }
@@ -1422,6 +1519,8 @@ wss.on("connection", (socket) => {
     if (socket.hp <= 0) return;   // dead players can't shoot
 
     if (msg.type === "use_item") { useItem(socket, msg.id); return; }
+    if (msg.type === "drop_item") { dropItem(socket, msg); return; }
+    if (msg.type === "pickup_item") { pickupItem(socket, msg); return; }
 
     if (msg.type === "shoot") {
       if (socket.world !== DOOM_WORLD) return;   // nobody can be hurt anywhere but Planet Doom

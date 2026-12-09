@@ -522,6 +522,15 @@
     setWeapons: function (list) { replaceList(weapons, list); },
     setGear: function (list) { replaceList(gear, list); },
     setStack: setStack,
+    // HUD.setStackImage("grenade", url): the picture on the pack's card in the ITEMS tab
+    setStackImage: function (id, url) {
+      const d = STACKS[id];
+      if (!d || !url) return;
+      d.image = url;
+      const have = findIn(items, d.code);
+      if (have) have.image = url;
+      renderAll();
+    },
     loadWeapons: function () { loadOwnedWeapons(true); },
     addItem: function (item) {
       const have = findIn(items, item.code);
@@ -610,5 +619,80 @@
     if (el) el.textContent = n;
     if (tab) tab.classList.toggle('empty', n <= 0);
     if (window.HUD && window.HUD.setStack) window.HUD.setStack(id, n);   // and the ITEMS tab in the menu
+  };
+})();
+
+// INTERACT ORB: replaces the old "PICK ..." button (#btnPick keeps its place, it just becomes a round orb).
+//   InteractOrb.set(key, ["pickup", "open", "place", "push"])   shows those buttons, [] hides the orb
+//   a tap fires window event "interact-action" with detail { action, key }
+//   the orb keeps one size for up to 4 buttons and only grows outward when you add a 5th, 6th...
+//   to add a new action: add one line to ACTIONS below
+(function () {
+  const ACTIONS = {
+    pickup: "PICK UP",
+    open:   "OPEN",
+    place:  "PLACE",
+    push:   "PUSH"
+  };
+  const BTN = 34, GAP = 4, PAD = 5, BASE_COUNT = 4;   // button size, space between, edge padding (px). Raise BTN for bigger buttons
+
+  const css = document.createElement("style");
+  css.textContent =
+    "#btnPick.io-orb{border-radius:50%;padding:0;box-sizing:border-box;touch-action:none;" +
+      "background:radial-gradient(circle at 35% 30%,rgba(120,200,255,.28),rgba(10,18,32,.78) 70%);" +
+      "border:1.5px solid rgba(140,210,255,.55);box-shadow:0 0 14px rgba(80,170,255,.35),inset 0 0 12px rgba(120,200,255,.2);" +
+      "transition:width .18s ease,height .18s ease}" +
+    "#btnPick .io-ring{position:relative;width:100%;height:100%}" +
+    "#btnPick .io-btn{position:absolute;width:" + BTN + "px;height:" + BTN + "px;margin:-" + (BTN / 2) + "px 0 0 -" + (BTN / 2) + "px;" +
+      "border-radius:50%;border:1.5px solid rgba(160,220,255,.7);background:rgba(20,40,70,.85);color:#dff3ff;" +
+      "font:800 8px/1.05 system-ui,sans-serif;letter-spacing:.3px;display:grid;place-items:center;padding:0;text-align:center;cursor:pointer}" +
+    "#btnPick .io-btn:active{transform:scale(.92);background:rgba(60,140,220,.9)}";
+  document.head.appendChild(css);
+
+  // distance from the centre so n round buttons sit side by side on a ring without touching
+  function ringRadius(n) {
+    if (n <= 1) return 0;
+    return (BTN + GAP) / (2 * Math.sin(Math.PI / n));
+  }
+
+  let shownKey = null;
+  window.InteractOrb = {
+    set: function (key, actions) {
+      if (key === shownKey) return;                       // only touch the page when something changed
+      shownKey = key;
+      const orb = document.getElementById("btnPick");
+      if (!orb) return;
+      actions = (actions || []).filter(function (a) { return ACTIONS[a]; });
+      if (!actions.length) { orb.style.display = "none"; orb.innerHTML = ""; return; }
+
+      const n = actions.length;
+      const R = Math.max(ringRadius(BASE_COUNT), ringRadius(n));   // fixed up to 4 buttons, bigger after that
+      const D = Math.round(2 * (R + BTN / 2 + PAD));
+      orb.className = "act io-orb";
+      orb.style.display = "block";
+      orb.style.width = D + "px";
+      orb.style.height = D + "px";
+      orb.textContent = "";
+      const ring = document.createElement("div");
+      ring.className = "io-ring";
+      actions.forEach(function (a, i) {
+        const ang = -Math.PI / 2 + (i / n) * Math.PI * 2;
+        const r = n === 1 ? 0 : (n === 2 ? Math.max(R * 0.7, (BTN + GAP) / 2) : R);   // n = 2: tighter so it still looks like an orb
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "io-btn";
+        b.textContent = ACTIONS[a];
+        b.style.left = "calc(50% + " + (Math.cos(ang) * r).toFixed(1) + "px)";
+        b.style.top = "calc(50% + " + (Math.sin(ang) * r).toFixed(1) + "px)";
+        b.addEventListener("pointerdown", function (e) {
+          e.preventDefault(); e.stopPropagation();
+          if (document.body.classList.contains("hud-editing")) return;
+          window.dispatchEvent(new CustomEvent("interact-action", { detail: { action: a, key: shownKey } }));
+        });
+        ring.appendChild(b);
+      });
+      ring.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+      orb.appendChild(ring);
+    }
   };
 })();
