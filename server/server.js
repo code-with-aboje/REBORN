@@ -1001,6 +1001,20 @@ setInterval(() => {
   }
 }, NET_PING_MS);
 
+// ---------------------------------------------------------------
+//  RATE LIMITS: one player cannot flood the server
+//  Extra moves are simply dropped (the next move replaces them anyway).
+// ---------------------------------------------------------------
+const MOVE_MAX_PER_SEC = 30;    // most "move" messages accepted per player per second
+const MSG_MAX_PER_SEC = 150;    // most messages of any kind accepted per player per second
+function overLimit(socket, key, max) {
+  const now = Date.now();
+  const w = socket[key];
+  if (!w || now - w.t >= 1000) { socket[key] = { t: now, n: 1 }; return false; }
+  w.n++;
+  return w.n > max;
+}
+
 wss.on("connection", (socket) => {
   socket.id = nextId++;
   socket.netBad = false;
@@ -1038,12 +1052,14 @@ wss.on("connection", (socket) => {
   }
 
   socket.on("message", (data) => {
+    if (overLimit(socket, "msgWin", MSG_MAX_PER_SEC)) return;   // flood: ignore the extra messages
     let msg;
     try { msg = JSON.parse(data.toString()); } catch (e) { return; }
     if (msg && msg.type === "admin_update") { onAdminUpdate(socket, msg); return; }   // from watcher.js
     if (msg && msg.type === "hb") { send(socket, { type: "hb" }); return; }            // the client checks that the connection is alive
 
     if (msg.type === "move") {
+      if (overLimit(socket, "moveWin", MOVE_MAX_PER_SEC)) return;   // too many moves this second: drop it
       if (socket.corpse) return;                                 // dead body: old moves must not bring it back
       if (!num(msg.x) || !num(msg.y) || !num(msg.z)) return;   // ignore bad positions
       socket.pos = { x: msg.x, y: msg.y, z: msg.z };

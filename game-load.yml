@@ -1,0 +1,20 @@
+config:
+  target: "wss://reborn-production-b99f19ef.up.railway.app"
+  phases:
+    - duration: 30
+      arrivalRate: 2
+      name: "Warm up"
+    - duration: 120
+      arrivalRate: 2
+      rampTo: 30
+      name: "Ramp up"
+  ws:
+    rejectUnauthorized: true
+
+scenarios:
+  - engine: ws
+    flow:
+      - loop:
+          - send: '{"type":"move","x":{{ $randomNumber(0,100) }},"y":0,"z":{{ $randomNumber(0,100) }}}'
+          - think: 1
+        count: 600
