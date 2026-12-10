@@ -48,7 +48,7 @@ const CATALOG = [
 
   { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6],   model: ASSET_BASE + "models/BUILDS/models/walls/brick_wall.glb",     thumb: ASSET_BASE + "models/BUILDS/images/walls/brick_wall.png" },
   { id: "wall2",  cat: "WALLS",     name: "WALL 2", pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.35, 0.25, 0.18], model: ASSET_BASE + "models/BUILDS/models/walls/brick_wall_2.glb",   thumb: ASSET_BASE + "models/BUILDS/images/walls/brick_wall_2.png" },
-  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95] },
+  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95] ,  model: ASSET_BASE + "models/BUILDS/models/windows/window.glb",      thumb: ASSET_BASE + "models/BUILDS/images/windows/window.png" },
 
   { id: "door",   cat: "DOORS",     name: "DOOR",   pack: "Neon set",    size: [1.6, 2.4, 0.15], color: [0.35, 0.25, 0.18], model: ASSET_BASE + "models/BUILDS/models/doors/wood_door.glb",      thumb: ASSET_BASE + "models/BUILDS/images/doors/wood_door.png" },
 

@@ -1064,7 +1064,7 @@ function applyResolution() {
 let envTex = null;
 function applyLighting() {
   if (!scene) return;
-  if (gfxIndex >= 1) {
+  if (gfxIndex >= 2) {
     if (!envTex) envTex = CubeTexture.CreateFromPrefilteredData(
       "https://assets.babylonjs.com/environments/environmentSpecular.env", scene);
     scene.environmentTexture = envTex;
@@ -2306,7 +2306,7 @@ function createWorld() {
   canvas.style.touchAction = "none";
   game.appendChild(canvas);
 
-  engine = new Engine(canvas, !isPhone);   // PERF: antialiasing is expensive on phones, so it is off there
+  engine = new Engine(canvas, false);  // PERF: antialiasing is expensive on phones, so it is off there
   applyResolution();
 
   scene = new Scene(engine);
