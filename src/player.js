@@ -285,6 +285,7 @@ export class Character {
 
   // announce = true only for YOUR character (fires the "game-ready" event)
   async load(announce = false) {
+    this.fallbackCharacter(); return;
     const scene = this.scene;
     let res;
     try {
