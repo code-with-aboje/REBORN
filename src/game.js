@@ -6,7 +6,6 @@ import {
   ParticleSystem,Matrix, DynamicTexture, CubeTexture, Mesh, VertexData
 } from "@babylonjs/core";
 import { initSky } from "./sky.js";
-import { prewarmDoomNoise } from "./doom.js";
 import { startIntro, tickIntro, introActive } from "./intro.js";
 import "@babylonjs/loaders/glTF";
 import * as C from "./config.js";
@@ -32,8 +31,6 @@ import { showKillMarker, prewarmKillMarker } from "./killmarker.js";
 import * as Grenade from "./grenade.js";
 import { createGroundItem, renderPickupIcon } from "./pickups.js";   // dropped packs lying in the world + the grenade picture for the menu
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
-
-const isPhone = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -291,18 +288,12 @@ function tickRemotePortals() {
 
 const dcTags = {};   // player id -> { amt, plane, tex }
 
-const TAG_SHOW_DIST = 30;   // m: labels over other players are only drawn this close
-function tagNear(o) {
-  const me = Player.group?.position;
-  return !!me && Vector3.DistanceSquared(me, o.group.position) <= TAG_SHOW_DIST * TAG_SHOW_DIST;
-}
-
 // ---- bounty label: numbers you can change ----
 const DC_TAG_GAP = 0.6;        // metres from his head bone to the bottom tip. Raise it to lift the label
 const DC_TAG_WIDTH = 1.15;     // label width in metres (smaller = smaller label)
 // ----------------------------------------------
 const DC_TAG_W = 384, DC_TAG_H = 240;                      // drawing size
-const DC_TAG_SHARP = isPhone ? 1 : 2;                      // picture is drawn at this many times that size
+const DC_TAG_SHARP = 2;                                    // picture is drawn at this many times that size
 const DC_TAG_HEIGHT_M = DC_TAG_WIDTH * DC_TAG_H / DC_TAG_W;
 
 function drawDcTag(t) {
@@ -403,10 +394,10 @@ function syncDcTags() {
   for (const id in dcTags) {
     const t = dcTags[id], o = others[id];
     if (!t.plane) {
-      if (!o || !o.group || !scene || !tagNear(o)) continue;
-      t.tex = new DynamicTexture("dcTagTex" + id, { width: DC_TAG_W * DC_TAG_SHARP, height: DC_TAG_H * DC_TAG_SHARP }, scene, !isPhone);
+      if (!o || !o.group || !scene) continue;
+      t.tex = new DynamicTexture("dcTagTex" + id, { width: DC_TAG_W * DC_TAG_SHARP, height: DC_TAG_H * DC_TAG_SHARP }, scene, true);
       t.tex.hasAlpha = true;
-      t.tex.anisotropicFilteringLevel = isPhone ? 1 : 8;
+      t.tex.anisotropicFilteringLevel = 8;
       const mat = new StandardMaterial("dcTagMat" + id, scene);
       mat.diffuseTexture = t.tex;
       mat.useAlphaFromDiffuseTexture = true;
@@ -421,7 +412,7 @@ function syncDcTags() {
       drawDcTag(t);
     }
     if (!o || !o.group) { t.plane.setEnabled(false); continue; }
-    t.plane.setEnabled(o.group.isEnabled() && tagNear(o));
+    t.plane.setEnabled(o.group.isEnabled());
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
     // follow his head, so the label moves down when he crouches or lies down
@@ -437,7 +428,7 @@ function syncDcTags() {
 const nameTags = {};   // player id -> { name, plane, tex }
 const NAME_TAG_GAP = 0.55;     // metres from his head bone to the bottom of the name. Raise it to lift the name
 const NAME_TAG_WIDTH = 1.0;    // name width in metres (smaller = smaller name)
-const NAME_TAG_W = 256, NAME_TAG_H = 64, NAME_TAG_SHARP = isPhone ? 1 : 2;
+const NAME_TAG_W = 256, NAME_TAG_H = 64, NAME_TAG_SHARP = 2;
 const NAME_TAG_HEIGHT_M = NAME_TAG_WIDTH * NAME_TAG_H / NAME_TAG_W;
 
 function drawNameTag(t) {
@@ -472,10 +463,9 @@ function syncNameTags() {
   for (const id in nameTags) {
     const t = nameTags[id], o = others[id];
     if (!t.plane) {
-      if (!o || !o.group || !scene || !tagNear(o)) continue;
-      t.tex = new DynamicTexture("nameTagTex" + id, { width: NAME_TAG_W * NAME_TAG_SHARP, height: NAME_TAG_H * NAME_TAG_SHARP }, scene, !isPhone);
+      if (!o || !o.group || !scene) continue;
+      t.tex = new DynamicTexture("nameTagTex" + id, { width: NAME_TAG_W * NAME_TAG_SHARP, height: NAME_TAG_H * NAME_TAG_SHARP }, scene, true);
       t.tex.hasAlpha = true;
-      if (isPhone) t.tex.anisotropicFilteringLevel = 1;
       const mat = new StandardMaterial("nameTagMat" + id, scene);
       mat.diffuseTexture = t.tex;
       mat.useAlphaFromDiffuseTexture = true;
@@ -490,7 +480,7 @@ function syncNameTags() {
       drawNameTag(t);
     }
     if (!o || !o.group) { t.plane.setEnabled(false); continue; }
-    t.plane.setEnabled(o.group.isEnabled() && tagNear(o));
+    t.plane.setEnabled(o.group.isEnabled());
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
     const head = o.loaded ? o.charNodes["head"] : null;
@@ -559,7 +549,7 @@ function syncNetTags() {
       t.plane.applyFog = false;
     }
     if (!o || !o.group) { t.plane.setEnabled(false); continue; }
-    t.plane.setEnabled(o.group.isEnabled() && tagNear(o));
+    t.plane.setEnabled(o.group.isEnabled());
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
     const head = o.loaded ? o.charNodes["head"] : null;
@@ -1053,6 +1043,7 @@ const GFX_LEVELS = [
 ];
 
 let gfxIndex = parseInt(localStorage.getItem("gfx"), 10);
+const isPhone = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
 if (isNaN(gfxIndex) || gfxIndex < 0 || gfxIndex >= GFX_LEVELS.length) gfxIndex = isPhone ? 0 : 1;
 
 // keeps the render size within the chosen preset, so fullscreen doesn't overload the GPU
@@ -1845,9 +1836,9 @@ function createEndlessGround() {
   tex.update();
   tex.wrapU = tex.wrapV = 1;                                     // repeat
   tex.uScale = tex.vScale = GROUND_SIZE / GROUND_TILE;
-  tex.anisotropicFilteringLevel = isPhone ? 1 : 8;
+  tex.anisotropicFilteringLevel = 8;
 
-  endlessGround = MeshBuilder.CreateDisc("endless_ground", { radius: GROUND_SIZE / 2, tessellation: 32, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  endlessGround = MeshBuilder.CreateDisc("endless_ground", { radius: GROUND_SIZE / 2, tessellation: 64, sideOrientation: Mesh.DOUBLESIDE }, scene);
   endlessGround.rotation.x = Math.PI / 2;     // lay the circle flat
   const mat = new StandardMaterial("endless_ground_mat", scene);
   mat.diffuseTexture = tex;
@@ -1889,7 +1880,6 @@ function updateEndlessGround() {
 async function loadWorld() {
   window.setLoadProgress?.(0.04);                     // loading bar (index.html)
   prewarmKillMarker();
-  prewarmDoomNoise();   // build the Doom cloud texture now, not when she first enters
   // no ground_tile.glb any more: the ground is made in code (createEndlessGround)
   await Promise.all([
     Physics.initPhysics(),
@@ -2025,9 +2015,6 @@ function setFade(o, a) {
 }
 function tickOthers(dt) {
   const me = Player.group && Player.group.position;
-  // hide players the fog already covers (Doom / snow). Not during the sky drop, where the fog changes fast
-  const hide = gliding ? CULL_HIDE : Math.min(CULL_HIDE, scene.fogEnd + 7);
-  const fadeStart = Math.min(CULL_FADE_START, hide - 15);
   for (const id in others) {
     const o = others[id];
     if (!me || !o.group) { o.tick(dt); continue; }   // body not ready yet
@@ -2035,7 +2022,7 @@ function tickOthers(dt) {
     const dx = p.x - me.x, dy = p.y - me.y, dz = p.z - me.z;
     const d2 = dx * dx + dy * dy + dz * dz;
     const d = Math.sqrt(d2);
-    const fade = d <= fadeStart ? 1 : d >= hide ? 0 : 1 - (d - fadeStart) / (hide - fadeStart);
+    const fade = d <= CULL_FADE_START ? 1 : d >= CULL_HIDE ? 0 : 1 - (d - CULL_FADE_START) / (CULL_HIDE - CULL_FADE_START);
     if (!o.dead) setFade(o, fade);
     const nowCulled = fade <= 0;                     // fully faded: hide it (it is invisible, so no pop)
     if (nowCulled !== !!o.culled) {
@@ -2778,3 +2765,4 @@ function bodyPos(id) {
   const g = id === myId ? Player.group : (others[id] && others[id].group);
   return g ? { x: g.position.x, y: g.position.y + 1.1, z: g.position.z } : null;
 }
+

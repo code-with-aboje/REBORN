@@ -16,7 +16,7 @@ const MAX_TREES = coarse ? 500 : 900;     // trees drawn at once (one draw call,
 const TREE_RADIUS = coarse ? 62 : 72;     // trees are placed this far around the player (meters)
 const TREE_CELL = coarse ? 16 : 14;       // one tree per square of this size (meters). Bigger = fewer, more spread out
 const TREE_SKIP = 0.2;                    // chance (0 to 1) that a square gets no tree at all, so it is not a perfect grid
-const SNOW_CAP = coarse ? 700 : 5000;     // snowfall particles at most
+const SNOW_CAP = coarse ? 2200 : 5000;    // snowfall particles at most
 const SNOW_SPAN = coarse ? 24 : 36;       // how wide the snowfall box around the camera is
 // --------------------------------
 

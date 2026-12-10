@@ -11,20 +11,19 @@
 // - The game uses useRightHandedSystem = true. Each screen is turned so that its READABLE side faces outwards.
 import { Effect, ShaderMaterial, Mesh, MeshBuilder, VertexData, TransformNode, DynamicTexture, Texture, Color3 } from "@babylonjs/core";
 
-const coarse = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches;
 // ---- numbers you can change ----
 const FACE_W = 28;           // width of each of the 3 screens (metres). Also the length of each side of the triangle
 const FACE_H = 14;           // height of each screen (metres)
 const CENTER_X = 0;          // where it hangs: the centre of Planet Doom (the spawn point)
 const CENTER_Z = 0;
 const SKY_Y = 26;            // height of the middle of the screens above the ground (metres). Higher = more "in the sky"
-const PX_PER_M = coarse ? 34 : 68;   // texture sharpness. 68 = 1904x952. Raise for crisper (heavier on phones), lower for lighter
+const PX_PER_M = 68;         // texture sharpness. 68 = 1904x952. Raise for crisper (heavier on phones), lower for lighter
 const BRIGHT = 1.2;          // 1 = texture as drawn, higher = brighter
 const ROWS = 10;             // top 10 (5 on the left, 5 on the right)
 const GROUND_Y = 0;          // keep the same as GROUND_Y in doom.js
 const SLIDE_SPEED = 9;       // how fast rows slide into their new rank
 const COUNT_SPEED = 8;       // how fast scores count up
-const REDRAW_FPS = coarse ? 10 : 30;   // texture redraws per second while something is moving
+const REDRAW_FPS = 30;       // texture redraws per second while something is moving
 // --------------------------------
 
 const TEX_W = Math.round(FACE_W * PX_PER_M);
@@ -228,7 +227,7 @@ export function createLeaderboard(scene) {
 
   // one canvas for the screen
   const tex = new DynamicTexture("lbTex", { width: TEX_W, height: TEX_H }, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
-  tex.anisotropicFilteringLevel = coarse ? 1 : 8;
+  tex.anisotropicFilteringLevel = 8;
   const matScreen = new ShaderMaterial("lbFace", scene, "lbFace", { attributes: ["position", "uv"], uniforms: ["worldViewProjection", "bright"], samplers: ["tex"] });
   matScreen.setTexture("tex", tex);
   matScreen.setFloat("bright", BRIGHT);
