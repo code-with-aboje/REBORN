@@ -5,7 +5,7 @@
 // Placing and editing happens in the real world with gizmos.
 import {
   MeshBuilder, StandardMaterial, Color3, Matrix, Quaternion, Vector3,
-  GizmoManager, PointerEventTypes, DynamicTexture, SceneLoader, Mesh
+  GizmoManager, PointerEventTypes, DynamicTexture, SceneLoader, Mesh, VertexBuffer, VertexData
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";   // lets Babylon read .glb files
 import * as Physics from "./physics.js";
@@ -44,15 +44,22 @@ const DRAW_MOVE_MIN = 0.3;   // metres she must move before pieces are sorted ag
 // pieces she owns. size = [width, height, depth] in metres. Real models replace these later.
 // cat = the material group it is listed under in the menu.
 const CATALOG = [
-  { id: "floor", cat: "FLOORS", name: "FLOOR", pack: "Sci-fi pack", size: [2, 0.2, 2], color: [0.55, 0.6, 0.7],model: ASSET_BASE + "models/build/floors/japan_floor_small.glb",thumb: ASSET_BASE + "images/build/thumb/japan_floor.png" },
-  { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6] },
-  { id: "door",   cat: "WALLS",     name: "DOOR",   pack: "Neon set",    size: [1.6, 2.4, 0.15], color: [0.35, 0.25, 0.18] },
+  { id: "floor",  cat: "FLOORS",    name: "FLOOR",  pack: "Sci-fi pack", size: [2, 0.2, 2],      color: [0.55, 0.6, 0.7],   model: ASSET_BASE + "models/BUILDS/models/tiles/white_tile.glb",     thumb: ASSET_BASE + "models/BUILDS/images/tiles/white_tile.png" },
+
+  { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6],   model: ASSET_BASE + "models/BUILDS/models/walls/brick_wall.glb",     thumb: ASSET_BASE + "models/BUILDS/images/walls/brick_wall.png" },
+  { id: "wall2",  cat: "WALLS",     name: "WALL 2", pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.35, 0.25, 0.18], model: ASSET_BASE + "models/BUILDS/models/walls/brick_wall_2.glb",   thumb: ASSET_BASE + "models/BUILDS/images/walls/brick_wall_2.png" },
   { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95] },
+
+  { id: "door",   cat: "DOORS",     name: "DOOR",   pack: "Neon set",    size: [1.6, 2.4, 0.15], color: [0.35, 0.25, 0.18], model: ASSET_BASE + "models/BUILDS/models/doors/wood_door.glb",      thumb: ASSET_BASE + "models/BUILDS/images/doors/wood_door.png" },
+
   { id: "roof",   cat: "ROOFS",     name: "ROOF",   pack: "Roof pack",   size: [2, 0.2, 2],      color: [0.25, 0.27, 0.3] },
+
   { id: "pillar", cat: "STRUCTURE", name: "PILLAR", pack: "Roof pack",   size: [0.5, 3, 0.5],    color: [0.8, 0.8, 0.82] },
   { id: "stairs", cat: "STRUCTURE", name: "STAIRS", pack: "Stair kit",   size: [2, 3, 2],        color: [0.6, 0.6, 0.62] },
+
   { id: "crate",  cat: "PROPS",     name: "CRATE",  pack: "Free",        size: [1, 1, 1],        color: [0.55, 0.4, 0.25] },
   { id: "bench",  cat: "PROPS",     name: "BENCH",  pack: "Free",        size: [2, 0.5, 0.6],    color: [0.5, 0.35, 0.2] },
+
   { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7] }
 ];
 
@@ -156,6 +163,27 @@ function makeTypes() {
   return Promise.all(loads);   // loadModel catches its own errors, so this never fails
 }
 
+// A .glb with several parts can have parts that carry different vertex data (one has UVs or colours, another does not).
+// Babylon refuses to merge those. This makes every part carry exactly position + normal + uv, so the merge always works.
+function unifyAttributes(parts) {
+  const KEEP = [VertexBuffer.PositionKind, VertexBuffer.NormalKind, VertexBuffer.UVKind];
+  for (const m of parts) {
+    for (const kind of m.getVerticesDataKinds()) {
+      if (!KEEP.includes(kind)) m.removeVerticesData(kind);   // colours, tangents, second UV set...
+    }
+    const pos = m.getVerticesData(VertexBuffer.PositionKind);
+    if (!pos) continue;
+    if (!m.isVerticesDataPresent(VertexBuffer.NormalKind)) {
+      const nor = new Float32Array(pos.length);
+      VertexData.ComputeNormals(pos, m.getIndices(), nor);
+      m.setVerticesData(VertexBuffer.NormalKind, nor);
+    }
+    if (!m.isVerticesDataPresent(VertexBuffer.UVKind)) {
+      m.setVerticesData(VertexBuffer.UVKind, new Float32Array((pos.length / 3) * 2));
+    }
+  }
+}
+
 // loads the .glb, scales it to fit the piece's size, and uses it as the master mesh
 async function loadModel(def) {
   const url = def.model;
@@ -166,6 +194,7 @@ async function loadModel(def) {
     // merge all the parts into one mesh (thin instances need exactly one mesh)
     const parts = res.meshes.filter(m => m.getTotalVertices() > 0);
     if (parts.length === 0) throw new Error("no geometry in " + url);
+    unifyAttributes(parts);   // so models with mixed vertex data (like the door) can still be merged
     const master = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
 
     // remove the leftover loader nodes
