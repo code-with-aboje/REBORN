@@ -1,7 +1,7 @@
 // src/build.js
 // Build mode. A menu button (three lines) opens one big panel split in two:
 // materials on the left, the types of the selected material on the right.
-// A tools panel (including scale) stays on the right side. The middle stays open so you can see the world.
+// A tools bar (including scale) sits at the bottom and scrolls sideways. The middle stays open so you can see the world.
 // Placing and editing happens in the real world with gizmos.
 import {
   MeshBuilder, StandardMaterial, Color3, Matrix, Quaternion, Vector3,
@@ -918,7 +918,7 @@ function setPaint(which, kind = "grass") {
   refreshUi();
 }
 // ---------------------------------------------------------------
-//  build UI: menu button -> one big panel (materials | types), tools panel on the right
+//  build UI: menu button -> one big panel (materials | types), tools bar at the bottom
 // ---------------------------------------------------------------
 const CSS = `
 #bdRoot{position:absolute;top:0;left:0;right:0;bottom:0;z-index:15;pointer-events:none;font-family:'Orbitron',sans-serif}
@@ -931,7 +931,7 @@ const CSS = `
 #bdMenu.on{background:#1f6fd0}
 #bdMenu.on span{background:#fff}
 
-#bdBig{position:absolute;top:0;left:40px;right:118px;bottom:var(--bd-bottom,34%);display:none;grid-template-columns:130px 1fr;grid-template-rows:minmax(0,1fr);box-sizing:border-box;background:rgba(10,18,32,.95);border:1px solid #1fb6ef;color:#cfeeff;pointer-events:auto}
+#bdBig{position:absolute;top:0;left:40px;right:0;bottom:var(--bd-bottom,34%);display:none;grid-template-columns:130px 1fr;grid-template-rows:minmax(0,1fr);box-sizing:border-box;background:rgba(10,18,32,.95);border:1px solid #1fb6ef;color:#cfeeff;pointer-events:auto}
 #bdRoot.building.menu #bdBig{display:grid}
 .bd-lcol{display:flex;flex-direction:column;min-height:0;border-right:1px solid rgba(31,182,239,.35)}
 .bd-rcol{display:flex;flex-direction:column;min-height:0;min-width:0}
@@ -946,20 +946,27 @@ const CSS = `
 .bd-tile.sel{background:#1f6fd0;border-color:#5ec8ff}
 .bd-sub{flex:none;padding:6px 8px;font-size:9px;color:#8fb7d6;border-top:1px solid rgba(31,182,239,.35)}
 
-#bdRight{position:absolute;top:0;right:0;bottom:var(--bd-bottom,34%);width:118px;display:none;flex-direction:column;gap:6px;padding:8px;box-sizing:border-box;background:rgba(6,12,22,.94);border:1px solid #1fb6ef;color:#cfeeff;pointer-events:auto}
+#bdRight{position:absolute;left:0;right:0;bottom:0;display:none;flex-direction:column;gap:6px;padding:6px 8px calc(8px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:rgba(6,12,22,.94);border-top:1px solid #1fb6ef;color:#cfeeff;pointer-events:auto}
 #bdRoot.building #bdRight{display:flex}
-.bd-head{display:flex;justify-content:space-between;align-items:center;gap:4px;padding-bottom:6px;border-bottom:1px solid rgba(31,182,239,.35);font-size:10px;letter-spacing:.2em;color:#7fdcff;flex:none}
-.bd-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.bd-head{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;flex:none}
+.bd-list{display:flex;flex-direction:row;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;overscroll-behavior-x:contain}
+.bd-list::-webkit-scrollbar{display:none}
+.bd-list>:first-child{margin-left:auto}
+.bd-list>:last-child{margin-right:auto}
 .bd-tool,.bd-btn{box-sizing:border-box;border:1px solid rgba(31,182,239,.5);background:transparent;color:#cfeeff;font:inherit;font-size:10px;letter-spacing:.06em;cursor:pointer;touch-action:manipulation}
-.bd-btn{padding:4px 8px;background:rgba(31,111,208,.15)}
-.bd-tool{height:40px;flex:none}
+.bd-btn{flex:none;height:26px;padding:0 14px;background:rgba(31,111,208,.15)}
+.bd-tool{flex:none;height:40px;padding:0 16px;white-space:nowrap}
 .bd-tool.on,.bd-btn.on{background:#1f6fd0;border-color:#1f6fd0;color:#fff}
 .bd-tool.red{border-color:rgba(255,110,110,.7);color:#ff8a8a}
 .bd-tool.green{border-color:rgba(125,255,176,.8);color:#7dffb0}
 .bd-tool:disabled{opacity:.35;cursor:default}
-.bd-foot{display:flex;flex-direction:column;gap:2px;font-size:9px;border:1px solid rgba(31,182,239,.35);padding:6px;flex:none}
+.bd-foot{display:flex;gap:12px;flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;font-size:9px}
 .bd-foot .lbl{color:#7fdcff;letter-spacing:.1em}
 .bd-foot .dim{color:#8fb7d6}
+.bd-track{position:relative;flex:none;height:22px;box-sizing:border-box;border:1px solid rgba(31,182,239,.5);background:rgba(31,111,208,.1);touch-action:none}
+.bd-knob{position:absolute;left:0;top:0;bottom:0;box-sizing:border-box;background:#1f6fd0;border:1px solid #5ec8ff;cursor:grab;touch-action:none}
+.bd-track.idle .bd-knob{opacity:.25;cursor:default}
+.bd-knob.drag{background:#2b86f0;cursor:grabbing}
 .bd-thumb{width:100%;height:70%;object-fit:contain;flex:none;pointer-events:none}
 `;
 
@@ -967,6 +974,7 @@ let root = null, openBtn = null, menuBtn = null, countEl = null;
 let matListEl = null, tgridEl = null, rhEl = null;
 let snapBtn = null, dupBtn = null, deleteBtn = null, cancelBtn = null, doneBtn = null;
 let paintBtn = null, eraseBtn = null;
+let scrollSync = null;
 const modeBtns = {};
 const tileEls = {};
 let footName = null, footPos = null, footScl = null;
@@ -989,6 +997,81 @@ function btn(text, cls, onPress) {
 function press(node, onPress) {
   node.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); onPress(); });
   return node;
+}
+
+// a tool button for the sideways-scrolling bar: it fires on release, and only if the finger did not slide,
+// so swiping the row never triggers a tool by accident
+function tbtn(text, cls, onPress) {
+  const b = el("button", cls, text);
+  let sx = 0, sy = 0, down = false;
+  b.addEventListener("pointerdown", e => { e.stopPropagation(); sx = e.clientX; sy = e.clientY; down = true; });
+  b.addEventListener("pointerup", e => {
+    e.stopPropagation();
+    if (down && !b.disabled && Math.abs(e.clientX - sx) < 10 && Math.abs(e.clientY - sy) < 10) onPress(b);
+    down = false;
+  });
+  b.addEventListener("pointercancel", () => { down = false; });
+  return b;
+}
+
+// keeps the bar from sitting on top of the joystick (only when the joystick is a small, visible knob)
+function avoidStick(bar) {
+  const j = document.getElementById("joystick");
+  let left = 0;
+  if (j && bar.offsetHeight) {
+    const r = j.getBoundingClientRect();
+    if (r.width > 0 && r.width < 260 && r.bottom > window.innerHeight - bar.offsetHeight) left = Math.ceil(r.right + 8);
+  }
+  bar.style.left = left + "px";
+  bar.style.right = left + "px";
+}
+
+// a scroll bar under the tools: drag the knob (or tap the track) to slide the row left and right.
+// Returns a function that re-measures it (call it when the bar shows up or the size changes).
+function makeScrollKnob(bar, scroller) {
+  const track = el("div", "bd-track");
+  const knob = el("div", "bd-knob");
+  track.appendChild(knob);
+  bar.appendChild(track);
+
+  const maxScroll = () => Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+  function sync() {
+    avoidStick(bar);
+    const tw = track.clientWidth, sw = scroller.scrollWidth, cw = scroller.clientWidth;
+    if (!tw || !sw) return;
+    const w = Math.min(tw, Math.max(44, tw * cw / sw));
+    const max = maxScroll();
+    track.classList.toggle("idle", max <= 0);
+    knob.style.width = w + "px";
+    knob.style.transform = "translateX(" + (max > 0 ? scroller.scrollLeft / max * (tw - w) : 0) + "px)";
+  }
+  function scrollToX(clientX, grab) {            // grab = where inside the knob the finger holds it
+    const r = track.getBoundingClientRect(), w = knob.offsetWidth, range = r.width - w;
+    if (range <= 0) return;
+    const x = Math.min(range, Math.max(0, clientX - r.left - grab));
+    scroller.scrollLeft = x / range * maxScroll();
+  }
+
+  let dragging = false, grab = 0;
+  knob.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation();
+    dragging = true; grab = e.clientX - knob.getBoundingClientRect().left;
+    knob.setPointerCapture(e.pointerId); knob.classList.add("drag");
+  });
+  knob.addEventListener("pointermove", e => { if (dragging) scrollToX(e.clientX, grab); });
+  const stop = () => { dragging = false; knob.classList.remove("drag"); };
+  knob.addEventListener("pointerup", stop);
+  knob.addEventListener("pointercancel", stop);
+  track.addEventListener("pointerdown", e => {
+    if (e.target !== track) return;
+    e.preventDefault(); e.stopPropagation();
+    scrollToX(e.clientX, knob.offsetWidth / 2);
+  });
+
+  scroller.addEventListener("scroll", sync);
+  window.addEventListener("resize", sync);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(sync); ro.observe(scroller); ro.observe(track); }
+  return sync;
 }
 
 function fmtSize(def) {
@@ -1089,34 +1172,18 @@ function buildUi() {
 
   root.appendChild(big);
 
-  // RIGHT panel: tools (scrollable) and the selected piece's readout
+  // BOTTOM bar: EXIT and the selected piece's readout on top, the tools in one row that scrolls sideways,
+  // and a draggable scroll knob under the row (handy on mobile when the list is long)
   const right = el("div"); right.id = "bdRight";
   const rhead = el("div", "bd-head");
   // EXIT works on click (not pointerdown): the panel hides after the tap, so the tap can't fall through to the shop + button
   const exitBtn = el("button", "bd-btn", "EXIT");
   exitBtn.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); });
-  exitBtn.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); exitBuild(); 
+  exitBtn.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); exitBuild();
       paintMode = false;
       eraseMode = false;
   });
   rhead.appendChild(exitBtn);
-  rhead.appendChild(el("span", "", "TOOLS"));
-  right.appendChild(rhead);
-
-  const tools = el("div", "bd-list");
-  modeBtns.move = btn("MOVE", "bd-tool", () => setMode("move"));
-  modeBtns.rotate = btn("ROTATE", "bd-tool", () => setMode("rotate"));
-  modeBtns.scale = btn("SCALE", "bd-tool", () => setMode("scale"));
-  dupBtn = btn("DUPLICATE", "bd-tool", () => duplicateEdit());
-  snapBtn = btn(SNAPS[snapIndex].label, "bd-tool", () => cycleSnap());
-  deleteBtn = btn("DELETE", "bd-tool red", () => deleteEdit());
-  cancelBtn = btn("CANCEL", "bd-tool red", () => finishEdit(false));
-  doneBtn = btn("DONE", "bd-tool green", () => finishEdit(true));
-  paintBtn = btn("PAINT GRASS", "bd-tool", () => setPaint("paint"));
-  eraseBtn = btn("ERASE GRASS", "bd-tool", () => setPaint("erase"));
-  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, paintBtn, eraseBtn]
-    .forEach(b => tools.appendChild(b));
-  right.appendChild(tools);
 
   const foot = el("div", "bd-foot");
   footName = el("span", "lbl", "NOTHING SELECTED");
@@ -1125,7 +1192,24 @@ function buildUi() {
   foot.appendChild(footName);
   foot.appendChild(footPos);
   foot.appendChild(footScl);
-  right.appendChild(foot);
+  rhead.appendChild(foot);
+  right.appendChild(rhead);
+
+  const tools = el("div", "bd-list");
+  modeBtns.move = tbtn("MOVE", "bd-tool", () => setMode("move"));
+  modeBtns.rotate = tbtn("ROTATE", "bd-tool", () => setMode("rotate"));
+  modeBtns.scale = tbtn("SCALE", "bd-tool", () => setMode("scale"));
+  dupBtn = tbtn("DUPLICATE", "bd-tool", () => duplicateEdit());
+  snapBtn = tbtn(SNAPS[snapIndex].label, "bd-tool", () => cycleSnap());
+  deleteBtn = tbtn("DELETE", "bd-tool red", () => deleteEdit());
+  cancelBtn = tbtn("CANCEL", "bd-tool red", () => finishEdit(false));
+  doneBtn = tbtn("DONE", "bd-tool green", () => finishEdit(true));
+  paintBtn = tbtn("PAINT GRASS", "bd-tool", () => setPaint("paint"));
+  eraseBtn = tbtn("ERASE GRASS", "bd-tool", () => setPaint("erase"));
+  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, paintBtn, eraseBtn]
+    .forEach(b => tools.appendChild(b));
+  right.appendChild(tools);
+  scrollSync = makeScrollKnob(right, tools);
 
   root.appendChild(right);
   document.getElementById("game").appendChild(root);
@@ -1166,6 +1250,7 @@ function refreshUi() {
   doneBtn.disabled = !editing;
   if (!editing) for (const k in tileEls) tileEls[k].classList.toggle("sel", false);
   updateFoot();
+  if (scrollSync) scrollSync();
 
   if (paintBtn) {
   paintBtn.classList.toggle("on", paintMode);
