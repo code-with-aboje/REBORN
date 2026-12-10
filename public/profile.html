@@ -161,6 +161,57 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
   .lbot{padding:5px 14px}
   .lbtabs{padding-bottom:6px}
 }
+
+[hidden]{display:none!important}
+/* loading skeletons + NOT AVAILABLE (same look as the shop) */
+.skel{position:relative;overflow:hidden;background:#1a160c;border:1px solid #2a2418}
+.skel::after{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,210,26,.10),transparent);animation:skelSlide 1.3s infinite}
+@keyframes skelSlide{to{transform:translateX(100%)}}
+.navl-box{grid-column:1/-1;padding:46px 20px;text-align:center;border:1px dashed #5a4a1a;background:rgba(255,210,26,.04);color:var(--mute);font-size:18px;font-weight:700;letter-spacing:4px;text-transform:uppercase}
+.navl-box .retry{display:block;margin:14px auto 0;background:var(--gold);color:#000;border:0;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:1px;padding:5px 14px;cursor:pointer}
+.navl{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgba(12,11,10,.94);color:var(--mute);font-weight:700;font-size:18px;letter-spacing:4px;text-align:center;padding:12px}
+/* model stage: 3D character / emote preview, or the item picture */
+.msb{display:flex;flex-direction:column}
+.mview{position:relative;flex:1;min-height:0}
+.ehost{position:absolute;inset:0;cursor:pointer}
+.stsk{position:absolute;inset:0;z-index:2}
+.simg{position:absolute;left:6%;top:6%;width:88%;height:88%;object-fit:contain;filter:drop-shadow(0 14px 22px rgba(0,0,0,.65))}
+.eslots{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px}
+.esl{min-width:0;background:rgba(12,11,10,.9);border:1px dashed #4a3f22;color:#6b6248;font:800 13px 'Barlow Condensed',sans-serif;padding:4px 4px 5px;cursor:pointer;text-transform:uppercase;text-align:center}
+.esl small{display:block;font-size:10px;letter-spacing:1px;color:var(--gold)}
+.esl span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.esl.has{border-style:solid;border-color:#2f2819;color:#fff}
+.esl.on{border:1px solid var(--gold);background:rgba(255,210,26,.12);color:var(--gold)}
+/* packs panel: pack types (left) + packs of that type (right) */
+.pkna{flex:1;min-width:0}
+.packsplit{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(110px,190px) minmax(0,1fr);gap:12px}
+.pglist{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent}
+.pgroup{flex:none;display:flex;align-items:center;gap:10px;padding:10px 12px;background:rgba(12,11,10,.88);border:1px solid #2f2819;color:var(--text);font:700 18px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase;cursor:pointer;text-align:left}
+.pgroup:hover{border-color:var(--gold)}
+.pgroup.on{border-color:var(--gold);color:var(--gold);background:rgba(255,210,26,.08);box-shadow:0 0 0 1px var(--gold)}
+.pgroup .gi{width:28px;height:28px;flex:none;display:grid;place-items:center}
+.pgroup .gi img,.pgroup .gi svg{max-width:100%;max-height:100%;object-fit:contain}
+.pgroup .gi svg{width:100%;height:100%}
+.pgroup .gn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgroup em{font-style:normal;font-size:12px;color:var(--mute);letter-spacing:1px}
+.pgrid{min-height:0;overflow-y:auto;padding:2px 4px 8px 2px;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent}
+.pkgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));align-content:start}
+.pk{--c:#ffd21a;position:relative;display:flex;flex-direction:column;border:1px solid #2f2819;background:rgba(12,11,10,.88);overflow:hidden}
+.pk:hover{border-color:var(--gold)}
+.pkart{position:relative;height:118px;display:grid;place-items:center;overflow:hidden;color:var(--c);background:linear-gradient(140deg,#0e0d0b,color-mix(in srgb,var(--c) 40%,#000))}
+.pkart img{height:100%;width:auto;max-width:100%;object-fit:contain;padding:4px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55))}
+.pkart svg{width:56%;height:56%}
+.pktag{position:absolute;top:0;left:0;z-index:2;background:var(--c);color:#000;font-weight:800;font-size:13px;letter-spacing:1px;padding:2px 14px 2px 10px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%);text-transform:uppercase}
+.pkinfo{padding:8px 10px;display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line)}
+.pkinfo b{font-size:19px;font-style:italic;font-weight:800;text-transform:uppercase;line-height:1.1;overflow-wrap:anywhere}
+.pkinfo span{font-size:12px;color:var(--mute);letter-spacing:1px;text-transform:uppercase;min-height:14px}
+.pkbuy{padding:0 10px 10px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
+.price{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;border:1.5px solid #fff;background:transparent;color:#fff;font:800 17px 'Barlow Condensed',sans-serif;padding:5px 11px;cursor:pointer}
+.price .coin,.price .dc{width:20px;height:20px}
+.price:hover{border-color:var(--gold);color:var(--gold)}
+.price.free{border-color:#4cd964;color:#4cd964}
+.price:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:800px){.packsplit{grid-template-columns:1fr;grid-auto-rows:auto}.pglist{flex-direction:row;overflow-x:auto;overflow-y:visible;padding:0 0 4px}.pgroup{padding:8px 12px;font-size:16px}.pgrid{overflow:visible}}
 </style>
 </head>
 <body>
@@ -172,6 +223,7 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
   <symbol id="s-hexo" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="s-car" viewBox="0 0 200 100" preserveAspectRatio="xMidYMid meet"><path d="M10 64l14-24c4-7 10-10 18-10h74c8 0 14 3 20 9l22 18c10 2 16 8 16 18v7H10z" fill="currentColor"/><circle cx="52" cy="78" r="14" fill="#0d0c0b" stroke="currentColor" stroke-width="5"/><circle cx="148" cy="78" r="14" fill="#0d0c0b" stroke="currentColor" stroke-width="5"/></symbol>
   <symbol id="s-emote" viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="5" r="2"/><path d="M5 9l7 2 7-2M12 11v5l-4 5M12 16l4 5"/></g></symbol>
+  <symbol id="s-pack" viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></g></symbol>
 </svg>
 <div id="app" style="height:100%"></div>
 
@@ -232,14 +284,41 @@ var WEAPON_TYPES = [
   {id:"pistol",  n:"Pistols"}
 ];
 var ASSET_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
-function assetUrl(p){ if(!p) return ""; return /^https?:/.test(p) ? p : ASSET_BASE + String(p).replace(/^\/+/, ""); }
+function assetUrl(p){ if(!p) return ""; return /^(https?:|data:|blob:|\/\/)/i.test(p) ? p : ASSET_BASE + String(p).replace(/^\/+/, ""); }
+// null = not loaded yet (the page shows loading skeletons). [] = loaded, nothing there (the page shows NOT AVAILABLE).
 var ITEMS = {
-  outfits:  [],
-  skins:    [],
-  vehicles: [],
-  emotes:   [],
-  weapons:  []
+  outfits:  null,
+  skins:    null,
+  vehicles: null,
+  emotes:   null,
+  weapons:  null,
+  packs:    null     // shop packs (shop_items, category "packs"), for the Packs panel
 };
+// anything still null after the first load attempt becomes [] so the skeleton turns into NOT AVAILABLE
+function settleItems(){
+  var ch = false;
+  Object.keys(ITEMS).forEach(function(k){ if(ITEMS[k] == null){ ITEMS[k] = []; ch = true; } });
+  return ch;
+}
+setTimeout(function(){ if(settleItems() && window.refreshProfile) window.refreshProfile(); }, 12000);   // never skeleton forever (offline / not logged in)
+
+// image preloading: a list is not drawn until its pictures are ready (same rule as the shop)
+var IMG_DONE = {};   // url -> true (loaded) / false (failed)
+function preloadImgs(urls){
+  var todo = urls.filter(function(u){ return u && IMG_DONE[u] === undefined; });
+  if(!todo.length) return Promise.resolve();
+  return new Promise(function(ok){
+    var left = todo.length, fired = false;
+    function go(){ if(fired) return; fired = true; ok(); }
+    todo.forEach(function(u){
+      var im = new Image();
+      im.onload  = function(){ IMG_DONE[u] = true;  if(--left === 0) go(); };
+      im.onerror = function(){ IMG_DONE[u] = false; if(--left === 0) go(); };
+      im.src = u;
+    });
+    setTimeout(go, 12000);   // a very slow image never blocks the page forever
+  });
+}
 
 // ---------- leaderboards: real data from Supabase (filled by loadBoards) ----------
 var CLANS = [], PLAYERS = [];
@@ -300,8 +379,255 @@ function lbRow(kind, it, rank, isMe){
   return r;
 }
 
+// ---------- 3D preview: the SAME previewer the shop uses for emotes ----------
+// Emote preview (Babylon.js). Uses the SAME method as player.js: the character GLB is loaded once and each
+// emote GLB (animation only) is retargeted onto its bones by name.
+// Put your CHARACTER_URL from config.js here (full https URL, or the path inside your R2 bucket).
+var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/male/manikin_tiny.glb";
+// Path (or full URL) of your idle animation GLB in R2, e.g. "animations/idle.glb". Leave empty for no idle.
+var IDLE_URL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/animations/idle2.glb";
+(function(){
+  var BJS = "https://cdn.jsdelivr.net/npm/babylonjs@7.30.0/babylon.js";
+  var LDR = "https://cdn.jsdelivr.net/npm/babylonjs-loaders@7.30.0/babylonjs.loaders.min.js";
+  var libP = null;
+  function addScript(src){
+    return new Promise(function(ok, bad){
+      var s = document.createElement("script"); s.src = src; s.onload = ok;
+      s.onerror = function(){ bad(new Error("could not load " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function lib(){
+    if(!libP){
+      var fromGame = false;
+      try{ if(!window.BABYLON && parent.BABYLON && parent.BABYLON.SceneLoader){ window.BABYLON = parent.BABYLON; fromGame = true; } }catch(e){}
+      libP = (window.BABYLON ? Promise.resolve() : addScript(BJS)).then(function(){
+        return (fromGame || (BABYLON.SceneLoader && BABYLON.GLTFFileLoader)) ? 0 : addScript(LDR);
+      });
+      libP.catch(function(){ libP = null; });   // let a later try start again after a failed load
+    }
+    return libP;
+  }
+  function charUrl(){
+    var u = CHAR_MODEL;
+    try{ u = u || window.CHARACTER_URL || parent.CHARACTER_URL || ""; }catch(e){}
+    if(!u) return "";
+    return /^https?:|^\/|^blob:/.test(u) ? u : (window.assetUrl ? window.assetUrl(u) : u);
+  }
+  function clean(n){ return String(n).replace(/^mixamorig\d*[:_]?/i, "").replace(/[:._\s]/g, "").toLowerCase(); }
+  function splitUrl(url){ var i = url.lastIndexOf("/"); return [url.slice(0, i + 1), url.slice(i + 1).split("?")[0]]; }
+  function chainQuat(n, stop){
+    var q = BABYLON.Quaternion.Identity();
+    for(var p = n; p && p !== stop; p = p.parent){
+      var l = p.rotationQuaternion || BABYLON.Quaternion.FromEulerAngles(p.rotation.x, p.rotation.y, p.rotation.z);
+      q = l.multiply(q);
+    }
+    return q;
+  }
+
+  var engine = null, scene = null, cam = null, canvas = null, host = null, ro = null, running = false;
+  var ch = null;                // {model, nodes, boneSet, meshes} once the character is loaded
+  var chP = null;               // promise of the character
+  var cache = {};               // emote url -> promise of {src container}
+  var curGroup = null, curId = null, token = 0;
+  var idleSrc = null, curSrc = null, isIdle = false;
+
+  function ensure(){
+    if(engine) return;
+    canvas = document.createElement("canvas");
+    canvas.style.cssText = "width:100%;height:100%;display:block;outline:none;touch-action:none";
+    engine = new BABYLON.Engine(canvas, true, {alpha:true, stencil:true});
+    scene = new BABYLON.Scene(engine);
+    scene.clearColor = new BABYLON.Color4(0, 0, 0, 0);
+    cam = new BABYLON.ArcRotateCamera("c", Math.PI / 2, Math.PI / 2.1, 4, BABYLON.Vector3.Zero(), scene);   // in front of her
+    cam.minZ = 0.05; cam.fov = 0.6;
+    var h = new BABYLON.HemisphericLight("h", new BABYLON.Vector3(0, 1, 0.3), scene); h.intensity = 1.1;
+    var d = new BABYLON.DirectionalLight("d", new BABYLON.Vector3(-0.4, -1, -0.8), scene); d.intensity = 1.6;
+    // floor
+    var fm = new BABYLON.StandardMaterial("fm", scene);
+    fm.diffuseColor = new BABYLON.Color3(0.08, 0.07, 0.03);
+    fm.emissiveColor = new BABYLON.Color3(0.12, 0.10, 0.03);
+    fm.specularColor = BABYLON.Color3.Black();
+    fm.backFaceCulling = false;
+    var floor = BABYLON.MeshBuilder.CreateDisc("floor", {radius:1.1, tessellation:64}, scene);
+    floor.rotation.x = Math.PI / 2; floor.position.y = 0.005; floor.material = fm;
+    var rm = new BABYLON.StandardMaterial("rm", scene);
+    rm.emissiveColor = new BABYLON.Color3(1, 0.8, 0.1); rm.disableLighting = true;
+    var ring = BABYLON.MeshBuilder.CreateTorus("ring", {diameter:2.2, thickness:0.02, tessellation:64}, scene);
+    ring.position.y = 0.01; ring.material = rm;
+    // drag to rotate (left/right only)
+    cam.beta = Math.PI / 2.4;
+    cam.lowerBetaLimit = cam.upperBetaLimit = cam.beta;
+    cam.panningSensibility = 0;
+    cam.inputs.removeByType("ArcRotateCameraMouseWheelInput");
+    cam.attachControl(canvas, true);
+  }
+  function loop(){
+    if(running) return;
+    running = true;
+    engine.runRenderLoop(function(){
+      if(!host || !host.isConnected){ engine.stopRenderLoop(); running = false; return; }
+      scene.render();
+    });
+  }
+  function mount(el){
+    lib().then(function(){
+      ensure();
+      host = el;
+      host.appendChild(canvas);               // the shop redraws its page, so the one canvas moves into the new panel
+      if(ro) ro.disconnect();
+      ro = new ResizeObserver(function(){ engine.resize(); }); ro.observe(host);
+      engine.resize();
+      loop();
+    }).catch(function(e){ console.warn("preview mount failed", e); });
+  }
+
+  function bounds(meshes){
+    var min = new BABYLON.Vector3(Infinity, Infinity, Infinity), max = new BABYLON.Vector3(-Infinity, -Infinity, -Infinity);
+    meshes.forEach(function(m){
+      if(!m.getTotalVertices || m.getTotalVertices() === 0) return;
+      var b = m.getBoundingInfo().boundingBox;
+      min.minimizeInPlace(b.minimumWorld); max.maximizeInPlace(b.maximumWorld);
+    });
+    return {min:min, max:max};
+  }
+  function updateTree(n){ n.computeWorldMatrix(true); n.getChildren().forEach(updateTree); }
+
+  function loadChar(){
+    if(chP) return chP;
+    chP = (async function(){
+      var url = charUrl();
+      if(!url) throw new Error("CHAR_MODEL is empty: set it to your CHARACTER_URL");
+      var sp = splitUrl(url);
+      var res = await BABYLON.SceneLoader.ImportMeshAsync("", sp[0], sp[1], scene);
+      res.animationGroups.forEach(function(g){ g.stop(); g.dispose(); });
+      var model = new BABYLON.TransformNode("model", scene);
+      res.meshes.concat(res.transformNodes).forEach(function(n){ if(!n.parent) n.parent = model; });
+      res.meshes.forEach(function(m){ if(m.skeleton) m.alwaysSelectAsActiveMesh = true; });
+      var nodes = {}, boneSet = new Set();
+      res.transformNodes.forEach(function(n){ nodes[clean(n.name)] = n; });
+      var skel = res.skeletons[0];
+      if(skel) skel.bones.map(function(b){ return b.getTransformNode(); }).filter(Boolean).forEach(function(n){ nodes[clean(n.name)] = n; boneSet.add(n); });
+      updateTree(model);
+      var b = bounds(res.meshes), h = (b.max.y - b.min.y) || 1.8;
+      model.position.x -= (b.min.x + b.max.x) / 2; model.position.z -= (b.min.z + b.max.z) / 2; model.position.y -= b.min.y;
+      updateTree(model);
+      cam.target = new BABYLON.Vector3(0, h * 0.5, 0);
+      cam.radius = (h * 0.5) / Math.tan(cam.fov / 2) * 1.5;
+      cam.lowerRadiusLimit = cam.upperRadiusLimit = cam.radius;
+      ch = {model:model, nodes:nodes, boneSet:boneSet};
+      return ch;
+    })();
+    chP.catch(function(){ chP = null; });
+    return chP;
+  }
+
+  // same as Character.retarget in player.js
+  function retarget(src, name){
+    var g = new BABYLON.AnimationGroup(name, scene), matched = 0;
+    src.targetedAnimations.forEach(function(ta){
+      if(ta.animation.targetProperty !== "rotationQuaternion") return;
+      var from = ta.target, cn = ch.nodes[clean(from.name)];
+      if(!cn) return;
+      var anim = ta.animation.clone();
+      if(cn.parent && from.parent && !ch.boneSet.has(cn.parent)){
+        var corr = BABYLON.Quaternion.Inverse(chainQuat(cn.parent, null)).multiply(chainQuat(from.parent, null));
+        anim.setKeys(anim.getKeys().map(function(k){ return {frame:k.frame, value:corr.multiply(k.value)}; }));
+      }
+      g.addTargetedAnimation(anim, cn); matched++;
+    });
+    if(matched < 10) console.warn("emote preview: very few bones matched (" + matched + ")");
+    return g;
+  }
+  function loadEmote(url){
+    if(!cache[url]) cache[url] = (async function(){
+      var sp = splitUrl(url);
+      var c = await BABYLON.SceneLoader.LoadAssetContainerAsync(sp[0], sp[1], scene);
+      var src = c.animationGroups[0];
+      if(!src){ c.dispose(); throw new Error("this emote file has no animation"); }
+      return {c:c, src:src};
+    })().catch(function(e){ delete cache[url]; throw e; });
+    return cache[url];
+  }
+
+  function stop(){ if(curGroup){ curGroup.stop(); curGroup.dispose(); curGroup = null; } }
+  function clear(){ token++; stop(); curId = null; curSrc = null; isIdle = false; }
+
+  async function loadIdle(){
+    if(idleSrc || !IDLE_URL) return idleSrc;
+    var u = window.assetUrl ? window.assetUrl(IDLE_URL) : IDLE_URL;
+    idleSrc = (await loadEmote(u)).src;
+    return idleSrc;
+  }
+  function playIdle(){
+    stop();
+    if(!idleSrc) return;
+    curGroup = retarget(idleSrc, "idle");
+    curGroup.start(true);                       // idle loops
+  }
+  function playEmote(src){
+    stop();
+    var g = retarget(src, "preview");
+    curGroup = g;
+    g.onAnimationGroupEndObservable.addOnce(function(){
+      setTimeout(function(){ if(curGroup === g) playIdle(); }, 0);   // back to idle
+    });
+    g.start(false, 1.0);                        // emote plays once
+  }
+  function replay(){ if(curSrc) playEmote(curSrc); }
+
+  async function show(url, id){
+    try{
+      await lib(); ensure();
+      url = String(url).replace(/\s+/g, "");
+      if(id === curId && curSrc){ replay(); return true; }
+      var my = ++token;
+      await loadChar();
+      try{ await loadIdle(); }catch(e){ console.warn("idle failed", e); }
+      var e = await loadEmote(url);
+      if(my !== token) return false;
+      curSrc = e.src; curId = id; isIdle = false;
+      if(idleSrc){
+        playIdle();
+        setTimeout(function(){ if(my === token) playEmote(curSrc); }, 700);   // idle first, then the emote
+      } else {
+        playEmote(curSrc);
+      }
+      return true;
+    }catch(err){
+      console.error("emote preview failed", err);
+      return false;
+    }
+  }
+  // just the character, standing in the idle pose (the Preview tab)
+  async function idle(){
+    try{
+      await lib(); ensure();
+      var my = ++token;
+      if(isIdle && ch) return true;               // already standing there: don't restart the loop
+      await loadChar();
+      try{ await loadIdle(); }catch(e){ console.warn("idle failed", e); }
+      if(my !== token) return false;
+      curSrc = null; curId = null; isIdle = true;
+      playIdle();
+      return true;
+    }catch(err){
+      console.error("profile preview failed", err);
+      return false;
+    }
+  }
+  window.EmoPrev = { mount: mount, show: show, idle: idle, replay: replay, clear: clear, cur: function(){ return curId; } };
+})();
+
+// pack types for the Packs panel, same ids as the shop (shop.html PACK_GROUPS)
+var PACK_GROUPS = [
+  {id:"health",   n:"Health",   img:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGoAAABbCAYAAACbBxCfAAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOmZkMWVlZDZlLTQ3NDYtNDBiMC1iN2U1LTFmYmNiYzNkZTVkMAAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNo1o4OvbAv0Sqy8xSmmySrhgAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6ZWExNWM0NzUtY2E3Zi00OGMxLWJiN2QtOGI0NmFjNjUyOTJjbHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaK9lRf3Id9ZJriB8TbGTqF0AAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIK9rW1bh4B+3wGyO3DouB0P3Lc3Brh2NTlSHTqyLQQLQpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2jy8G4hAuEUaitVoLuszBiLAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFggdy02yqHEV1RGj5/zYbR51Jozj88LFGwkzTKta4fWi3JkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYTpmZDFlZWQ2ZS00NzQ2LTQwYjAtYjdlNS0xZmJjYmMzZGU1ZDAvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDo4OGIzYjU0OC01NmIwLTQxZTMtYTQ4Yi1iNjgxZTkzNjQ5NmZyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggr2tbVuHgH7fAbI7cOi4HQ/ctzcGuHY1OVIdOrItBAtCiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIIyBpwI4cwaKk7BCFIjoVYVefmWlFVSdDVqJ4OBTdrqnomN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIGlNLFYI+N1ExQj58TU1SKy8pwpWFwkFtNL/x1O/ShaLdGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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"},
+  {id:"grenades", n:"Grenades", img:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGIAAACGCAYAAAAmcF+aAAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOjg5YWViNWMyLTM2ZWEtNDZjNy04ZWI2LTAyZjkxYmQwZjc3YwAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNo9wq19GqAwyV6hAag4ffIhgAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6OTA4OTUyYjItODAwYS00NTQwLThkMGUtNWM5ZmNlYjFhNGEzbHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaOQ0C8i6jXafkHA03FDl7WkAAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIM80r16T1Ew3p3KTat0IKM48UgGkxSrDQhFMQtvLwBEgpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2jIlpOiEWfdgF7u5vIstFNXAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFggvzB5KECskQRhcdYBLXE1NO+mjjtomqdXf8rQ26BLOGBkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYTo4OWFlYjVjMi0zNmVhLTQ2YzctOGViNi0wMmY5MWJkMGY3N2MvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDo1OWRhNmIwNS05ZDExLTQzMzEtYTVmNC1hNDE5MzgyOWQ2ZTJyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggzzSvXpPUTDencpNq3QgozjxSAaTFKsNCEUxC28vAESCiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIJco2yZoThIp4qaLIixTmp3vuW+6SZWfgMqj3+r8PRIYomN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYINw2/DAn3YkeN8ukoEqu8HKs+CO8+cJQqIF1PtQ8O1HedGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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"},
+  {id:"ammo",     n:"Ammo",     img:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAA1CAYAAADxhu2sAAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOmVkNjFhNjIwLTg5ODQtNDk1OC04OTljLTkxODI4YjE3ZjYyZgAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNoZB7qvJbiiLXz/FlpYG37GgAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6ZjJjNTk4NzEtODM1NS00NzYyLWIzMzItOWI0Y2UwMTJiMDExbHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaG3tHWHR9pOXlE741OsF0DEAAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYINXV/nfTRC11kQxpNS3BGxo9zqLmNe6CCkQ8vn+w2WgmpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2jedxWflVgRBc8ZSQpFTyeTAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFgga5EXvuMGqHafPJET1EZokoOPpkYOdW9F/Mzr+vG6+UlkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYTplZDYxYTYyMC04OTg0LTQ5NTgtODk5Yy05MTgyOGIxN2Y2MmYvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDoxMWU1YWY4Ny1mNGEwLTQyMzEtYjczNS0yODdjMzQwNzNjYmRyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg1dX+d9NELXWRDGk1LcEbGj3OouY17oIKRDy+f7DZaCaiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIOcCxcIA3JgRKtRQBrNxPmNYDtyLK/WpZucpBW6iLtC7omN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIKylURDob2BG1QA6jJlbAab2kIJ67PkDj2tXqhb6VKrCdGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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"}
+];
+
 var LOBBY = {
-  modes:["Preview","Outfits","Emotes","Vehicles","Skins","Clans","Leaderboard","Weapons"],
+  modes:["Preview","Outfits","Emotes","Vehicles","Skins","Clans","Leaderboard","Weapons","Packs"],
   items:ITEMS,
   name:"", uid:"", me:{n:"", lvl:0, rank:0, dc:0}, dc:0, server:"NG SERVER", tokens:0, level:0, xp:0, xpMax:500
 };
@@ -319,13 +645,6 @@ function renderProfile(){
     if(it.img){ var im = document.createElement("img"); im.alt = ""; im.src = it.img; p.appendChild(im); }
     else p.innerHTML = '<svg><use href="#s-' + sym + '" width="100%" height="100%"/></svg>';
     return p;
-  }
-
-  function stageBox(sym, color, cls){
-    var d = document.createElement("div"); d.className = "sbox";
-    if(color) d.style.color = color;
-    d.innerHTML = '<svg class="fig ' + (cls || "") + '"><use href="#s-' + sym + '" width="100%" height="100%"/></svg><div class="floor"></div>';
-    return d;
   }
 
   var MY = {clan:null, req:{}};
@@ -539,43 +858,136 @@ function renderProfile(){
     try{ localStorage.setItem(EM_KEY, JSON.stringify(out)); }catch(e){}
     try{ parent.postMessage({type:"emoteLoadout", slots: out}, "*"); }catch(e){}
   }
-  // the sample wheel: same 4 sections as in the game. Tap a section to choose where the next emote goes.
-  function emWheelBox(){
-    var NS = "http://www.w3.org/2000/svg";
-    var box = document.createElement("div"); box.className = "sbox";
-    var svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "0 0 200 200");
-    svg.style.cssText = "position:absolute;left:4%;top:3%;width:92%;height:82%";
-    function pt(r, d){ var a = d * Math.PI / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; }
-    function mk(n, at){ var e = document.createElementNS(NS, n); for(var k in at) e.setAttribute(k, at[k]); return e; }
-    [-90, 0, 90, 180].forEach(function(c, i){
-      var p1 = pt(96, c - 43), p2 = pt(96, c + 43), p3 = pt(30, c + 43), p4 = pt(30, c - 43);
-      var on = i === emTarget, s = emSlots[i];
-      var g = mk("g", {style:"cursor:pointer"});
-      var path = {d:"M" + p1 + " A96 96 0 0 1 " + p2 + " L" + p3 + " A30 30 0 0 0 " + p4 + " Z",
-                  fill: on ? "rgba(255,210,26,.22)" : "rgba(12,11,10,.9)", stroke: on ? "#ffd21a" : "#4a3f22", "stroke-width": on ? 2 : 1};
-      if(!s) path["stroke-dasharray"] = "3 3";
-      g.appendChild(mk("path", path));
-      var p = pt(63, c);
-      if(s && s.img){
-        g.appendChild(mk("image", {href:s.img, x:p[0] - 17, y:p[1] - 17, width:34, height:34, "pointer-events":"none"}));
-      } else {
-        var t = mk("text", {x:p[0], y:p[1], "text-anchor":"middle", "dominant-baseline":"central", fill: s ? "#fff" : "#6b6248",
-                            "font-size": s ? 10 : 20, "font-weight":800, "pointer-events":"none"});
-        t.textContent = s ? String(s.n).toUpperCase().slice(0, 9) : "+";
-        g.appendChild(t);
+  // ---- STAGE: the big preview. It is the same previewer as the shop's emotes tab (the character, playing the
+  // emote). A loading skeleton shows while it loads, and NOT AVAILABLE shows when there is nothing to show
+  // (nothing owned, no model for it, or the model could not load).
+  var stageTok = 0;
+  function mstage(){
+    var box = lbMk("div", "sbox msb"), v = lbMk("div", "mview");
+    var host = lbMk("div", "ehost"), sk = lbMk("div", "skel stsk"), na = lbMk("div", "navl", "NOT AVAILABLE"), tag = lbMk("div", "emtag");
+    v.appendChild(host); v.appendChild(sk); v.appendChild(na); v.appendChild(tag); box.appendChild(v);
+    var api = {box: box, host: host, tag: tag};
+    api.state = function(s){   // "loading" | "ready" | "na"
+      sk.hidden = s !== "loading"; na.hidden = s !== "na";
+      host.style.visibility = s === "ready" ? "visible" : "hidden";
+    };
+    api.state("loading");
+    return api;
+  }
+  // mode: "idle" = just the character, "emote" = the character playing it.mdl, "img" = the item's picture
+  // (call this AFTER the stage is in the page)
+  function paintStage(api, it, mode){
+    var my = ++stageTok, P = window.EmoPrev;
+    function live(){ return my === stageTok && api.box.isConnected; }
+    function done(ok){ if(live()) api.state(ok ? "ready" : "na"); }
+    if(mode === "img"){
+      var url = it && it.img ? assetUrl(it.img) : "";
+      if(!url){ api.state("na"); return; }
+      var im = document.createElement("img"); im.className = "simg"; im.alt = "";
+      api.host.style.cursor = "default"; api.host.appendChild(im);
+      if(IMG_DONE[url] === true){ im.src = url; api.state("ready"); return; }
+      im.onload  = function(){ IMG_DONE[url] = true;  done(true); };
+      im.onerror = function(){ IMG_DONE[url] = false; done(false); };
+      im.src = url;
+      return;
+    }
+    if(!P){ api.state("na"); return; }
+    if(mode === "emote" && (!it || !it.model)){ api.state("na"); return; }
+    api.state("loading");
+    P.mount(api.host);
+    if(mode === "idle"){ P.idle().then(done); return; }
+    if(P.cur() === it.id){ api.state("ready"); return; }     // already on screen: keep it playing, don't restart
+    P.show(it.model, it.id).then(done);
+  }
+
+  // ---- PACKS: pack types on the left, the packs of that type on the right (same as the shop's Packs tab) ----
+  var packSel = null;
+  function packCard(it){
+    var c = lbMk("div", "pk"); c.style.setProperty("--c", it.c || "#ffd21a");
+    var art = lbMk("div", "pkart");
+    if(it.t) art.appendChild(lbMk("span", "pktag", it.t));
+    var url = it.img || "";
+    if(url && IMG_DONE[url] !== false){
+      var pim = document.createElement("img"); pim.alt = ""; pim.src = url;
+      pim.onerror = function(){ IMG_DONE[url] = false; pim.remove(); art.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24"><use href="#s-pack" width="100%" height="100%"/></svg>'); };
+      art.appendChild(pim);
+    } else art.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24"><use href="#s-pack" width="100%" height="100%"/></svg>');
+    c.appendChild(art);
+    var info = lbMk("div", "pkinfo");
+    info.appendChild(lbMk("b", "", it.n));
+    var q = it.st ? Number(it.st.q) : 0, hp = it.st ? Number(it.st.hp) : 0;
+    var bits = it.s ? [it.s] : [];
+    if(q > 1) bits.push("\u00d7" + q);
+    if(hp > 0) bits.push("+" + hp + " HP" + (q > 1 ? " each" : ""));
+    info.appendChild(lbMk("span", "", bits.join(" \u00b7 ")));
+    c.appendChild(info);
+    var buy = lbMk("div", "pkbuy"), btns = [];
+    function mk(cls, icon, text, cur){
+      var b = lbMk("button", "price" + cls); b.type = "button";
+      if(icon) b.appendChild(lbMk("i", icon));
+      b.appendChild(lbMk("span", "", text));
+      b.addEventListener("click", function(){ buyPack(it, btns, cur); });
+      btns.push(b); buy.appendChild(b);
+    }
+    if(!it.pt && !it.pd) mk(" free", "", "GET", null);
+    if(it.pt) mk("", "coin", fmt(it.pt), "coins");     // tokens pay with tokens only
+    if(it.pd) mk("", "dc", fmt(it.pd), "dc");          // DC pays with DC only
+    c.appendChild(buy);
+    return c;
+  }
+  function packsView(){
+    var packs = L.items.packs, wrap = lbMk("div", "packsplit");
+    if(packs == null){                                   // still loading: skeletons
+      var l0 = lbMk("div", "pglist"), r0 = lbMk("div", "pgrid"), g0 = lbMk("div", "pkgrid"), i0;
+      for(i0 = 0; i0 < 3; i0++){ var s0 = lbMk("div", "skel"); s0.style.height = "50px"; s0.style.flex = "none"; l0.appendChild(s0); }
+      for(i0 = 0; i0 < 6; i0++){ var s1 = lbMk("div", "skel"); s1.style.height = "215px"; g0.appendChild(s1); }
+      r0.appendChild(g0); wrap.appendChild(l0); wrap.appendChild(r0);
+      return wrap;
+    }
+    if(!packs.length){                                   // loaded, nothing in the shop
+      var w = lbMk("div", "pkna"), nb = lbMk("div", "navl-box", "NOT AVAILABLE");
+      if(PACKS_FAIL){
+        var rb = lbMk("button", "retry", "TRY AGAIN"); rb.type = "button";
+        rb.addEventListener("click", function(){ ITEMS.packs = null; view(); loadPacks(); });
+        nb.appendChild(rb);
       }
-      var q = pt(87, c);
-      var nb = mk("text", {x:q[0], y:q[1], "text-anchor":"middle", "dominant-baseline":"central", fill:"#ffd21a", "font-size":8, "font-weight":800, "pointer-events":"none"});
-      nb.textContent = i + 1; g.appendChild(nb);
-      g.addEventListener("click", function(){ emTarget = i; emUserPicked = true; view(); });
-      svg.appendChild(g);
+      w.appendChild(nb);
+      return w;
+    }
+    var all = PACK_GROUPS.slice(), seen = {};
+    PACK_GROUPS.forEach(function(g){ seen[g.id] = 1; });
+    packs.forEach(function(p){
+      var k = p.k || "other";
+      if(!seen[k]){ seen[k] = 1; all.push({id:k, n:k.charAt(0).toUpperCase() + k.slice(1)}); }
     });
-    svg.appendChild(mk("circle", {cx:100, cy:100, r:26, fill:"rgba(12,11,10,.95)", stroke:"#4a3f22"}));
-    var h = mk("text", {x:100, y:100, "text-anchor":"middle", "dominant-baseline":"central", fill:"#ffd21a", "font-size":7, "font-weight":800, "letter-spacing":1});
-    h.textContent = "EMOTES"; svg.appendChild(h);
-    box.appendChild(svg);
-    return box;
+    var groups = [];
+    all.forEach(function(g){
+      var list = packs.filter(function(p){ return (p.k || "other") === g.id; });
+      if(list.length) groups.push({g:g, list:list});
+    });
+    if(!groups.some(function(x){ return x.g.id === packSel; })) packSel = groups[0].g.id;
+    var left = lbMk("div", "pglist"), right = lbMk("div", "pgrid");
+    var btns = groups.map(function(x){
+      var b = lbMk("button", "pgroup"); b.type = "button";
+      var ic = lbMk("span", "gi");
+      if(x.g.img){ var gim = document.createElement("img"); gim.alt = ""; gim.src = x.g.img; ic.appendChild(gim); }
+      else ic.innerHTML = '<svg viewBox="0 0 24 24"><use href="#s-pack" width="100%" height="100%"/></svg>';
+      b.appendChild(ic); b.appendChild(lbMk("span", "gn", x.g.n)); b.appendChild(lbMk("em", "", String(x.list.length)));
+      b.addEventListener("click", function(){ packSel = x.g.id; draw(); });
+      left.appendChild(b);
+      return b;
+    });
+    function draw(){
+      btns.forEach(function(b, i){ b.classList.toggle("on", groups[i].g.id === packSel); });
+      var cur = groups.filter(function(x){ return x.g.id === packSel; })[0];
+      right.innerHTML = "";
+      var grid = lbMk("div", "pkgrid");
+      cur.list.forEach(function(it){ grid.appendChild(packCard(it)); });
+      right.appendChild(grid); right.scrollTop = 0;
+    }
+    wrap.appendChild(left); wrap.appendChild(right);
+    draw();
+    return wrap;
   }
 
   function view(){
@@ -585,28 +997,49 @@ function renderProfile(){
     mid.classList.remove("split");
     if(tab === "Leaderboard"){ mid.appendChild(lbView()); return; }
     if(tab === "Clans"){ mid.appendChild(clanView()); return; }
+    if(tab === "Packs"){ mid.appendChild(packsView()); return; }
     if(tab === "Preview"){
-      mid.appendChild(stageBox("char", (eq.skins || eq.outfits || {}).c));
+      var ps = mstage(); mid.appendChild(ps.box);
+      paintStage(ps, null, "idle");                       // the character, like the shop's preview
       return;
     }
     mid.classList.add("split");
     var ekey = key === "outfits" ? "outfits:" + ofG + ":" + ofS : key;
+    var raw = L.items[key], loading = raw == null;       // null = still loading
+    var list = (raw || []).filter(function(it){ return key !== "outfits" || (it.g === ofG && it.slot === ofS); });
     var cur = sel[ekey] || eq[ekey] || null;
     var isCar = key === "vehicles";
-    var stgSym = isCar ? "car" : key === "weapons" ? "gun" : "char";
-    var stg2 = key === "emotes" ? emWheelBox() : stageBox(stgSym, cur ? cur.c : null, isCar ? "car" : key === "weapons" ? "gun" : "");
-    if(key === "outfits"){
-      var ot = document.createElement("div"); ot.className = "emtag";
-      ot.textContent = ofG.toUpperCase() + " \u00b7 " + ofS.toUpperCase();
-      stg2.appendChild(ot);
-    }
+
+    // what the big stage previews
+    var stg = mstage(), pv = null;
     if(key === "emotes"){
-      var et = document.createElement("div"); et.className = "emtag";
-      var emShow = sel.emotes || emSlots[emTarget];
-      et.textContent = "SLOT " + (emTarget + 1) + " \u00b7 " + (emShow ? emShow.n.toUpperCase() : "TAP AN EMOTE");
-      stg2.appendChild(et);
+      var p0 = sel.emotes || emSlots[emTarget] || list[0] || null;
+      pv = p0 ? (list.filter(function(x){ return x.id === p0.id; })[0] || p0) : null;
+      stg.tag.textContent = "SLOT " + (emTarget + 1) + " \u00b7 " + (pv ? String(pv.n).toUpperCase() : "TAP AN EMOTE");
+    } else {
+      pv = cur || list[0] || null;
+      if(key === "outfits") stg.tag.textContent = ofG.toUpperCase() + " \u00b7 " + ofS.toUpperCase();
+      else if(pv) stg.tag.textContent = String(pv.n).toUpperCase();
     }
-    mid.appendChild(stg2);
+    mid.appendChild(stg.box);
+    if(key === "emotes"){
+      // the 4 slots = the 4 sections of the in-game emote wheel. Tap one to choose where the next emote goes.
+      var strip = lbMk("div", "eslots");
+      for(var si = 0; si < 4; si++) (function(i){
+        var s = emSlots[i];
+        var sb = lbMk("button", "esl" + (s ? " has" : "") + (i === emTarget ? " on" : "")); sb.type = "button";
+        sb.appendChild(lbMk("small", "", String(i + 1)));
+        sb.appendChild(lbMk("span", "", s ? s.n : "Empty"));
+        sb.addEventListener("click", function(){ emTarget = i; emUserPicked = true; view(); });
+        strip.appendChild(sb);
+      })(si);
+      stg.box.appendChild(strip);
+      var dx = 0;                                          // tap the stage to replay (a drag only rotates)
+      stg.host.addEventListener("pointerdown", function(e){ dx = e.clientX; });
+      stg.host.addEventListener("click", function(e){ if(Math.abs(e.clientX - dx) > 5) return; if(window.EmoPrev) window.EmoPrev.replay(); });
+    }
+    if(!loading) paintStage(stg, pv, key === "emotes" ? "emote" : "img");   // while loading the stage keeps its skeleton
+
     var panel = document.createElement("div"); panel.className = "ppanel";
     if(key === "outfits"){
       var fl = document.createElement("div"); fl.className = "filters";
@@ -620,7 +1053,6 @@ function renderProfile(){
       panel.appendChild(fl);
     }
     var grid = document.createElement("div"); grid.className = "igrid" + (isCar ? " wide" : "");
-    var list = (L.items[key] || []).filter(function(it){ return key !== "outfits" || (it.g === ofG && it.slot === ofS); });
     var cell = function(it){
       var c = $("#tpl-item").content.firstElementChild.cloneNode(true);
       c.classList.toggle("sel", sel[ekey] === it);
@@ -643,7 +1075,11 @@ function renderProfile(){
       });
       return c;
     };
-    if(key === "weapons"){
+    if(loading){
+      for(var sk = 0; sk < 8; sk++){ var skc = lbMk("div", "skel"); skc.style.height = (isCar ? 130 : 150) + "px"; grid.appendChild(skc); }
+    } else if(!list.length){
+      grid.appendChild(lbMk("div", "navl-box", "NOT AVAILABLE"));
+    } else if(key === "weapons"){
       // one heading per type that the player owns; anything without a known type goes under Other
       var groups = WEAPON_TYPES.concat([{id:"__other", n:"Other"}]);
       groups.forEach(function(wt){
@@ -661,7 +1097,6 @@ function renderProfile(){
     } else {
       list.forEach(function(it){ grid.appendChild(cell(it)); });
     }
-    if(!list.length) grid.appendChild(lbMk("div", "nsub", "No items yet."));
     var btn = document.createElement("button"); btn.className = "eqbtn";
     if(key === "emotes"){
       var pick = sel.emotes, inSlot = emSlots[emTarget];
@@ -673,9 +1108,9 @@ function renderProfile(){
           var old = emSlotOf(pick); if(old >= 0) emSlots[old] = null;     // one emote = one slot: moving it frees the old slot
           var slotNo = emTarget, pickName = pick.n;
           emSlots[emTarget] = pick; emSave();
-          uxBusy(true, "Equipping " + pickName + "...");
+          uxBusy(true, "Equipping " + pickName + "..."); __equipBusy++;
           dbEquip(pick.id, slotNo).then(function(ok){
-            uxBusy(false);
+            uxBusy(false); __equipBusy--;
             if(ok) uxToast("Equipped " + pickName + " to slot " + (slotNo + 1) + ".");
             else uxToast("Could not save to your account. Try again.", true);
           });
@@ -689,9 +1124,9 @@ function renderProfile(){
         btn.addEventListener("click", function(){
           var slotNo = emTarget;
           emSlots[emTarget] = null; emSave(); view();
-          uxBusy(true, "Removing...");
+          uxBusy(true, "Removing..."); __equipBusy++;
           dbUnequip(slotNo).then(function(ok){
-            uxBusy(false);
+            uxBusy(false); __equipBusy--;
             if(ok) uxToast("Removed emote from slot " + (slotNo + 1) + ".");
             else uxToast("Could not save to your account. Try again.", true);
           });
@@ -703,6 +1138,7 @@ function renderProfile(){
       btn.disabled = !sel[ekey] || done;
       btn.addEventListener("click", function(){ var nm = sel[ekey] && sel[ekey].n; eq[ekey] = sel[ekey]; if(key === "outfits") eq.outfits = sel[ekey]; view(); uxToast(nm ? "Equipped " + nm + "." : "Equipped."); });
     }
+    if(loading || (!list.length && key !== "emotes")) btn.disabled = true;
     panel.appendChild(grid); panel.appendChild(btn);
     mid.appendChild(panel);
     grid.scrollTop = keep;
@@ -714,6 +1150,7 @@ function renderProfile(){
     b.textContent = m;
     b.addEventListener("click", function(){
       tab = m;
+      if(m === "Packs") loadPacks();
       Array.prototype.forEach.call(modes.children, function(c){ c.classList.toggle("on", c === b); });
       view();
     });
@@ -758,9 +1195,13 @@ async function loadWeapons(){
     var sb = parent.sb; if(!sb) return;
     if(!(await getLiveSession())) return;   // not logged in (yet): don't query
     var r = await sb.from("owned_weapons").select("weapon_id, name, color, image_url, weapon_type").order("name");
-    if(!r.error && r.data) ITEMS.weapons = r.data.map(function(w){
-      return { id: w.weapon_id, n: w.name, c: w.color || "#ffd21a", img: w.image_url || "", k: w.weapon_type || "" };
-    });
+    if(!r.error && r.data){
+      var ws = r.data.map(function(w){
+        return { id: w.weapon_id, n: w.name, c: w.color || "#ffd21a", img: w.image_url || "", k: w.weapon_type || "" };
+      });
+      await preloadImgs(ws.map(function(w){ return w.img; }));
+      ITEMS.weapons = ws;
+    }
   }catch(e){}
 }
 
@@ -775,18 +1216,81 @@ async function loadEmotes(){
     if(!ids.length){ ITEMS.emotes = []; return; }
     var r = await sb.from("shop_items").select("id, name, color, img, model_url, category")
                     .in("id", ids).eq("category", "emotes").order("name");
-    if(!r.error && r.data) ITEMS.emotes = r.data.map(function(e){
-      return { id: String(e.id), n: e.name, c: e.color || "#ffd21a", img: assetUrl(e.img), model: assetUrl(e.model_url) };
-    });
+    if(!r.error && r.data){
+      var es = r.data.map(function(e){
+        return { id: String(e.id), n: e.name, c: e.color || "#ffd21a", img: assetUrl(e.img), model: assetUrl(e.model_url) };
+      });
+      await preloadImgs(es.map(function(e){ return e.img; }));
+      ITEMS.emotes = es;
+    }
   }catch(e){}
+}
+
+// shop packs for the Packs panel (active shop_items of category "packs"; buying goes through the buy_pack RPC)
+var PACKS_FAIL = false, __packSig = "";
+async function loadPacks(){
+  try{
+    var sb = parent.sb; if(!sb) return;
+    if(!(await getLiveSession())) return;
+    var r = await sb.from("shop_items").select("*").eq("category", "packs").eq("is_active", true).order("sort");
+    if(r.error || !r.data){
+      console.error("packs load failed", r && r.error);
+      if(ITEMS.packs == null){ PACKS_FAIL = true; ITEMS.packs = []; if(window.refreshProfile) window.refreshProfile(); }   // keep what is on screen on a quiet refresh
+      return;
+    }
+    var arr = r.data.map(function(i){
+      return { id: i.id, cat: "packs", n: String(i.name || "").trim(), s: i.sub || "", t: i.tag || "",
+               pt: Number(i.price) || 0, pd: Number(i.price_dc) || 0, c: i.color || "#ffd21a",
+               img: assetUrl(i.img || ""), k: i.kind || "", st: i.stats || null };
+    });
+    var sig = JSON.stringify(arr);
+    if(sig === __packSig && ITEMS.packs != null && !PACKS_FAIL) return;     // nothing changed
+    await preloadImgs(arr.map(function(p){ return p.img; }));
+    __packSig = sig; PACKS_FAIL = false; ITEMS.packs = arr;
+    if(window.refreshProfile) window.refreshProfile();
+  }catch(e){ console.error("packs load threw", e); }
+}
+var BUY_ERR = {
+  not_enough_tokens: "Not enough tokens.", not_enough_dc: "Not enough DC.",
+  not_logged_in: "Log in to buy packs.", not_found: "This pack is no longer available.",
+  wrong_currency: "This pack can't be bought that way."
+};
+// packs can be bought again and again, so there is no OWNED state (same as the shop)
+async function buyPack(it, btns, cur){
+  var sb = parent.sb;
+  if(!sb){ uxToast("Log in to buy packs.", true); return; }
+  btns.forEach(function(b){ b.disabled = true; });
+  uxBusy(true, it.n ? "Buying " + it.n + "..." : "Buying...");
+  try{
+    var r = await sb.rpc("buy_pack", {p_item: it.id, p_currency: cur || null});
+    if(r.error || !r.data){
+      console.error("buy_pack failed", r);
+      var em = r.error ? r.error.message : "no data";
+      uxToast(/function|schema cache/i.test(em) ? "Pack buying is not switched on yet." : "Purchase failed: " + em, true);
+      return;
+    }
+    if(r.data.error){ uxToast(BUY_ERR[r.data.error] || "Could not buy this pack.", true); if(r.data.error === "not_found") loadPacks(); return; }
+    var co = Number(r.data.coins), dcb = Number(r.data.doom_credits), up = {};
+    if(!isNaN(co)) up.tokens = co;
+    if(!isNaN(dcb)) up.dc = dcb;
+    if(window.setProfile) window.setProfile(up);                      // new balances in the bottom bar right away
+    try{ parent.postMessage({type:"shop-balance", coins:co, dc:dcb}, "*"); }catch(e){}   // and the game's token counter
+    uxToast((it.n ? it.n + ": " : "") + "added to your inventory.");
+  }catch(e){
+    console.error("buy_pack threw", e);
+    uxToast("Something went wrong. Check your connection and try again.", true);
+  }finally{
+    btns.forEach(function(b){ b.disabled = false; });
+    uxBusy(false);
+  }
 }
 
 // ---------- keep owned + equipped emotes in step with the database ----------
 // The profile page stays loaded, so without this it only ever saw the emotes that existed when it first opened.
-var __emSyncAt = 0, __emSyncing = false, __emSig = "";
+var __emSyncAt = 0, __emSyncing = false, __emSig = "", __equipBusy = 0;
 async function syncEmotes(force){
   if(__emSyncing) return;
-  if(typeof __uxBusy !== "undefined" && __uxBusy > 0) return;      // don't overwrite while an equip is saving
+  if(__equipBusy > 0) return;      // don't overwrite while an equip is saving (the "Loading profile..." spinner must not block the first load)
   if(!force && Date.now() - __emSyncAt < 1500) return;
   __emSyncing = true;
   try{
@@ -881,14 +1385,14 @@ async function loadMyProfile(){
                     .eq("id", ses.user.id).single();   // own row only, so .single() never sees many rows
     if(r.error || !r.data){ if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); return; }
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
-    if(firstLoad) await Promise.all([loadBoards(), loadWeapons()]);
+    if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadPacks()]);
     if(firstLoad) await syncEmotes(true); else syncEmotes();
     PLAYERS.forEach(function(p){ p.isMe = p.uid === uid; });
     var idx = -1;
     PLAYERS.forEach(function(p, i){ if(p.uid === uid) idx = i; });
     setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), level: lv, xp: Number(r.data.xp) || 0,
                  me: { n: nm, lvl: lv, rank: idx >= 0 ? idx + 1 : 0, dc: idx >= 0 ? PLAYERS[idx].dc : 0 } });
-    if(firstLoad){ firstLoad = false; if(window.refreshProfile) window.refreshProfile(); }
+    if(firstLoad){ firstLoad = false; settleItems(); if(window.refreshProfile) window.refreshProfile(); }   // skeletons turn into items, or NOT AVAILABLE
   } catch(e) { if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); }
   finally { if(__showBusy) uxBusy(false); parent.postMessage({ type: "profileReady" }, "*"); }
 }
