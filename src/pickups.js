@@ -66,7 +66,7 @@ export function createHP(scene, position = Vector3.Zero(), imagePath = "health.p
   gMat.alphaMode = 1;
   gMat.backFaceCulling = false;
   const glow = MeshBuilder.CreatePlane("hpGlow", { size: 1.1 }, scene);
-  glow.material = gMat;
+  //glow.material = gMat;
   glow.billboardMode = Mesh.BILLBOARDMODE_ALL;
   glow.alphaIndex = 1;
   glow.parent = root;
