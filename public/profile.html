@@ -176,12 +176,6 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .ehost{position:absolute;inset:0;cursor:pointer}
 .stsk{position:absolute;inset:0;z-index:2}
 .simg{position:absolute;left:6%;top:6%;width:88%;height:88%;object-fit:contain;filter:drop-shadow(0 14px 22px rgba(0,0,0,.65))}
-.eslots{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px}
-.esl{min-width:0;background:rgba(12,11,10,.9);border:1px dashed #4a3f22;color:#6b6248;font:800 13px 'Barlow Condensed',sans-serif;padding:4px 4px 5px;cursor:pointer;text-transform:uppercase;text-align:center}
-.esl small{display:block;font-size:10px;letter-spacing:1px;color:var(--gold)}
-.esl span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.esl.has{border-style:solid;border-color:#2f2819;color:#fff}
-.esl.on{border:1px solid var(--gold);background:rgba(255,210,26,.12);color:var(--gold)}
 /* packs panel: pack types (left) + packs of that type (right) */
 .pkna{flex:1;min-width:0}
 .packsplit{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(110px,190px) minmax(0,1fr);gap:12px}
@@ -205,12 +199,7 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .pkinfo{padding:8px 10px;display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line)}
 .pkinfo b{font-size:19px;font-style:italic;font-weight:800;text-transform:uppercase;line-height:1.1;overflow-wrap:anywhere}
 .pkinfo span{font-size:12px;color:var(--mute);letter-spacing:1px;text-transform:uppercase;min-height:14px}
-.pkbuy{padding:0 10px 10px;display:flex;flex-direction:column;gap:6px;margin-top:auto}
-.price{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;border:1.5px solid #fff;background:transparent;color:#fff;font:800 17px 'Barlow Condensed',sans-serif;padding:5px 11px;cursor:pointer}
-.price .coin,.price .dc{width:20px;height:20px}
-.price:hover{border-color:var(--gold);color:var(--gold)}
-.price.free{border-color:#4cd964;color:#4cd964}
-.price:disabled{opacity:.5;cursor:not-allowed}
+.pkown{margin-top:auto;padding:6px 10px;border-top:1px solid var(--line);font-weight:800;font-size:15px;letter-spacing:2px;color:var(--gold);text-transform:uppercase}
 @media(max-width:800px){.packsplit{grid-template-columns:1fr;grid-auto-rows:auto}.pglist{flex-direction:row;overflow-x:auto;overflow-y:visible;padding:0 0 4px}.pgroup{padding:8px 12px;font-size:16px}.pgrid{overflow:visible}}
 </style>
 </head>
@@ -858,6 +847,45 @@ function renderProfile(){
     try{ localStorage.setItem(EM_KEY, JSON.stringify(out)); }catch(e){}
     try{ parent.postMessage({type:"emoteLoadout", slots: out}, "*"); }catch(e){}
   }
+  // the sample wheel: same 4 sections as in the game. Tap a section to choose where the next emote goes.
+  function emWheelBox(){
+    var NS = "http://www.w3.org/2000/svg";
+    var box = document.createElement("div"); box.className = "sbox";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 200 200");
+    svg.style.cssText = "position:absolute;left:4%;top:3%;width:92%;height:82%";
+    function pt(r, d){ var a = d * Math.PI / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; }
+    function mk(n, at){ var e = document.createElementNS(NS, n); for(var k in at) e.setAttribute(k, at[k]); return e; }
+    [-90, 0, 90, 180].forEach(function(c, i){
+      var p1 = pt(96, c - 43), p2 = pt(96, c + 43), p3 = pt(30, c + 43), p4 = pt(30, c - 43);
+      var on = i === emTarget, s = emSlots[i];
+      var g = mk("g", {style:"cursor:pointer"});
+      var path = {d:"M" + p1 + " A96 96 0 0 1 " + p2 + " L" + p3 + " A30 30 0 0 0 " + p4 + " Z",
+                  fill: on ? "rgba(255,210,26,.22)" : "rgba(12,11,10,.9)", stroke: on ? "#ffd21a" : "#4a3f22", "stroke-width": on ? 2 : 1};
+      if(!s) path["stroke-dasharray"] = "3 3";
+      g.appendChild(mk("path", path));
+      var p = pt(63, c);
+      if(s && s.img){
+        g.appendChild(mk("image", {href:s.img, x:p[0] - 17, y:p[1] - 17, width:34, height:34, "pointer-events":"none"}));
+      } else {
+        var t = mk("text", {x:p[0], y:p[1], "text-anchor":"middle", "dominant-baseline":"central", fill: s ? "#fff" : "#6b6248",
+                            "font-size": s ? 10 : 20, "font-weight":800, "pointer-events":"none"});
+        t.textContent = s ? String(s.n).toUpperCase().slice(0, 9) : "+";
+        g.appendChild(t);
+      }
+      var q = pt(87, c);
+      var nb = mk("text", {x:q[0], y:q[1], "text-anchor":"middle", "dominant-baseline":"central", fill:"#ffd21a", "font-size":8, "font-weight":800, "pointer-events":"none"});
+      nb.textContent = i + 1; g.appendChild(nb);
+      g.addEventListener("click", function(){ emTarget = i; emUserPicked = true; view(); });
+      svg.appendChild(g);
+    });
+    svg.appendChild(mk("circle", {cx:100, cy:100, r:26, fill:"rgba(12,11,10,.95)", stroke:"#4a3f22"}));
+    var h = mk("text", {x:100, y:100, "text-anchor":"middle", "dominant-baseline":"central", fill:"#ffd21a", "font-size":7, "font-weight":800, "letter-spacing":1});
+    h.textContent = "EMOTES"; svg.appendChild(h);
+    box.appendChild(svg);
+    return box;
+  }
+
   // ---- STAGE: the big preview. It is the same previewer as the shop's emotes tab (the character, playing the
   // emote). A loading skeleton shows while it loads, and NOT AVAILABLE shows when there is nothing to show
   // (nothing owned, no model for it, or the model could not load).
@@ -921,18 +949,7 @@ function renderProfile(){
     if(hp > 0) bits.push("+" + hp + " HP" + (q > 1 ? " each" : ""));
     info.appendChild(lbMk("span", "", bits.join(" \u00b7 ")));
     c.appendChild(info);
-    var buy = lbMk("div", "pkbuy"), btns = [];
-    function mk(cls, icon, text, cur){
-      var b = lbMk("button", "price" + cls); b.type = "button";
-      if(icon) b.appendChild(lbMk("i", icon));
-      b.appendChild(lbMk("span", "", text));
-      b.addEventListener("click", function(){ buyPack(it, btns, cur); });
-      btns.push(b); buy.appendChild(b);
-    }
-    if(!it.pt && !it.pd) mk(" free", "", "GET", null);
-    if(it.pt) mk("", "coin", fmt(it.pt), "coins");     // tokens pay with tokens only
-    if(it.pd) mk("", "dc", fmt(it.pd), "dc");          // DC pays with DC only
-    c.appendChild(buy);
+    c.appendChild(lbMk("div", "pkown", "Owned \u00d7" + (it.owned || 1)));
     return c;
   }
   function packsView(){
@@ -1010,35 +1027,19 @@ function renderProfile(){
     var cur = sel[ekey] || eq[ekey] || null;
     var isCar = key === "vehicles";
 
-    // what the big stage previews
-    var stg = mstage(), pv = null;
+    // Emotes: the sample wheel, exactly as before. Every other tab: the picture of the item.
     if(key === "emotes"){
-      var p0 = sel.emotes || emSlots[emTarget] || list[0] || null;
-      pv = p0 ? (list.filter(function(x){ return x.id === p0.id; })[0] || p0) : null;
-      stg.tag.textContent = "SLOT " + (emTarget + 1) + " \u00b7 " + (pv ? String(pv.n).toUpperCase() : "TAP AN EMOTE");
+      var wbox = emWheelBox(), et = document.createElement("div"); et.className = "emtag";
+      var emShow = sel.emotes || emSlots[emTarget];
+      et.textContent = "SLOT " + (emTarget + 1) + " \u00b7 " + (emShow ? emShow.n.toUpperCase() : "TAP AN EMOTE");
+      wbox.appendChild(et); mid.appendChild(wbox);
     } else {
-      pv = cur || list[0] || null;
+      var stg = mstage(), pv = cur || list[0] || null;
       if(key === "outfits") stg.tag.textContent = ofG.toUpperCase() + " \u00b7 " + ofS.toUpperCase();
       else if(pv) stg.tag.textContent = String(pv.n).toUpperCase();
+      mid.appendChild(stg.box);
+      if(!loading) paintStage(stg, pv, "img");           // while loading the stage keeps its skeleton
     }
-    mid.appendChild(stg.box);
-    if(key === "emotes"){
-      // the 4 slots = the 4 sections of the in-game emote wheel. Tap one to choose where the next emote goes.
-      var strip = lbMk("div", "eslots");
-      for(var si = 0; si < 4; si++) (function(i){
-        var s = emSlots[i];
-        var sb = lbMk("button", "esl" + (s ? " has" : "") + (i === emTarget ? " on" : "")); sb.type = "button";
-        sb.appendChild(lbMk("small", "", String(i + 1)));
-        sb.appendChild(lbMk("span", "", s ? s.n : "Empty"));
-        sb.addEventListener("click", function(){ emTarget = i; emUserPicked = true; view(); });
-        strip.appendChild(sb);
-      })(si);
-      stg.box.appendChild(strip);
-      var dx = 0;                                          // tap the stage to replay (a drag only rotates)
-      stg.host.addEventListener("pointerdown", function(e){ dx = e.clientX; });
-      stg.host.addEventListener("click", function(e){ if(Math.abs(e.clientX - dx) > 5) return; if(window.EmoPrev) window.EmoPrev.replay(); });
-    }
-    if(!loading) paintStage(stg, pv, key === "emotes" ? "emote" : "img");   // while loading the stage keeps its skeleton
 
     var panel = document.createElement("div"); panel.className = "ppanel";
     if(key === "outfits"){
@@ -1226,63 +1227,44 @@ async function loadEmotes(){
   }catch(e){}
 }
 
-// shop packs for the Packs panel (active shop_items of category "packs"; buying goes through the buy_pack RPC)
+// packs the signed-in player has bought: inventory rows joined to shop_items (category "packs"), counted per pack
 var PACKS_FAIL = false, __packSig = "";
 async function loadPacks(){
   try{
     var sb = parent.sb; if(!sb) return;
-    if(!(await getLiveSession())) return;
-    var r = await sb.from("shop_items").select("*").eq("category", "packs").eq("is_active", true).order("sort");
-    if(r.error || !r.data){
-      console.error("packs load failed", r && r.error);
-      if(ITEMS.packs == null){ PACKS_FAIL = true; ITEMS.packs = []; if(window.refreshProfile) window.refreshProfile(); }   // keep what is on screen on a quiet refresh
-      return;
+    var ses = await getLiveSession(); if(!ses) return;
+    function fail(e){
+      console.error("packs load failed", e);
+      if(ITEMS.packs == null){ PACKS_FAIL = true; ITEMS.packs = []; if(window.refreshProfile) window.refreshProfile(); }   // a quiet refresh keeps what is on screen
     }
-    var arr = r.data.map(function(i){
-      return { id: i.id, cat: "packs", n: String(i.name || "").trim(), s: i.sub || "", t: i.tag || "",
-               pt: Number(i.price) || 0, pd: Number(i.price_dc) || 0, c: i.color || "#ffd21a",
-               img: assetUrl(i.img || ""), k: i.kind || "", st: i.stats || null };
+    var inv = await sb.from("inventory").select("*").eq("user_id", ses.user.id);
+    if(inv.error || !inv.data){ fail(inv.error); return; }
+    var counts = {}, ids = [];
+    inv.data.forEach(function(x){
+      var id = String(x.item_id), n = 1;
+      for(var q = 0; q < 4; q++){                         // if the row keeps a quantity, use it; otherwise each row is one pack
+        var v = x[["qty", "quantity", "count", "amount"][q]];
+        if(v != null && Number(v) > 0){ n = Number(v); break; }
+      }
+      if(!(id in counts)){ counts[id] = 0; ids.push(id); }
+      counts[id] += n;
     });
+    var arr = [];
+    if(ids.length){
+      var r = await sb.from("shop_items").select("*").in("id", ids).eq("category", "packs").order("sort");
+      if(r.error || !r.data){ fail(r.error); return; }
+      arr = r.data.map(function(i){
+        return { id: String(i.id), cat: "packs", n: String(i.name || "").trim(), s: i.sub || "", t: i.tag || "",
+                 c: i.color || "#ffd21a", img: assetUrl(i.img || ""), k: i.kind || "", st: i.stats || null,
+                 owned: counts[String(i.id)] || 1 };
+      });
+    }
     var sig = JSON.stringify(arr);
     if(sig === __packSig && ITEMS.packs != null && !PACKS_FAIL) return;     // nothing changed
     await preloadImgs(arr.map(function(p){ return p.img; }));
     __packSig = sig; PACKS_FAIL = false; ITEMS.packs = arr;
     if(window.refreshProfile) window.refreshProfile();
   }catch(e){ console.error("packs load threw", e); }
-}
-var BUY_ERR = {
-  not_enough_tokens: "Not enough tokens.", not_enough_dc: "Not enough DC.",
-  not_logged_in: "Log in to buy packs.", not_found: "This pack is no longer available.",
-  wrong_currency: "This pack can't be bought that way."
-};
-// packs can be bought again and again, so there is no OWNED state (same as the shop)
-async function buyPack(it, btns, cur){
-  var sb = parent.sb;
-  if(!sb){ uxToast("Log in to buy packs.", true); return; }
-  btns.forEach(function(b){ b.disabled = true; });
-  uxBusy(true, it.n ? "Buying " + it.n + "..." : "Buying...");
-  try{
-    var r = await sb.rpc("buy_pack", {p_item: it.id, p_currency: cur || null});
-    if(r.error || !r.data){
-      console.error("buy_pack failed", r);
-      var em = r.error ? r.error.message : "no data";
-      uxToast(/function|schema cache/i.test(em) ? "Pack buying is not switched on yet." : "Purchase failed: " + em, true);
-      return;
-    }
-    if(r.data.error){ uxToast(BUY_ERR[r.data.error] || "Could not buy this pack.", true); if(r.data.error === "not_found") loadPacks(); return; }
-    var co = Number(r.data.coins), dcb = Number(r.data.doom_credits), up = {};
-    if(!isNaN(co)) up.tokens = co;
-    if(!isNaN(dcb)) up.dc = dcb;
-    if(window.setProfile) window.setProfile(up);                      // new balances in the bottom bar right away
-    try{ parent.postMessage({type:"shop-balance", coins:co, dc:dcb}, "*"); }catch(e){}   // and the game's token counter
-    uxToast((it.n ? it.n + ": " : "") + "added to your inventory.");
-  }catch(e){
-    console.error("buy_pack threw", e);
-    uxToast("Something went wrong. Check your connection and try again.", true);
-  }finally{
-    btns.forEach(function(b){ b.disabled = false; });
-    uxBusy(false);
-  }
 }
 
 // ---------- keep owned + equipped emotes in step with the database ----------
@@ -1381,7 +1363,7 @@ async function loadMyProfile(){
     if(!sb) return;
     var ses = await getLiveSession();
     if(!ses) return;   // not logged in (yet): don't query
-    var r = await sb.from("profiles").select("uid, username, coins, level, xp")
+    var r = await sb.from("profiles").select("*")
                     .eq("id", ses.user.id).single();   // own row only, so .single() never sees many rows
     if(r.error || !r.data){ if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); return; }
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
@@ -1390,7 +1372,7 @@ async function loadMyProfile(){
     PLAYERS.forEach(function(p){ p.isMe = p.uid === uid; });
     var idx = -1;
     PLAYERS.forEach(function(p, i){ if(p.uid === uid) idx = i; });
-    setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), level: lv, xp: Number(r.data.xp) || 0,
+    setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), dc: Number(r.data.doom_credits != null ? r.data.doom_credits : r.data.dc) || 0, level: lv, xp: Number(r.data.xp) || 0,
                  me: { n: nm, lvl: lv, rank: idx >= 0 ? idx + 1 : 0, dc: idx >= 0 ? PLAYERS[idx].dc : 0 } });
     if(firstLoad){ firstLoad = false; settleItems(); if(window.refreshProfile) window.refreshProfile(); }   // skeletons turn into items, or NOT AVAILABLE
   } catch(e) { if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); }
@@ -1405,13 +1387,13 @@ window.addEventListener("message", function(e){
   var d = e.data;
   if(d === "emote-equipped" || (d && (d.type === "refreshEmotes" || d.type === "emote-equipped"))) syncEmotes(true);
 });
-window.addEventListener("focus", function(){ syncEmotes(); });
-document.addEventListener("visibilitychange", function(){ if(!document.hidden) syncEmotes(); });
+window.addEventListener("focus", function(){ syncEmotes(); loadPacks(); });
+document.addEventListener("visibilitychange", function(){ if(!document.hidden){ syncEmotes(); loadPacks(); } });
 try{
   var __wasHidden = !(document.body.clientWidth > 0);
   new ResizeObserver(function(){
     var vis = document.body.clientWidth > 0 && document.body.clientHeight > 0;
-    if(vis && __wasHidden) syncEmotes(true);                       // the iframe was hidden and is visible again
+    if(vis && __wasHidden){ syncEmotes(true); loadPacks(); }                       // the iframe was hidden and is visible again
     __wasHidden = !vis;
   }).observe(document.body);
 }catch(e){}
