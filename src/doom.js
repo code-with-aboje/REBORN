@@ -11,12 +11,14 @@ import { snowWeight } from "./biome.js";
 import { createSnow } from "./snow.js";
 import { createLeaderboard } from "./leaderboard.js";
 
+
 // ---- switches ----
 const USE_DUST = true;      // pale dust drifting around you (fades out inside the snow lands)
 const USE_LIGHTS = true;    // make the character lighting cold and dim to match the sky
 const USE_FOG = true;       // the far ground fades into the haze
 const USE_BOARD = true;     // the HIGH SCORES tower that follows the player (only exists in Planet Doom)
 const USE_SNOW = true;      // the snow lands (set false to get the old Doom back, nothing else changes)
+const isPhone = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);   // phones get a lighter sky and less dust
 // ---- numbers you can change ----
 const GROUND_Y = 0;                    // height of the ground
 const FOG_START = 20;                  // Doom: fog begins this far from the camera (meters)
@@ -62,6 +64,11 @@ function makeNoiseData() {
   return data;
 }
 
+// call while the game loads, so the first visit to Doom does not hitch (phones do not use the clouds)
+export function prewarmDoomNoise() {
+  if (!isPhone && !noiseData) noiseData = makeNoiseData();
+}
+
 const v3 = a => "vec3(" + a.map(x => x.toFixed(3)).join(", ") + ")";
 
 // ---------- sky ----------
@@ -91,6 +98,9 @@ void main(){
   float fa = angleTo(d, normalize(${v3(FIRE_DIR)}));
   col += vec3(0.35, 0.75, 0.85) * exp(-ga * 2.8) * 0.9 * up * (1.0 - sw);      // misty glow
   col += vec3(1.0, 0.32, 0.08) * exp(-fa * 7.0) * 0.8 * up * (1.0 - sw);       // distant fire
+#ifdef LITE
+  if (d.y <= 0.0) col = fogc;   // phones: no clouds, so no texture reads
+#else
   if (d.y > 0.0) {
     vec2 p = d.xz / (d.y * 0.6 + 0.25) * 1.1 + vec2(time * 0.015, time * 0.006);
     vec2 w = texture2D(noiseTex, p * (0.7 / 16.0)).rg;
@@ -103,6 +113,7 @@ void main(){
     vec3 cc = mix(ccD, ccS, sw);
     col = mix(col, cc, den * smoothstep(0.0, 0.09, d.y));
   } else { col = fogc; }
+#endif
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -114,11 +125,11 @@ export function initDoom(scene, opts = {}) {
   const getPos = opts.getPos || (() => (cam() ? cam().position : { x: 0, z: 0 }));
 
   // sky dome (follows the camera)
-  const skyMat = new ShaderMaterial("doomSkyMat", scene, "doomSky", { attributes: ["position"], uniforms: ["worldViewProjection", "time", "sw"], samplers: ["noiseTex"] });
+  const skyMat = new ShaderMaterial("doomSkyMat", scene, "doomSky", { attributes: ["position"], uniforms: ["worldViewProjection", "time", "sw"], samplers: ["noiseTex"], defines: isPhone ? ["#define LITE"] : [] });
   skyMat.backFaceCulling = false;
   skyMat.setFloat("sw", 0);
-  if (!noiseData) noiseData = makeNoiseData();
-  const noiseTex = RawTexture.CreateRGBATexture(noiseData, 256, 256, scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
+  if (!isPhone && !noiseData) noiseData = makeNoiseData();
+  const noiseTex = RawTexture.CreateRGBATexture(isPhone ? new Uint8Array(4) : noiseData, isPhone ? 1 : 256, isPhone ? 1 : 256, scene, false, false, Texture.BILINEAR_SAMPLINGMODE);
   noiseTex.wrapU = noiseTex.wrapV = Texture.WRAP_ADDRESSMODE;
   skyMat.setTexture("noiseTex", noiseTex);
   const dome = MeshBuilder.CreateSphere("doomDome", { diameter: 2800, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
@@ -129,7 +140,7 @@ export function initDoom(scene, opts = {}) {
 
   // drifting dust around the camera (its own position vector, so it never depends on a camera object)
   const dustPos = new Vector3();
-  const DUST_RATE = 35;   // was 90: fewer particles to move every frame
+  const DUST_RATE = isPhone ? 12 : 35;   // was 90: fewer particles to move every frame
   let ps = null, dotTex = null;
   if (USE_DUST) {
     dotTex = new DynamicTexture("doomDot", 64, scene, false);

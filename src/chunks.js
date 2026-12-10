@@ -5,7 +5,7 @@
 
 // ---- numbers you can change ----
 const VIEW_RADIUS = 3;        // tiles kept around her: 3 means 7 x 7 tiles. Use 2 for weak phones
-const TILES_PER_FRAME = 2;    // how many tiles to add per frame (lower = smoother on phones)
+const TILES_PER_FRAME = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches ? 1 : 2;   // how many tiles to add per frame (lower = smoother on phones)
 // --------------------------------
 
 // scene: your scene

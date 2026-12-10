@@ -62,6 +62,25 @@ const GROUND_RATE = 12;      // how fast the model slides to the right height
 
 const dur = g => (g.to - g.from) / FPS;
 
+// ---------- shared assets: every file is loaded and parsed ONCE, however many players there are ----------
+const containerCache = new Map();   // url -> promise of an AssetContainer (never disposed, never added to the scene)
+function loadContainer(scene, dir, file) {
+  const url = dir + file;
+  if (!containerCache.has(url)) containerCache.set(url, SceneLoader.LoadAssetContainerAsync(dir, file, scene)
+    .catch(e => { containerCache.delete(url); throw e; }));
+  return containerCache.get(url);
+}
+// a copy for one player. Meshes share their geometry, materials and textures; bones are its own
+function copyModel(container) {
+  const e = container.instantiateModelsToScene(n => n, false, { doNotInstantiate: true });
+  const nodes = e.rootNodes.flatMap(r => [r, ...r.getDescendants(false)]);
+  e.meshes = nodes.filter(n => n.getTotalVertices);
+  e.transformNodes = nodes.filter(n => !n.getTotalVertices);
+  return e;
+}
+const sharedAnims = new WeakMap();   // source track -> retargeted animation, used by every player
+const sharedClipLow = {}, sharedClipSeen = {};   // foot height per clip: the same for every player, so measured once
+
 // ---------- helpers ----------
 function splitUrl(url) {
   const i = url.lastIndexOf("/");
@@ -153,7 +172,7 @@ export class Character {
     this.disposed = false;
     this.gunInHand = false;   // false = gun on the back (default), true = gun in the right hand
 
-    this.baseY = 0; this.fixY = 0; this.clipLow = {}; this.clipSeen = {}; this.groundClip = null; this.groundT = 0;
+    this.baseY = 0; this.fixY = 0; this.clipLow = sharedClipLow; this.clipSeen = sharedClipSeen; this.groundClip = null; this.groundT = 0;
     this.airTime = 0; this.minVy = 0; this.wasGrounded = true; this.landTimer = 0; this.inJump = false;
     this.sliding = false; this.slideTimer = 0; this.slideReq = false;
     this.slideDir = { x: 0, z: 0 };
@@ -180,9 +199,12 @@ export class Character {
       const cn = this.charNodes[cleanName(fromNode.name)];
       if (!cn) { unmatched++; continue; }
 
-      const anim = ta.animation.clone();
+      const needsFix = cn.parent && fromNode.parent && !this.boneSet.has(cn.parent);
+      let anim = sharedAnims.get(ta);
+      if (anim) { g.addTargetedAnimation(anim, cn); matched++; continue; }
+      anim = ta.animation.clone();
 
-      if (cn.parent && fromNode.parent && !this.boneSet.has(cn.parent)) {
+      if (needsFix) {
         const pc = chainQuat(cn.parent, this.group);
         const pf = chainQuat(fromNode.parent, null);
         const corr = Quaternion.Inverse(pc).multiply(pf);
@@ -191,6 +213,7 @@ export class Character {
         fixed++;
       }
 
+      sharedAnims.set(ta, anim);
       g.addTargetedAnimation(anim, cn);
       matched++;
     }
@@ -231,16 +254,13 @@ export class Character {
 
     await Promise.all(files.map(async file => {
       try {
-        containers[file] = await SceneLoader.LoadAssetContainerAsync(ANIM_DIR, file, this.scene);
+        containers[file] = await loadContainer(this.scene, ANIM_DIR, file);
       } catch (err) {
         console.warn("Animation file not loaded:", file, err);
       }
     }));
 
-    if (this.disposed) {
-      Object.values(containers).forEach(c => c.dispose());
-      return;
-    }
+    if (this.disposed) return;
 
     for (const key of Object.keys(ALL_ANIMS)) {
       const container = containers[ALL_ANIMS[key]];
@@ -249,8 +269,6 @@ export class Character {
       this.actions[key] = this.retarget(src, key);
       if (key === "jump") console.log("jump clip is " + dur(this.actions[key]).toFixed(2) + " s long, a jump in the air lasts " + JUMP_AIR_TIME.toFixed(2) + " s");
     }
-
-    Object.values(containers).forEach(c => c.dispose());
   }
 
   lowestBone() {
@@ -271,13 +289,15 @@ export class Character {
     let res;
     try {
       const [dir, file] = splitUrl(CHARACTER_URL);
-      res = await SceneLoader.ImportMeshAsync("", dir, file, scene);
+      res = await loadContainer(scene, dir, file);
     } catch (err) {
       console.error("Character failed to load (check the file name):", err);
       this.fallbackCharacter();
       return;
     }
-    if (this.disposed) { res.meshes.forEach(m => m.dispose()); return; }
+    if (this.disposed) return;
+    res = copyModel(res);
+    this.skeletons = res.skeletons;
 
     res.animationGroups.forEach(g => { g.stop(); g.dispose(); });
 
@@ -303,7 +323,8 @@ export class Character {
     this.baseY = model.position.y;
 
     for (const m of res.meshes) {
-      if (m.skeleton) m.alwaysSelectAsActiveMesh = true;
+      // only YOUR body skips the off-screen check, so players behind the camera are not drawn
+      if (m.skeleton) m.alwaysSelectAsActiveMesh = this.group.name === "player";
     }
 
     this.nodeOrder = model.getChildTransformNodes(false);
@@ -342,15 +363,18 @@ export class Character {
     let res;
     try {
       const [dir, file] = splitUrl(GUN_URL);
-      res = await SceneLoader.ImportMeshAsync("", dir, file, this.scene);
+      res = await loadContainer(this.scene, dir, file);
     } catch (err) {
       console.warn("Gun failed to load:", err);
       return;
     }
-    if (this.disposed) { res.meshes.forEach(m => m.dispose()); return; }
+    if (this.disposed) return;
+    res = copyModel(res);
+    this.skeletons.push(...res.skeletons);
+    res.animationGroups.forEach(g => g.dispose());
 
     const gun = res.transformNodes.find(n => n.name === "Scorpion_Root");
-    if (!gun) { console.warn("Scorpion_Root not found in the gun file"); res.meshes[0]?.dispose(); return; }
+    if (!gun) { console.warn("Scorpion_Root not found in the gun file"); res.rootNodes.forEach(n => n.dispose()); return; }
 
     // the character is rescaled and its bones may carry their own scale, so measure the hand
     hand.computeWorldMatrix(true);
@@ -393,7 +417,7 @@ export class Character {
     this.applyGunPose();                            // starts on the back (or in the hand if a switch came in early)
 
     // throw away the empty skeleton copy that came inside the gun file
-    if (res.meshes[0] && res.meshes[0].name === "__root__") res.meshes[0].dispose();
+    res.rootNodes.forEach(n => { if (n.name === "__root__") n.dispose(); });
   }
 
   // true = gun in the right hand, false = gun on the back
@@ -569,12 +593,9 @@ export class Character {
   // ---------- emotes (animation-only GLB from R2, retargeted like every other clip) ----------
   async loadEmote(url) {
     const i = url.lastIndexOf("/");
-    const c = await SceneLoader.LoadAssetContainerAsync(url.slice(0, i + 1), url.slice(i + 1), this.scene);
+    const c = await loadContainer(this.scene, url.slice(0, i + 1), url.slice(i + 1));
     const src = c.animationGroups[0];
-    if (!src) { c.dispose(); return null; }
-    const g = this.retarget(src, "emote");
-    c.dispose();
-    return g;
+    return src ? this.retarget(src, "emote") : null;
   }
 
   async playEmote(url) {
@@ -651,11 +672,24 @@ export class Character {
       moving: !!n.moving, stance: n.stance || "stand", sprint: !!n.sprint, facing: n.facing || 0,
       dropping: !!n.dropping
     });
+    this.freezeIfHidden();
+  }
+
+  // hidden players (too far away, or dead) stop animating: Babylon would otherwise keep moving their bones
+  freezeIfHidden() {
+    if (!this.group.isEnabled()) {
+      if (this.current) { this.current.pause(); this.frozen = this.current; }
+    } else if (this.frozen) {
+      if (this.frozen === this.current) this.current.play(!ONCE.has(this.currentName) && this.currentName !== "emote");
+      this.frozen = null;
+    }
   }
 
   dispose() {
     this.disposed = true;
     for (const k in this.actions) this.actions[k].dispose();
+    for (const url in this.emoteCache) this.emoteCache[url].then(g => g && g.dispose());
+    this.skeletons?.forEach(s => s.dispose());
     this.group.dispose();
   }
 }
