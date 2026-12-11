@@ -345,7 +345,7 @@ export class Character {
     }
     model.setEnabled(true);
     this.loaded = true;
-    //this.loadGun(); 
+    this.loadGun(); 
     this.loadRest(announce);
   }
 
