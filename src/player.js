@@ -43,7 +43,8 @@ const STRAFE_MIN = 0.7, STRAFE_MAX = 2.45;   // radians (about 40 to 140 degrees
 const FPS = 60;                                             // Babylon reads glTF animations at 60 frames per second
 const DEBUG_ANIM = false;   // logs every animation switch in the console. Set to false when done testing
 const BLEND = 0.08;                                         // how fast animations blend into each other
-const ONCE = new Set(["jump", "rifleJump", "land", "slide", "reload", "standReload", "throwWall",
+const PLACE_MAX = 1.5;   // longest the placing animation may take (seconds); a longer clip is sped up
+const ONCE = new Set(["place", "jump", "rifleJump", "land", "slide", "reload", "standReload", "throwWall",
   "grenadeStand", "grenadeCrouch", "grenadeRun"]);
 const FALLBACK = {
   run: "walk", crouchWalk: "crouchIdle", crouchIdle: "idle",
@@ -51,10 +52,11 @@ const FALLBACK = {
   rifleIdle: "idle", rifleWalk: "walk", rifleRun: "run", rifleJump: "jump",
   rifleStrafeLeft: "rifleWalk", rifleStrafeRight: "rifleWalk",
   slide: "run", standShoot: "shoot", reload: "idle", standReload: "reload", throwWall: "idle",
-  grenadeStand: "idle", grenadeCrouch: "crouchIdle", grenadeRun: "run"
+  grenadeStand: "idle", grenadeCrouch: "crouchIdle", grenadeRun: "run",
+  carryIdle: "idle", carryWalk: "walk", place: "idle"
 };
 // ground speed (m/s) at which each clip plays at normal speed. Raise a number = slower clip, lower = faster clip.
-const ANIM_SPEED = { walk: 4.85, run: 8.1, crouchWalk: 1.4 };
+const ANIM_SPEED = { walk: 4.85, run: 8.1, crouchWalk: 1.4, carryWalk: 4.85 };
 // ---- ground fit: keeps the feet on the floor in EVERY animation, no setup per clip ----
 const SOLE_HEIGHT = 0.04;    // metres between the lowest bone and the floor. Feet float = lower it, feet sink = raise it
 const SOLE_OVERRIDE = {};    // per clip if one pose needs its own value, e.g. { layIdle: 0.1 }
@@ -171,6 +173,8 @@ export class Character {
     this.loaded = false;
     this.disposed = false;
     this.gunInHand = false;   // false = gun on the back (default), true = gun in the right hand
+    this.carrying = false;    // true while she holds a build piece
+    this.placeTimer = 0;      // above 0 while she sets a piece down
 
     this.baseY = 0; this.fixY = 0; this.clipLow = sharedClipLow; this.clipSeen = sharedClipSeen; this.groundClip = null; this.groundT = 0;
     this.airTime = 0; this.minVy = 0; this.wasGrounded = true; this.landTimer = 0; this.inJump = false;
@@ -447,6 +451,12 @@ export class Character {
 
   // ---------- actions ----------
   playShoot(t = 0.2) { this.shootTimer = t; }
+  playPlace() {            // returns how long the placing lasts (seconds)
+    const a = this.actions.place;
+    if (this.currentName === "place") this.currentName = "";   // placing again: restart the clip
+    this.placeTimer = a ? Math.min(PLACE_MAX, dur(a)) : 0.6;
+    return this.placeTimer;
+  }
   playThrow() { const a = this.actions.throwWall; this.throwTimer = a ? dur(a) : 0; }   // plays the whole clip once
   isThrowing() { return this.throwTimer > 0; }
   isShooting() { return this.shootTimer > 0; }
@@ -487,6 +497,7 @@ export class Character {
     if (this.landTimer > 0 && !s.moving) return "land";
     if (s.stance === "lay") return "layIdle";
     if (s.stance === "crouch") return s.moving ? "crouchWalk" : "crouchIdle";
+    if (this.carrying) return s.moving ? "carryWalk" : "carryIdle";
     if (s.moving) {
       const strafe = this.strafeName(s);   // shooting while moving left/right: she faces the aim, so play the strafe clip
       if (strafe) return strafe;
@@ -538,6 +549,7 @@ export class Character {
     if (this.reloadTimer > 0) this.reloadTimer -= dt;
     if (this.throwTimer > 0) this.throwTimer -= dt;
     if (this.grenadeTimer > 0) this.grenadeTimer -= dt;
+    if (this.placeTimer > 0) this.placeTimer -= dt;
 
     const canAct = s.grounded && s.stance === "stand";
     let name = this.sliding ? "slide"
@@ -545,6 +557,7 @@ export class Character {
       : (this.throwTimer > 0 && canAct && this.actions.throwWall) ? "throwWall"
       : (this.reloadTimer > 0 && canAct) ? (s.moving ? "reload" : "standReload")
       : (this.shootTimer > 0 && canAct) ? (this.strafeName(s) || "standShoot")
+      : (this.placeTimer > 0 && canAct && !s.moving) ? "place"
       : this.pickState(s);
     while (!this.actions[name] && FALLBACK[name]) name = FALLBACK[name];
     // an emote keeps playing until it ends or the player moves, jumps, shoots, reloads, or lies down
@@ -564,6 +577,7 @@ export class Character {
         cur.speedRatio = Math.min(1.3, Math.max(0.4, s.speed / (ANIM_SPEED[cn] * K)));
       }
       if (cn === "jump" || cn === "rifleJump") cur.speedRatio = Math.min(JUMP_MAX_SPEED, dur(cur) / JUMP_AIR_TIME * JUMP_ANIM_SCALE);
+      if (cn === "place") cur.speedRatio = Math.max(1, dur(cur) / PLACE_MAX);
       if (cn === "reload" || cn === "standReload") cur.speedRatio = Math.min(1, dur(cur) / this.reloadDur);
     }
 
@@ -572,7 +586,9 @@ export class Character {
     this.model.position.y = this.baseY;
     if (cn !== this.groundClip) { this.groundClip = cn; this.groundT = 0; }
     this.groundT += dt;
-    if (s.grounded && this.groundT > 0.2 && (this.clipSeen[cn] || 0) < 2.5) {   // skip the blend, measure ~2.5s per clip
+    // placing may bend her knees, so her feet are measured every frame, not once per clip
+    if (s.grounded && cn === "place") this.clipLow[cn] = this.lowestBone();
+    if (s.grounded && cn !== "place" && this.groundT > 0.2 && (this.clipSeen[cn] || 0) < 2.5) {   // skip the blend, measure ~2.5s per clip
       this.clipSeen[cn] = (this.clipSeen[cn] || 0) + dt;
       // PERF: lowestBone() recomputes the whole skeleton's matrices. Doing that EVERY frame for 2.5 s each time a new clip
       // first plays (standShoot, strafe clips...) made the first shots lag. 12 samples a second finds the same lowest point.
@@ -721,3 +737,12 @@ export function slideVelocity() { return local ? local.slideVelocity() : null; }
 export function isSliding() { return local ? local.isSliding() : false; }
 export function update(dt, s) { local?.update(dt, s); }
 export function getLocal() { return local; }
+export function setCarrying(v) { if (local) local.carrying = !!v; }
+export function playPlace() { return local ? local.playPlace() : 0; }
+// where her right hand is in the world (null if the model has no such bone)
+export function handPosition() {
+  const hand = local?.charNodes["righthand"];
+  if (!hand) return null;
+  hand.computeWorldMatrix(true);
+  return hand.getAbsolutePosition().clone();
+}

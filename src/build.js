@@ -9,6 +9,7 @@ import {
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";   // lets Babylon read .glb files
 import * as Physics from "./physics.js";
+import * as Player from "./player.js";
 import * as Grass from "./grass.js";
 import * as Mud from "./mud.js";
 import { ASSET_BASE } from "./config.js";
@@ -20,6 +21,13 @@ const SCALE_STEP = 0.05;           // scale moves in steps of this much
 const GIZMO_SIZE = 1.5;            // bigger arrows are easier to grab with a finger
 const PLACE_DISTANCE = 3;          // new pieces appear this far in front of her (meters)
 const SAVE_KEY = "reborn_build";
+const CARRY_SIZE = 0.8;            // the piece in her hands is shrunk to this size (meters)
+const CARRY_HOLD_HEIGHT = 1.9;     // height of her hands above her feet
+const CARRY_HOLD_DIST = 0.6;       // how far in front of her it is held
+const DROP_AT = 0.7;               // she lets go this far through the placing animation (0 to 1)
+const GLIDE_TIME = 0.35;           // seconds the piece takes from her hand to its spot
+const HAND_LEFT = -0.5;             // while placing: moves the piece to her left (meters, minus = right)
+const HAND_FORWARD = 1;         // while placing: moves it away from her chest (meters)
 const KEEP_CLEAR_RADIUS = 0.8;     // a piece can't be placed this close to her or the spawn point (meters)
 const KEEP_CLEAR_HEIGHT = 2.6;     // ...up to this height above her feet
 const SNAPS = [
@@ -250,6 +258,7 @@ function makeFadeLayers(t) {
       const a = 1 - (k + 0.5) / FADE_STEPS;   // e.g. 0.88, 0.63, 0.38, 0.13 for 4 steps
       const m = t.master.clone("buildFade_" + t.def.id + "_" + k);
       if (!m) throw new Error("clone failed");
+      m.makeGeometryUnique();   // a clone shares geometry, and with it the piece positions: give it its own
       m.material = t.master.material.clone("buildFadeMat_" + t.def.id + "_" + k, true);
       makeTranslucent(m.material, a);
       m.isPickable = false;                   // only the opaque master can be tapped
@@ -585,6 +594,7 @@ function finishEdit(commit) {
       return false;
     }
   }
+  stopCarry();
   gm.attachToMesh(null);
   if (commit) {
     readProxy(p, proxy);
@@ -603,6 +613,7 @@ function finishEdit(commit) {
 function deleteEdit() {
   if (!editing) return;
   const { piece: p, isNew, proxy } = editing;
+  stopCarry();
   gm.attachToMesh(null);
   removeProxy(proxy);
   editing = null;
@@ -630,6 +641,7 @@ function placeNew(def) {
     q: Quaternion.Identity(), col: null
   };
   startEdit(p, true);
+  startCarry();
 }
 
 // DUPLICATE: the piece being edited is placed where it is, and a copy of it
@@ -654,6 +666,93 @@ function duplicateEdit() {
   const low = lowestY(editing.proxy);          // never start under the ground
   if (low < 0) editing.proxy.position.y -= low;
   updateFoot();
+}
+
+// ---------------------------------------------------------------
+//  carrying: a new piece sits small in her hands, and the green copy
+//  shows where it will land. DONE puts it there.
+// ---------------------------------------------------------------
+function startCarry() {
+  if (!editing) return;
+  const d = types[editing.piece.id].def.size;
+  const held = makeProxy(editing.piece);
+  held.material.alpha = 1;
+  held.scaling.setAll(Math.min(1, CARRY_SIZE / Math.max(d[0], d[1], d[2])));
+  editing.held = held;
+  setMode("");              // hide the arrows while she carries
+  Player.setCarrying(true);
+  followCarry();
+}
+
+function stopCarry() {
+  if (!editing || !editing.held) return;
+  removeProxy(editing.held);
+  editing.held = null;
+  editing.drop = null;
+  Player.setCarrying(false);
+}
+
+// DONE: while carrying, she plays the placing animation and the piece travels from her hands to the spot
+function placeEdit() {
+  if (!editing || !editing.held) { finishEdit(true); return; }
+  if (editing.drop) return;                      // already on its way down
+  const { proxy, held } = editing;
+  if (overlapsStandingAt(proxy, getPos()) || (getSpawn && overlapsStandingAt(proxy, getSpawn()))) {
+    if (window.HUD) HUD.toast("TOO CLOSE TO YOU. MOVE IT AWAY");
+    return;
+  }
+  Player.setCarrying(false);
+  const wait = Player.playPlace() * Math.min(1, DROP_AT);   // how long it stays in her hand
+  editing.drop = {
+    letGo: performance.now() + wait * 1000,
+    pos: held.position.clone(), size: held.scaling.clone(), q: held.rotationQuaternion.clone()
+  };
+}
+
+function followDrop() {
+  const { proxy, held, drop } = editing;
+  const late = performance.now() - drop.letGo;
+  if (late < 0) {                                // still in her hand: follow the hand bone
+    const hand = Player.handPosition();
+    if (hand) {
+      const f = getFacing();
+      hand.x += Math.sin(f) * HAND_FORWARD - Math.cos(f) * HAND_LEFT;
+      hand.z += Math.cos(f) * HAND_FORWARD + Math.sin(f) * HAND_LEFT;
+      held.position.copyFrom(hand);
+      drop.pos.copyFrom(hand);
+    }
+    return;
+  }
+  const k = Math.min(1, late / (GLIDE_TIME * 1000));
+  const e = k * k;                               // starts gently, lands quickly
+  Vector3.LerpToRef(drop.pos, proxy.position, e, held.position);
+  Vector3.LerpToRef(drop.size, proxy.scaling, e, held.scaling);
+  Quaternion.SlerpToRef(drop.q, proxy.rotationQuaternion, e, held.rotationQuaternion);
+  if (k < 1) return;
+  if (!finishEdit(true) && editing) {            // she stepped into the spot: pick it up again
+    editing.drop = null;
+    held.scaling.copyFrom(drop.size);
+    Player.setCarrying(true);
+  }
+}
+
+function followCarry() {
+  if (!editing || !editing.held) return;
+  if (editing.drop) { followDrop(); return; }
+  const pos = getPos(), f = getFacing();
+  const { proxy, held, piece } = editing;
+  const yaw = Math.round(f / ROT_STEP) * ROT_STEP;
+  const h = types[piece.id].def.size[1] * piece.sy;
+  proxy.position.set(
+    Math.round(pos.x + Math.sin(f) * PLACE_DISTANCE),
+    Math.round(pos.y * 10) / 10 + h / 2,
+    Math.round(pos.z + Math.cos(f) * PLACE_DISTANCE));
+  Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, proxy.rotationQuaternion);
+  held.position.set(
+    pos.x + Math.sin(f) * CARRY_HOLD_DIST,
+    pos.y + CARRY_HOLD_HEIGHT,
+    pos.z + Math.cos(f) * CARRY_HOLD_DIST);
+  Quaternion.RotationYawPitchRollToRef(f, 0, 0, held.rotationQuaternion);
 }
 
 // ---------------------------------------------------------------
@@ -716,6 +815,7 @@ function setupGizmos() {
 
   // keep the info strip in step with the piece being edited (throttled)
   let lastFoot = 0;
+  scene.onBeforeRenderObservable.add(followCarry);
   scene.onBeforeRenderObservable.add(() => {
     if (!editing) return;
     const now = performance.now();
@@ -733,6 +833,7 @@ function cycleSnap() {
 }
 
 function setMode(mode) {
+  if (mode) stopCarry();    // MOVE / ROTATE / SCALE: she lets go and the arrows take over
   currentMode = mode;
   gm.positionGizmoEnabled = mode === "move";
   gm.rotationGizmoEnabled = mode === "rotate";
@@ -1232,7 +1333,7 @@ function buildUi() {
   snapBtn = tbtn(SNAPS[snapIndex].label, "bd-tool", () => cycleSnap());
   deleteBtn = tbtn("DELETE", "bd-tool red", () => deleteEdit());
   cancelBtn = tbtn("CANCEL", "bd-tool red", () => finishEdit(false));
-  doneBtn = tbtn("DONE", "bd-tool green", () => finishEdit(true));
+  doneBtn = tbtn("DONE", "bd-tool green", () => placeEdit());
   paintBtn = tbtn("PAINT GRASS", "bd-tool", () => setPaint("paint"));
   eraseBtn = tbtn("ERASE GRASS", "bd-tool", () => setPaint("erase"));
   [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, paintBtn, eraseBtn]
