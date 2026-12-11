@@ -31,11 +31,6 @@ export const ANIMS = {
   standReload: "stand_reload.glb",
   slide:       "slide.glb",
 
-  // carrying a build piece
-  carryIdle:   "builds/carry_idle.glb",
-  carryWalk:   "builds/carry_walking.glb",
-  place:       "builds/placement.glb",
-
   // grenade throws. Change these names to your real files
   grenadeStand:  "stand_toss_grenade.glb",
   grenadeCrouch: "crouch_throw_grenade.glb",
