@@ -279,7 +279,7 @@ function removeRemotePortal(id) {
 }
 function showRemotePortal(m) {
   removeRemotePortal(m.id);
-  remotePortals[m.id] = buildPortal(m.x, m.baseY, m.z, m.f);
+  remotePortals[m.id] = buildPortal(m.x, m.baseY, m.z, m.f, m.dest);
 }
 function tickRemotePortals() {
   const y = Math.sin(performance.now() / 600) * 0.08;   // same gentle float as mine
@@ -2124,6 +2124,16 @@ const baseTop = stance === "lay" ? 0
   facing += d * Math.min(1, dt * 20);
   Player.group.rotation.y = facing;
 }
+  if (portalTurnT > 0) {                      // turn toward the portal she just opened
+    portalTurnT -= dt;
+    if (!moving && stance !== "lay" && !Player.isSliding()) {
+      let d = portalTurnAng - facing;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      facing += d * Math.min(1, dt * 10);
+      Player.group.rotation.y = facing;
+    }
+  }
     // slide push: adds forward speed while the slide clip is playing
   const slidePush = Player.slideVelocity();
   if (slidePush) {
@@ -2427,8 +2437,19 @@ const portalFrame = document.getElementById("portalFrame");
 let floorPortal = null;
 
 // size and placement (meters)
-const PORTAL_IW = 1.1;     // inner half-width
-const PORTAL_IH = 1.7;     // inner half-height
+const PORTAL_PAD = 1.25;   // the drawn square is this much bigger than the ring: room for glow + sparks. Must match R0 = 0.8 in the shader
+// ---- fine tune the portal here ----
+const PORTAL_SIZE = 1.5;        // radius of the portal in metres (1.5 = 3 m wide). Bigger = bigger portal
+const PORTAL_IW = PORTAL_SIZE;  // (used by the code below, leave these two)
+const PORTAL_IH = PORTAL_SIZE;
+const PORTAL_SHOT_TIME = 0.6;   // seconds the shot flies to the spot. The portal starts appearing when it lands (bigger = slower shot)
+const PORTAL_OPEN_TIME = 1.2;   // seconds the portal takes to grow to full size
+const SPARK_RATE = 15;          // flying sparks per second once the portal is open (0 = none)
+const SPARK_BURST = 30;         // extra sparks per second at the very start, fading out while it opens (0 = none)
+const SPARK_SIZE = 0.05;        // biggest spark size in metres
+const SPARK_SPEED = 3;          // fastest spark in m/s
+const SPARK_LIFE = 0.8;         // longest spark life in seconds
+// -----------------------------------
 const PORTAL_T = 0.3;      // frame thickness
 const PORTAL_D = 0.35;     // frame depth
 const PORTAL_FLOAT = 0.4;  // gap between the ground and the bottom of the opening
@@ -2449,9 +2470,12 @@ Effect.ShadersStore["portalVortexFragmentShader"] = `
 precision highp float;
 varying vec2 vUV;
 uniform float time;
-uniform vec3 colorA;
-uniform vec3 colorB;
-uniform vec3 colorC;
+uniform float uOpen;
+uniform vec3 colorA;   // main fire colour (orange)
+uniform vec3 colorB;   // deep glow colour
+uniform vec3 colorC;   // hot core colour (yellow-white)
+const float TAU = 6.2831853;
+const float R0 = 0.8;  // ring radius inside the square (the square is 1.25x bigger than the ring)
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p); vec2 f = fract(p);
@@ -2462,116 +2486,231 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) {
   float v = 0.0; float amp = 0.5;
-  for (int i = 0; i < 4; i++) { v += amp * noise(p); p *= 2.0; amp *= 0.5; }
+  for (int i = 0; i < 3; i++) { v += amp * noise(p); p *= 2.0; amp *= 0.5; }
   return v;
+}
+// sparks that ride around the ring and get thrown outward. One spark per slice of the ring
+float sparks(float r, float ang, float n, float spd, float seed) {
+  float a = ang / TAU * n - time * spd;           // the slices slowly turn around the ring
+  float id = mod(floor(a), n);                    // wraps, so there is no seam
+  float f = fract(a) - 0.5;                       // position inside the slice (0 = middle)
+  float h1 = hash(vec2(id, seed));
+  float h2 = hash(vec2(id + 17.0, seed + 5.0));
+  float life = fract(time * (0.4 + h1 * 0.6) + h2);
+  float rad = R0 + (h1 - 0.5) * 0.04 + life * 0.02;   // stays on the ring
+  float dr = r - rad;
+  float s = exp(-f * f / 0.06 - dr * dr / 0.00012);                  // short streak along the ring
+  float fade = (1.0 - life) * smoothstep(0.0, 0.08, life);
+  return s * fade * step(0.12, h1) * (0.6 + h2);
 }
 void main(void) {
   vec2 p = vUV * 2.0 - 1.0;
   float r = length(p);
-  float box = max(abs(p.x), abs(p.y));          // square edge so the vortex fills the rectangle
   float ang = atan(p.y, p.x);
-  float swirl = ang + (1.0 - r) * 4.0 - time * 1.5;
-  vec2 q = vec2(cos(swirl), sin(swirl)) * r;
-  float n = fbm(q * 3.0 + vec2(time * 0.3, -time * 0.2));
-  vec3 col = mix(colorB, colorA, n);
-  col = mix(col, colorC, smoothstep(0.6, 0.9, n));
-  col *= smoothstep(0.15, 0.6, r);
-  float alpha = smoothstep(1.0, 0.85, box);
-  gl_FragColor = vec4(col * 2.0, alpha);
+  float tw = time * 1.1;
+  vec2 pr = vec2(cos(tw) * p.x + sin(tw) * p.y, -sin(tw) * p.x + cos(tw) * p.y);   // p turned by time: the fire spins around the ring
+  float g = fbm(pr * 6.0 + vec2(0.0, time * 0.7));
+  float rr = r - R0 - (g - 0.5) * 0.05;                  // the ring edge wobbles a little
+
+  float core = exp(-rr * rr / 0.00010) * (0.25 + 1.5 * g);   // thin white-hot line, broken up so it looks like sparks
+  float band = exp(-rr * rr / 0.0022) * (0.3 + 1.4 * g); // wider fire band, uneven around the ring
+  float halo = exp(-abs(r - R0) * 8.0);                  // soft glow on both sides
+  float inner = smoothstep(R0 - 0.35, R0, r) * (1.0 - smoothstep(R0 - 0.02, R0 + 0.02, r));   // faint warm haze just inside
+  float sp = sparks(r, ang, 40.0, 1.2, 1.0) + sparks(r, ang, 64.0, 2.0, 2.0) + sparks(r, ang, 96.0, 2.8, 3.0) + sparks(r, ang, 140.0, 3.6, 4.0);
+
+  vec3 col = colorC * core * 1.5 + colorA * band * 1.4 + colorB * halo * 0.45
+           + colorB * inner * 0.3 + mix(colorA, colorC, 0.6) * sp * 3.2;
+  float edge = 1.0 - smoothstep(0.86, 1.0, r);           // nothing is drawn at the border of the square
+  col *= edge * clamp(uOpen * 4.0, 0.0, 1.0);
+  col += colorC * (1.0 - uOpen) * exp(-r * r * 3.0) * 0.5 * edge;   // flash while opening
+  float a = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);
+  gl_FragColor = vec4(col, a);                            // premultiplied: the middle stays see-through
 }`;
 
 
-// builds a rectangular portal at (x, baseY, z), its front facing direction f
+// portal colours per destination (the key is the zone id); anything else uses "default"
+// a = main fire, b = deep glow, c = hot core. Default is the Doctor Strange orange
+const PORTAL_PALETTE = {
+  default: { a: [1.0, 0.50, 0.08], b: [0.9, 0.25, 0.02], c: [1.0, 0.90, 0.55] },
+  doom:    { a: [1.0, 0.30, 0.05], b: [0.6, 0.05, 0.0],  c: [1.0, 0.75, 0.40] },
+};
+function portalPalette(dest) { return PORTAL_PALETTE[dest] || PORTAL_PALETTE.default; }
+
 function portalBaseY(groundY) {
-  return groundY + PORTAL_FLOAT + PORTAL_IH + PORTAL_T;   // puts the bottom bar PORTAL_FLOAT above the ground
+  return groundY + PORTAL_FLOAT + PORTAL_IH;   // bottom of the opening floats PORTAL_FLOAT above the ground
 }
 
-function buildPortal(x, baseY, z, f) {
+// minimal sparks that fly off the ring (one soft dot texture shared by every portal). Numbers are at the top (SPARK_*)
+let sparkTex = null;
+const sparkDir = new Vector3();
+function makeSparks(emitter, pal) {
+  if (!sparkTex) sparkTex = makeSoftTexture();
+  const ps = new ParticleSystem("portalSparks", 120, scene);
+  ps.particleTexture = sparkTex;
+  ps.emitter = emitter;                 // the portal quad: the ring turns and grows with it
+  ps.updateSpeed = 1 / 60;              // lifetimes are seconds, speeds are m/s, gravity is m/s2
+  ps.blendMode = ParticleSystem.BLENDMODE_ONEONE;   // bright, additive
+  ps.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;   // short streaks along their direction
+  ps.color1 = new Color4(pal.c[0], pal.c[1], pal.c[2], 1);
+  ps.color2 = new Color4(pal.a[0], pal.a[1], pal.a[2], 1);
+  ps.colorDead = new Color4(pal.b[0], pal.b[1], pal.b[2], 0);
+  ps.minSize = SPARK_SIZE * 0.5; ps.maxSize = SPARK_SIZE;
+  ps.minScaleY = 2; ps.maxScaleY = 4;
+  ps.minLifeTime = SPARK_LIFE * 0.5; ps.maxLifeTime = SPARK_LIFE;
+  ps.minEmitPower = SPARK_SPEED * 0.3; ps.maxEmitPower = SPARK_SPEED;
+  ps.gravity = new Vector3(0, -4, 0);
+  ps.emitRate = SPARK_RATE;
+  ps.startPositionFunction = (wm, pos, particle, isLocal) => {      // start on the ring
+    const a = Math.random() * Math.PI * 2;
+    particle._pa = a;
+    const x = Math.cos(a) * PORTAL_IW, y = Math.sin(a) * PORTAL_IH, z = (Math.random() - 0.5) * 0.06;
+    if (isLocal) pos.set(x, y, z);
+    else Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, wm, pos);
+  };
+  ps.startDirectionFunction = (wm, dir, particle, isLocal) => {     // outward + a little around the ring
+    const a = particle._pa || 0, ox = Math.cos(a), oy = Math.sin(a);
+    const out = 0.5 + Math.random() * 0.8, swirl = 0.4 + Math.random() * 0.9;
+    sparkDir.set(ox * out - oy * swirl + (Math.random() - 0.5) * 0.4,
+                 oy * out + ox * swirl + (Math.random() - 0.5) * 0.4 + 0.2,
+                 (Math.random() - 0.5) * 0.8).normalize();
+    if (isLocal) dir.copyFrom(sparkDir);
+    else Vector3.TransformNormalToRef(sparkDir, wm, dir);
+  };
+  ps.start();
+  return ps;
+}
+
+// builds a Doctor Strange style portal at (x, baseY, z), its front facing direction f:
+// a round ring of orange sparks with a few sparks flying off. It starts tiny and grows until it is fully open
+function buildPortal(x, baseY, z, f, dest, opts) {
   const root = new TransformNode("portal", scene);
   root.position.set(x, baseY, z);
   root.rotation.y = f;
+  root.scaling.setAll(0.02);
 
   const meshes = [];
-
-  const metal = new StandardMaterial("fpMetal", scene);
-  metal.diffuseColor = new Color3(0.05, 0.05, 0.06);
-  metal.specularColor = new Color3(0.6, 0.6, 0.6);
-  const bars = [
-    { w: 2 * (PORTAL_IW + PORTAL_T), h: PORTAL_T,       x: 0,                          y:  PORTAL_IH + PORTAL_T / 2 },
-    { w: 2 * (PORTAL_IW + PORTAL_T), h: PORTAL_T,       x: 0,                          y: -(PORTAL_IH + PORTAL_T / 2) },
-    { w: PORTAL_T,                   h: 2 * PORTAL_IH,  x: -(PORTAL_IW + PORTAL_T / 2), y: 0 },
-    { w: PORTAL_T,                   h: 2 * PORTAL_IH,  x:  (PORTAL_IW + PORTAL_T / 2), y: 0 },
-  ];
-  bars.forEach((b, i) => {
-    const m = MeshBuilder.CreateBox("fpBar" + i, { width: b.w, height: b.h, depth: PORTAL_D }, scene);
-    m.position.set(b.x, b.y, 0);
-    m.parent = root;
-    m.material = metal;
-    meshes.push(m);
-  });
-
-  const gemMat = new StandardMaterial("fpGem", scene);
-  gemMat.diffuseColor = new Color3(0.05, 0.6, 0.6);
-  gemMat.emissiveColor = new Color3(0.02, 0.2, 0.2);
-  const ox = PORTAL_IW + PORTAL_T / 2, oy = PORTAL_IH + PORTAL_T / 2;
-  [[-ox, oy], [ox, oy], [-ox, -oy], [ox, -oy], [0, oy], [0, -oy], [-ox, 0], [ox, 0]]
-    .forEach(([gx, gy2], i) => {
-      const g = MeshBuilder.CreateBox("fpGem" + i, { size: 0.22 }, scene);
-      g.position.set(gx, gy2, 0);
-      g.rotation.z = Math.PI / 4;
-      g.parent = root;
-      g.material = gemMat;
-      meshes.push(g);
-    });
+  const pal = portalPalette(dest);
 
   const vmat = new ShaderMaterial("fpVortexMat", scene, "portalVortex", {
     attributes: ["position", "uv"],
-    uniforms: ["worldViewProjection", "time", "colorA", "colorB", "colorC"],
+    uniforms: ["worldViewProjection", "time", "uOpen", "colorA", "colorB", "colorC"],
     needAlphaBlending: true
   });
-  vmat.setColor3("colorA", new Color3(0.3, 0.8, 1.0));
-  vmat.setColor3("colorB", new Color3(0.0, 0.2, 0.9));
-  vmat.setColor3("colorC", new Color3(0.8, 1.0, 1.0));
+  vmat.setColor3("colorA", new Color3(...pal.a));
+  vmat.setColor3("colorB", new Color3(...pal.b));
+  vmat.setColor3("colorC", new Color3(...pal.c));
+  vmat.setFloat("uOpen", 0);
   vmat.backFaceCulling = false;
-  const vortex = MeshBuilder.CreatePlane("fpVortex", { width: 2 * PORTAL_IW, height: 2 * PORTAL_IH }, scene);
+  vmat.alphaMode = Engine.ALPHA_PREMULTIPLIED_PORTERDUFF;   // the shader outputs premultiplied colour
+  vmat.disableDepthWrite = true;
+  const vortex = MeshBuilder.CreatePlane("fpVortex", { width: 2 * PORTAL_IW * PORTAL_PAD, height: 2 * PORTAL_IH * PORTAL_PAD }, scene);
   vortex.parent = root;
   vortex.material = vmat;
   vortex.isPickable = false;
   meshes.push(vortex);
 
+  const ps = (SPARK_RATE > 0 || SPARK_BURST > 0) ? makeSparks(vortex, pal) : null;
+
+  const born = performance.now();
+  const seed = Math.random() * 50;                  // every portal sparkles a bit differently
+  const openDur = (opts && opts.dur) || PORTAL_OPEN_TIME;
   const obs = scene.onBeforeRenderObservable.add(() => {
-    vmat.setFloat("time", performance.now() / 1000);
+    const now = performance.now();
+    vmat.setFloat("time", (now - born) / 1000 + seed);
+    const t = Math.min(1, (now - born) / 1000 / openDur);
+    const c1 = 1.2, c3 = c1 + 1;                                   // grows with a small overshoot, then settles
+    const k = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    root.scaling.setAll(Math.max(0.02, k));
+    vmat.setFloat("uOpen", t);
+    if (ps) ps.emitRate = SPARK_RATE + SPARK_BURST * (1 - t);        // a few extra sparks while it opens
   });
 
-  return { root, obs, meshes, vmat, metal, f, baseY };
+  return { root, obs, meshes, vmat, ps, f, baseY, born, openDur };
 }
 
 function disposePortal(p) {
   scene.onBeforeRenderObservable.remove(p.obs);
+  if (p.ps) p.ps.dispose(false);        // false: keep the shared spark texture
   p.meshes.forEach(m => m.dispose());
   p.vmat.dispose();
-  if (p.metal) p.metal.dispose();
   p.root.dispose();
 }
 
-// the portal she opens from the menu, placed PORTAL_DIST metres ahead of her
+// a laser bolt shot from `start` to `target`; calls onHit when it lands
+function fireLaser(start, target, colorArr, onHit, dur) {
+  const len = Vector3.Distance(start, target);
+  const pivot = new TransformNode("laserPivot", scene);
+  pivot.position.copyFrom(start);
+  pivot.lookAt(target);
+
+  const parts = [];
+  const mk = (diam, alpha, color) => {
+    const m = MeshBuilder.CreateCylinder("laser", { height: 1, diameter: diam, tessellation: 8 }, scene);
+    m.rotation.x = Math.PI / 2;
+    m.parent = pivot;
+    m.isPickable = false;
+    const mat = new StandardMaterial("laserMat", scene);
+    mat.disableLighting = true;
+    mat.emissiveColor = color;
+    mat.alpha = alpha;
+    mat.backFaceCulling = false;
+    m.material = mat;
+    parts.push(m);
+    return m;
+  };
+  const core = mk(0.07, 1, new Color3(1, 1, 1));
+  const glow = mk(0.24, 0.4, new Color3(...colorArr));
+
+  const TRAIL = Math.min(5, len);   // length of the bolt in metres
+  const speed = len / Math.max(0.05, dur || 0.16);   // reaches the target after `dur` seconds
+  let head = 0, hit = false;
+  const obs = scene.onBeforeRenderObservable.add(() => {
+    head += speed * scene.getEngine().getDeltaTime() / 1000;
+    const h = Math.min(head, len);
+    const tail = Math.max(0, head - TRAIL);
+    const seg = Math.max(0.01, h - tail);
+    for (const m of [core, glow]) { m.scaling.y = seg; m.position.z = tail + seg / 2; }
+    if (head >= len && !hit) { hit = true; onHit(); }
+    if (tail >= len) {
+      scene.onBeforeRenderObservable.remove(obs);
+      parts.forEach(m => { m.material.dispose(); m.dispose(); });
+      pivot.dispose();
+    }
+  });
+}
+
+// the portal she opens from the menu: it drops PORTAL_DIST metres ahead, where the CAMERA looks,
+// shot first, then it grows until it is open, and the character turns to face it
+let portalTurnAng = 0, portalTurnT = 0, portalFiring = false;
 function spawnFloorPortal(id) {
   if (!zones.ZONES[id]) {
     if (window.HUD) HUD.toast("LOCATION NOT READY");
     return;
   }
+  if (portalFiring) return;
   disposeFloorPortal();
 
   const p = Player.group.position;
-  const f = facing;
+  const f = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));   // the direction the camera looks (flat on the ground)
   const x = p.x + Math.sin(f) * PORTAL_DIST;
   const z = p.z + Math.cos(f) * PORTAL_DIST;
   const gy = Physics.groundBelow(x, p.y + 2, z);
   const groundY = gy === null ? p.y : gy;
+  const baseY = portalBaseY(groundY);
 
-  floorPortal = { ...buildPortal(x, portalBaseY(groundY), z, f), dest: id };
-  if (socket.readyState === WebSocket.OPEN)
-    socket.send(JSON.stringify({ type: "portal_open", x, baseY: floorPortal.baseY, z, f, dest: id }));
+  portalTurnAng = f + C.FACING_OFFSET;   // the character turns toward the spot (see update())
+  portalTurnT = PORTAL_SHOT_TIME + 0.4;
+
+  // shoot from her chest to the spot, the portal starts appearing when the shot lands
+  const start = new Vector3(p.x + Math.sin(f) * 0.5, p.y + 1.3, p.z + Math.cos(f) * 0.5);
+  const target = new Vector3(x, baseY, z);
+  portalFiring = true;
+  fireLaser(start, target, portalPalette(id).a, () => {
+    portalFiring = false;
+    floorPortal = { ...buildPortal(x, baseY, z, f, id), dest: id };
+    if (socket.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify({ type: "portal_open", x, baseY, z, f, dest: id }));
+  }, PORTAL_SHOT_TIME);
 }
 
 function disposeFloorPortal() {
@@ -2605,7 +2744,7 @@ function startArrival() {
   spawn.set(sx, (gy === null ? p.y : gy) + 0.1, sz);
   respawn();
 
-  arrivalPortal = buildPortal(p.x, portalBaseY(p.y), p.z, f);
+  arrivalPortal = buildPortal(p.x, portalBaseY(p.y), p.z, f, undefined, { dur: 0.3 });
   emerging = { f, t: EMERGE_TIME };
 }
 
@@ -2626,6 +2765,7 @@ function checkFloorPortal() {
 
   // gentle float
   fp.root.position.y = fp.baseY + Math.sin(performance.now() / 600) * 0.08;
+  if (performance.now() - fp.born < fp.openDur * 1000) return;   // still opening
 
   const p = Player.group.position;
   const rx = fp.root.position.x, rz = fp.root.position.z;
@@ -2640,8 +2780,8 @@ function checkFloorPortal() {
 
   // she must be at the plane, inside the rectangle
   if (Math.abs(along) > 0.6) return;
-  if (Math.abs(across) > PORTAL_IW) return;
-  if (Math.abs(height) > PORTAL_IH) return;
+  const nx = across / PORTAL_IW, ny = height / PORTAL_IH;
+  if (nx * nx + ny * ny > 1) return;   // she must be inside the round opening
 
   disposeFloorPortal();
   // tell the server which world we are in, and remove the players of the old world
@@ -2765,4 +2905,3 @@ function bodyPos(id) {
   const g = id === myId ? Player.group : (others[id] && others[id].group);
   return g ? { x: g.position.x, y: g.position.y + 1.1, z: g.position.z } : null;
 }
-
