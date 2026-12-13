@@ -1,4 +1,5 @@
 import { WebSocketServer } from "ws";
+import { award } from "./ranks.js";
 import http from "http";
 import fs from "fs";
 import { timingSafeEqual } from "crypto";
@@ -171,7 +172,7 @@ async function onHello(socket, msg) {
     const { data: { user }, error: authErr } = await supabase.auth.getUser(msg.token);
     if (!user) return console.log("hello rejected: bad/expired token:", authErr && authErr.message);
     const { data: prof, error: profErr } = await supabase.from("profiles")
-    .select(`uid, username, coins, character, level, xp, ${DC_COL}`).eq("id", user.id).single();
+    .select(`uid, username, coins, character, level, xp, kills, rp, ${DC_COL}`).eq("id", user.id).single();
     if (!prof) return console.log("hello rejected: no profile row:", profErr && profErr.message);
     socket.uid = String(prof.uid);   // always a string, so lookups match what clients send
     socket.authId = user.id;
@@ -183,6 +184,9 @@ async function onHello(socket, msg) {
     socket.character = CHARACTER_ID;
     socket.level = prof.level || 1;
     socket.xp = prof.xp || 0;
+    socket.kills = Number(prof.kills) || 0;   // lifetime kills (never resets)
+    socket.rp = Number(prof.rp) || 0;         // rank points (soft reset every season)
+    socket.aliveSince = Date.now();
     applyStats(socket);
     socket.hp = socket.maxHp;
     // RECONNECT: a player whose connection dropped (minimized tab, locked phone) comes back as a new socket.
@@ -1124,7 +1128,17 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   broadcast({ type: "hit", id: victim.id, by: killer.id, hp: victim.hp, maxHp: victim.maxHp, dmg, kind, zone }, null, victim.world);   // dmg + kind let clients show the number and effect
   if (victim.hp > 0) return;
 
-  if (killer !== victim && killer.uid && killer.world === DOOM_WORLD) killer.score = (killer.score || 0) + SCORE_PER_KILL;
+  if (killer !== victim && killer.uid && killer.world === DOOM_WORLD) {
+    killer.score = (killer.score || 0) + SCORE_PER_KILL;
+    award(killer, { kills: 1 });                                   // +1 lifetime kill, +RP
+    killer.clanKills = (killer.clanKills || 0) + 1;                // +1 kill for his clan (saved with the rank, see saveRank)
+    send(killer, { type: "rank", kills: killer.kills, rp: killer.rp });
+  }
+  if (victim.uid && victim.world === DOOM_WORLD) {
+    award(victim, { died: true, aliveMs: Date.now() - (victim.aliveSince || Date.now()) });   // time lasted, minus a little RP
+    victim.aliveSince = Date.now();
+    send(victim, { type: "rank", kills: victim.kills, rp: victim.rp });
+  }
   boardDirty = true;
   announceKill(victim, killer, kind, zone);
   broadcast({ type: "kill", victim: victim.id, killer: killer.id,
@@ -1188,6 +1202,31 @@ setInterval(() => {
   boardLast = out;
   for (const c of wss.clients) if (c.readyState === 1 && c.world === DOOM_WORLD) c.send(out);
 }, BOARD_TICK_MS);
+
+// ---------------------------------------------------------------
+//  RANK SAVING: kills + RP go to Supabase every 10 s (only for players that changed)
+//  and the season is rolled over when it ends (the database halves everybody's RP).
+// ---------------------------------------------------------------
+function saveClanKills(c) {
+  if (!c.clanKills || !c.authId) return;
+  const n = c.clanKills;
+  c.clanKills = 0;
+  supabase.rpc("add_clan_kills", { p_user: c.authId, p_n: n })   // does nothing when he is not in a clan
+    .then(({ error }) => { if (error) { c.clanKills = (c.clanKills || 0) + n; console.log("clan kills save failed:", error.message); } });
+}
+function saveRank(c) {
+  saveClanKills(c);
+  if (!c.rankDirty || !c.authId) return;
+  c.rankDirty = false;
+  supabase.from("profiles").update({ kills: c.kills, rp: c.rp }).eq("id", c.authId)
+    .then(({ error }) => { if (error) { c.rankDirty = true; console.log("rank save failed:", error.message); } });
+}
+setInterval(() => { for (const c of wss.clients) saveRank(c); }, 10000);
+setInterval(async () => {
+  const { data, error } = await supabase.rpc("rollover_season");
+  if (error) return console.log("season check failed:", error.message);
+  if (data === true) for (const c of wss.clients) if (c.rp) c.rp = Math.floor(c.rp * 0.5);   // same as the database
+}, 60000);
 
 // tells the owner what they carry, and (above the threshold) tells everyone in Doom
 function announceCarry(s) {
@@ -1565,6 +1604,7 @@ wss.on("connection", (socket) => {
 
   socket.on("close", () => {
     console.log("player disconnected:", socket.id);
+    saveRank(socket);   // his last kills are not lost
     byId.delete(socket.id);
     socket.voice = null;   // his voice peers are told on the next voice tick
     if (socket.uid && online.get(socket.uid) === socket) {

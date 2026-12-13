@@ -31,6 +31,7 @@ import { showKillMarker, prewarmKillMarker } from "./killmarker.js";
 import * as Grenade from "./grenade.js";
 import { createGroundItem, renderPickupIcon } from "./pickups.js";   // dropped packs lying in the world + the grenade picture for the menu
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
+import { startTunnel, tunnelActive } from "./tunnel.js";   // wormhole ride while a planet loads
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -734,7 +735,6 @@ if (msg.type === "respawn") {
       const gy = Physics.groundBelow(msg.spot.x, spawn.y + 2, msg.spot.z);
       spawn.set(msg.spot.x, gy === null ? spawn.y : gy + 0.1, msg.spot.z);
       gliding = false;
-      emerging = null;
       respawn();
     } else {
       spawn.x = (Math.random() - 0.5) * 16;
@@ -752,6 +752,7 @@ socket.onmessage = onSocketMessage;
 let lastMove = "";
 setInterval(() => {
   if (socket.readyState !== WebSocket.OPEN || !Player.group || !ready) return;
+  if (tunnelActive()) return;   // still in the wormhole: the server has no position for her, so nobody can see or shoot her
   const p = Player.group.position;
   const out = JSON.stringify({ type: "move", x: p.x, y: p.y, z: p.z, ...netState });
   if (out === lastMove) return;   // nothing changed, save bandwidth
@@ -1917,8 +1918,8 @@ async function loadWorld() {
     removeStaticMap: col => Physics.removeStaticMap(col),
     cityRoot,
     getPos: () => Player.group.position,
-    teleport: (x, z) => { spawn.set(x, spawn.y, z); respawn(); },
-    onArrive: () => startArrival()
+    teleport: (x, z) => { spawn.set(x, spawn.y, z); respawn(); zoneArrived = true; },
+    onArrive: () => onZoneArrive()
 });
   window.setLoadProgress?.(0.8);
   // await placeHouses(scene);
@@ -2066,13 +2067,13 @@ function update(dt) {
   const iz = joyY + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0);
   // Free Fire style: in the air the joystick still moves her (forward = where the camera looks),
   // but her body does NOT turn while you rotate the camera. She turns only after landing.
-  const airLocked = !grounded && !gliding && !emerging;
+  const airLocked = !grounded && !gliding;
   const my = freeLook ? lockYaw : yaw;
   let mx = ix * Math.cos(my) + iz * Math.sin(my);
   let mz = -ix * Math.sin(my) + iz * Math.cos(my);
   let len = Math.hypot(mx, mz);
   let wantsMove = len > 0.15;
-  if (dead) wantsMove = false;
+  if (dead || tunnelActive()) wantsMove = false;
   // auto-run: sprint is on and the joystick is untouched, so run where the camera looks
   if (sprintOn && stance === "stand" && !wantsMove) {
     mx = -Math.sin(my);
@@ -2141,13 +2142,6 @@ const baseTop = stance === "lay" ? 0
     hz = slidePush.z * dt;
   }
 
-  // arrival: she is pushed straight out of the portal, ignoring the controls
-  if (emerging) {
-    facing = emerging.f;
-    Player.group.rotation.y = facing;
-    hx = Math.sin(facing) * EMERGE_SPEED * dt;
-    hz = Math.cos(facing) * EMERGE_SPEED * dt;
-  }
   // gravity + jumping, then let Rapier move the capsule (walls, stairs, slopes)
   if (jumpReq && grounded && stance === "stand") { vy = C.JUMP_SPEED * Math.sqrt(C.K); jumpedUp = true; }
   jumpReq = false;
@@ -2372,6 +2366,7 @@ function createWorld() {
   const PROBE = /[?&]perf=1/.test(location.search);
   const pr = { idle: { n: 0, js: 0, rd: 0, dt: 0 }, fire: { n: 0, js: 0, rd: 0, dt: 0 } };
   let probeEl = null, probeAt = 0;
+  let hiddenFrame = 0;
   engine.runRenderLoop(function () {
      if (shopOpen) return;
     const dt = engine.getDeltaTime() / 1000;
@@ -2405,9 +2400,10 @@ function createWorld() {
       window.setCompass?.(-yaw * 180 / Math.PI);   // compass
       updateInteract();
       checkFloorPortal();
-      updateArrival(dt);
       tickHitFx(dt, camera);
     }
+    // the tunnel covers the screen: draw the hidden world only every 3rd frame (still enough to load it)
+    if (tunnelActive() && ++hiddenFrame % 3) return;
     if (!PROBE) { scene.render(); return; }
     const t1 = performance.now();
     scene.render();
@@ -2721,41 +2717,14 @@ function disposeFloorPortal() {
 }
 
 // ---------------------------------------------------------------
-//  ARRIVAL: she steps out of a portal at her landing spot, then it closes
+//  ARRIVAL: she appears standing at her landing spot
 // ---------------------------------------------------------------
-const EMERGE_TIME = 0.8;     // seconds the portal stays open
-const EMERGE_SPEED = 2.4;    // how fast she walks out (m/s)
-const EMERGE_START = 1.2;    // how far behind the portal she starts
-
-let arrivalPortal = null;
-let emerging = null;         // { f, t } while she is being pushed out
-
-// called by zones.js right after she is placed in a new location
+// called right after she is placed in a new location: put her feet on the ground
 function startArrival() {
   const p = Player.group.position;
-  const f = facing;
-
-  if (arrivalPortal) { disposePortal(arrivalPortal); arrivalPortal = null; }
-
-  // start her behind the portal, on the side she came from
-  const sx = p.x - Math.sin(f) * EMERGE_START;
-  const sz = p.z - Math.cos(f) * EMERGE_START;
-  const gy = Physics.groundBelow(sx, p.y + 2, sz);
-  spawn.set(sx, (gy === null ? p.y : gy) + 0.1, sz);
+  const gy = Physics.groundBelow(p.x, p.y + 2, p.z);
+  spawn.set(p.x, (gy === null ? p.y : gy) + 0.1, p.z);
   respawn();
-
-  arrivalPortal = buildPortal(p.x, portalBaseY(p.y), p.z, f, undefined, { dur: 0.3 });
-  emerging = { f, t: EMERGE_TIME };
-}
-
-// closes the arrival portal when its time is up
-function updateArrival(dt) {
-  if (!emerging) return;
-  emerging.t -= dt;
-  if (emerging.t <= 0) {
-    emerging = null;
-    if (arrivalPortal) { disposePortal(arrivalPortal); arrivalPortal = null; }
-  }
 }
 
 // bobs the portal, and sends her to the destination when she walks or jumps through the opening
@@ -2793,7 +2762,33 @@ function checkFloorPortal() {
   for (const id in remotePortals) removeRemotePortal(id);
   clearHitFx();
   lastMove = "";   // makes sure our position is sent again right away
+  enterTunnel();   // covers the screen before zones.js starts loading
   zones.switchTo(fp.dest);   // zones.js does the fade, the teleport and the new ground
+}
+
+// ---------------- WORMHOLE (tunnel.js) ----------------
+let zoneArrived = false;
+
+function enterTunnel() {
+  zoneArrived = false;
+  joyX = joyY = 0;
+  firing = false;
+  sprintOn = false;
+  jumpReq = false;
+  syncButtons();
+  startTunnel({
+    isReady: () => zoneArrived && scene.isReady(),   // placed on the planet, and its shaders / textures are done
+    onExit: () => {
+      lastMove = "";                  // send our position straight away
+      if (zoneArrived) startArrival();   // stand her on the ground where she landed
+    }
+  });
+}
+
+// zones.js calls this as soon as she is placed. During the ride this waits for the end
+function onZoneArrive() {
+  zoneArrived = true;
+  if (!tunnelActive()) startArrival();
 }
 // messages from portal.html
 window.addEventListener("message", e => {

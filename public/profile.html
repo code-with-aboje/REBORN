@@ -135,6 +135,35 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .cstats{display:flex;align-items:center;gap:18px}
 .crow .nm{font-size:18px}
 .rqb{white-space:nowrap}
+.badge.bi{clip-path:none;background:transparent}
+.badge.bi img{object-fit:contain}
+.bpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;max-width:520px}
+.bpk{aspect-ratio:1;display:grid;place-items:center;padding:8px;background:rgba(12,11,10,.88);border:1.5px solid #2f2819;cursor:pointer}
+.bpk img{width:100%;height:100%;object-fit:contain;display:block}
+.bpk:hover{border-color:var(--gold)}
+.bpk.on{border-color:var(--gold);background:rgba(255,210,26,.1);box-shadow:0 0 0 1px var(--gold)}
+.cend{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.cend .cstat{font-size:17px}
+.cend .rqb.danger{border-color:#ff5a4d;color:#ff5a4d}
+.cadd{display:flex;gap:8px;max-width:420px}
+.cadd .cin{flex:1;min-width:0}
+.csplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,420px);gap:16px;align-items:start}
+.cleft{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cright{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cright .chead{flex-direction:column;align-items:center;text-align:center;padding:20px 16px;gap:12px}
+.cright .chead .badge{width:112px;height:112px;font-size:26px}
+.cright .chead .ci{flex:none;min-width:0;width:100%}
+.cright .cstats{width:100%;justify-content:space-around;gap:10px;border-top:1px solid #2f2819;padding-top:12px}
+.cright .cstat{flex-direction:column;align-items:center;gap:2px;justify-content:center;font-size:22px}
+.cextra{display:flex;flex-direction:column;gap:10px;min-width:0}
+.clvl{width:100%;display:flex;flex-direction:column;align-items:center;gap:6px}
+.clvn{font:900 italic 24px 'Barlow Condensed',sans-serif;color:var(--gold);letter-spacing:2px;line-height:1}
+.cbar{width:100%;height:8px;background:#1a160c;border:1px solid #2f2819}
+.cbar i{display:block;height:100%;background:var(--gold)}
+.cright .cstats{flex-wrap:wrap}
+.cright .crow .cend{gap:8px}
+.cright .cend .rqb{padding:4px 9px}
+@media(max-width:900px){.csplit{grid-template-columns:1fr}.cright{order:-1}}
 @media(max-width:600px),(max-height:520px){
   .cv{gap:8px}
   .cform{max-width:none}
@@ -201,6 +230,149 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .pkinfo span{font-size:12px;color:var(--mute);letter-spacing:1px;text-transform:uppercase;min-height:14px}
 .pkown{margin-top:auto;padding:6px 10px;border-top:1px solid var(--line);font-weight:800;font-size:15px;letter-spacing:2px;color:var(--gold);text-transform:uppercase}
 @media(max-width:800px){.packsplit{grid-template-columns:1fr;grid-auto-rows:auto}.pglist{flex-direction:row;overflow-x:auto;overflow-y:visible;padding:0 0 4px}.pgroup{padding:8px 12px;font-size:16px}.pgrid{overflow:visible}}
+/* ===== redesigned profile: centered title, Reborn card, ranks ===== */
+.ltop{position:relative;min-height:54px}
+.ptitle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+.pcwrap{flex:0 0 clamp(300px,38%,440px);min-width:0;min-height:0;display:flex;gap:10px}
+.pcd{--rk:#ffd21a;flex:1;min-width:0;align-self:flex-start;max-height:100%;overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent;background:linear-gradient(180deg,rgba(26,21,10,.95),rgba(10,9,7,.95));border:1px solid var(--gold);box-shadow:0 0 0 1px rgba(255,210,26,.16),0 12px 32px rgba(0,0,0,.6)}
+.pch{flex:none;display:flex;align-items:center;background:linear-gradient(90deg,#1f1809,#100d07);border-bottom:1px solid #3a2e12}
+.pcg{flex:none;padding:6px 22px 6px 12px;font:900 italic 22px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--gold);background:linear-gradient(90deg,rgba(255,210,26,.22),rgba(255,210,26,.04));clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+.pcc{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 12px;font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase}
+.pcc svg{width:18px;height:18px;flex:none;color:var(--gold)}
+.pcc b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800}
+.pcset{flex:none;display:grid;place-items:center;padding:6px 10px;background:none;border:0;color:var(--mute);cursor:pointer}
+.pcset:hover{color:var(--gold)}
+.pcset svg{width:20px;height:20px}
+.pcm{flex:none;display:flex;gap:14px;padding:12px 14px}
+.pcav{position:relative;flex:none;width:76px;height:88px}
+.pcfr{display:grid;place-items:center;width:76px;height:76px;color:var(--gold);background:#0b0a08;border:2px solid var(--gold);box-shadow:inset 0 0 0 3px #0b0a08,inset 0 0 0 4px rgba(255,210,26,.45)}
+.pcfr svg{width:54px;height:54px}
+.pclv{position:absolute;left:50%;bottom:0;transform:translateX(-50%);white-space:nowrap;padding:1px 14px;background:var(--gold);color:#000;font:800 13px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.5px;clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%)}
+.pci{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pcn{font:900 italic 28px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pct{font:600 15px/1.1 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
+.pcu{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:600 14px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.5px;color:var(--mute)}
+.pcu b{font-weight:700;color:var(--text);letter-spacing:1px}
+.pccp{padding:0;background:none;border:0;cursor:pointer;color:var(--gold);font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:1px}
+.pccp.ok{color:#9be37a}
+.pclk{margin-top:auto;align-self:flex-end;display:flex;align-items:center;gap:5px;font:600 15px 'Barlow Condensed',sans-serif;color:var(--mute)}
+.pclk svg{width:16px;height:16px;color:var(--gold)}
+.pclk b{color:var(--gold);font-weight:700}
+.pcrh{flex:none;display:flex;align-items:center;gap:6px;padding:5px 12px;background:linear-gradient(90deg,rgba(255,255,255,.08),transparent 70%);border-top:1px solid #2f2819;font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase}
+.pcrh svg{width:14px;height:14px;color:var(--mute)}
+.pcr{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:10px 12px}
+.pcs{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;text-align:center;background:rgba(255,255,255,.045);border:1px solid #2f2819;border-radius:6px}
+.pcs svg{width:34px;height:34px}
+.pcs small{font:700 12px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase;color:var(--mute)}
+.pcs b{font:800 17px/1.1 'Barlow Condensed',sans-serif}
+.pcrk{display:flex;flex-direction:column;align-items:center;gap:2px}
+.pcem{width:96px;height:96px}
+.pcem img,.rkem img,.rkic img,.pcem svg,.rkem svg,.rkic svg{display:block;width:100%;height:100%;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6))}
+.pcrn{font:900 24px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;color:var(--rk)}
+.pcst{display:flex;gap:6px;margin:3px 0 1px}
+.dm{display:block;width:11px;height:11px;background:#2a3640;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.dm.on{background:#5fd9ff}
+.pcrp{font:600 15px 'Barlow Condensed',sans-serif;color:var(--mute)}
+.pcbd{flex:none;display:flex;gap:8px;padding:8px 12px;border-top:1px solid #2f2819}
+.pcb{flex:1;min-width:0;padding:6px 12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:800 14px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.3px;text-transform:uppercase;color:#ffe08a;background:linear-gradient(#3b2b0b,#1b1407);clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,10px 100%,0 50%)}
+.pcb:nth-child(2){color:#ffb09f;background:linear-gradient(#3a140e,#190a07)}
+.pcw{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px 12px;border-top:1px solid #2f2819}
+.pcwp{--c:#ffd21a;height:64px;display:grid;place-items:center;overflow:hidden;color:#3a3326;background:linear-gradient(140deg,#0e0d0b,color-mix(in srgb,var(--c) 28%,#000));border-bottom:3px solid var(--c)}
+.pcwp.e{border-bottom-color:#2f2819}
+.pcwp img{max-width:92%;max-height:92%;object-fit:contain}
+.pcwp svg{width:56%;height:56%}
+.pcrail{flex:none;align-self:flex-end;display:flex;flex-direction:column;gap:10px}
+.pcrail button{width:40px;height:40px;display:grid;place-items:center;cursor:pointer;color:var(--text);background:rgba(12,11,10,.88);border:1px solid #2f2819}
+.pcrail button:hover{border-color:var(--gold);color:var(--gold)}
+.pcrail svg{width:20px;height:20px}
+.rkhead{flex:none;display:flex;align-items:center;gap:18px;padding:14px;background:rgba(12,11,10,.88);border:1px solid var(--gold)}
+.rkem{flex:none;width:120px;height:120px}
+.rkti{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.rkname{font:900 italic 36px/1 'Barlow Condensed',sans-serif;letter-spacing:1px}
+.rkbar{margin-top:2px;max-width:360px}
+.rkrow{flex:none;display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:12px;padding:6px 14px;background:rgba(12,11,10,.88);border:1px solid #2f2819}
+.rkrow .rkic{width:48px;height:48px}
+.rkrow .nm{font-size:20px}
+.rkrow.cur{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);background:linear-gradient(90deg,rgba(255,210,26,.16),rgba(12,11,10,.88) 70%)}
+.rkrow.lk .rkic,.rkrow.lk .nm{opacity:.5}
+.rkst{font:800 12px 'Barlow Condensed',sans-serif;letter-spacing:2px;color:var(--mute)}
+.rkrow.cur .rkst{color:var(--gold)}
+@media(max-width:800px){.pcwrap{flex:none;width:100%}.pcd{max-height:none}}
+.pcs{min-width:0;overflow:hidden}.pct1{font:800 15px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.3px}
+@media(max-width:900px){.pcg{font-size:18px;padding:6px 16px 6px 10px}.pcc{font-size:15px;gap:4px;padding:0 4px}.pcc svg{display:none}.pcs small{font-size:11px}.pcs b{font-size:15px}.pct1{font-size:11px;letter-spacing:0}.pcs{padding:8px 1px}.pcr{gap:4px;padding:8px 6px}.pcrn{font-size:20px}.pcem{width:84px;height:84px}}
+@media(max-height:520px){.pcem{width:72px;height:72px}.pcm{padding:8px 12px;gap:10px}.pcav{width:60px;height:72px}.pcfr{width:60px;height:60px}.pcfr svg{width:42px;height:42px}.pcn{font-size:24px}.pcs svg{width:26px;height:26px}.pcr{padding:6px 10px}.pcw{padding-bottom:8px}.pcwp{height:48px}.rkem{width:84px;height:84px}.rkname{font-size:28px}}
+/* ===== ranks page (full-screen, like the Planet Doom reference) ===== */
+.rktab,.rkrp,.rkx{display:none}
+.rkmode .rktab{display:flex}.rkmode .rkrp{display:flex}.rkmode .rkx{display:grid}
+.rkmode .lleft{display:none}
+.rkmode .lgrid{grid-template-columns:minmax(0,1fr)}
+.rktab{align-self:stretch;align-items:center;padding:0 26px;margin-left:6px;font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase;color:var(--gold);border-bottom:3px solid var(--gold);background:linear-gradient(rgba(255,210,26,.2),rgba(255,210,26,.04))}
+.rkrp{align-items:center;gap:8px;margin-left:auto;font:800 20px 'Barlow Condensed',sans-serif}
+.rkx{place-items:center;width:36px;height:36px;margin-left:14px;background:none;border:0;color:var(--text);cursor:pointer}
+.rkx:hover{color:var(--gold)}
+.rkx svg{width:26px;height:26px}
+.rg{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(190px,24%) minmax(0,1fr) minmax(250px,28%) auto;gap:12px}
+.rgl{min-height:0;display:flex;flex-direction:column;gap:6px}
+.rgs{flex:none;display:flex;flex-direction:column;gap:2px}
+.rgst{display:flex;align-items:center;gap:10px}
+.rgst b{font:900 32px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;color:var(--gold);text-transform:uppercase}
+.rgse{width:40px;height:40px;flex:none}
+.rgse svg,.rgse img,.rgic svg,.rgic img,.rgme svg,.rgme img,.rgpe svg,.rgpe img{display:block;width:100%;height:100%;object-fit:contain}
+.rgup,.rgall{flex:none;align-self:center;display:flex;align-items:center;gap:4px;background:none;border:0;color:var(--gold);cursor:pointer;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase}
+.rgup svg,.rgall svg{width:18px;height:18px}
+.rgld{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:none}
+.rgrow{flex:none;display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:center;gap:6px;min-height:72px}
+.rgrw{position:relative;width:52px;height:52px;display:grid;place-items:center;color:var(--gold);background:linear-gradient(#1c170b,#0d0b07);border:1px solid #2f2819;border-bottom:3px solid var(--gold)}
+.rgrw svg{width:62%;height:62%}
+.rgrw em{position:absolute;right:3px;bottom:0;font:800 13px/1 'Barlow Condensed',sans-serif;font-style:normal;color:#fff}
+.rgn{position:relative;align-self:stretch;display:grid;place-items:center}
+.rgn::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#3a2e12}
+.rgrow:first-child .rgn::before{top:50%}.rgrow:last-child .rgn::before{bottom:50%}
+.rgn i{position:relative;z-index:1;width:10px;height:10px;transform:rotate(45deg);background:#0b0a08;border:2px solid #5a4818}
+.rgrow.done .rgn i{border-color:var(--gold)}
+.rgrow.cur .rgn i{background:var(--gold);border-color:var(--gold);box-shadow:0 0 8px rgba(255,210,26,.8)}
+.rgrk{min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;font:700 13px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase;color:var(--mute)}
+.rgrow.cur .rgrk{color:var(--gold)}
+.rgrow:not(.cur):not(.done) .rgic{opacity:.55}
+.rgic{width:46px;height:46px}
+.rgc{position:relative;min-width:0;min-height:0;display:flex}
+.rgm{position:absolute;top:0;right:0;z-index:5;width:96px;display:flex;flex-direction:column;gap:8px}
+.rgmc{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 4px 6px;text-align:center;background:rgba(12,11,10,.9);border:1px solid #3a2e12}
+.rgmc small{font:700 13px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.5px;color:var(--text);text-transform:uppercase}
+.rgme{width:54px;height:54px}
+.rgmc svg.ic{width:20px;height:20px;color:var(--gold)}
+.rgmc strong{font:800 12px/1.1 'Barlow Condensed',sans-serif;color:var(--gold);text-transform:uppercase}
+.rgp{--rk:#ffd21a;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 12px;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent;background:linear-gradient(180deg,rgba(32,26,12,.96),rgba(10,9,7,.97));border:1px solid var(--gold);box-shadow:0 0 0 1px rgba(255,210,26,.16),0 12px 32px rgba(0,0,0,.6)}
+.rgpn{font:900 34px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;text-align:center;color:var(--rk)}
+.rgpe{flex:none;width:min(250px,100%);height:230px}
+.rgpr{font:700 20px 'Barlow Condensed',sans-serif;color:var(--text)}
+.rgpr b{color:var(--gold);font-weight:800}
+.rgbar{align-self:stretch;height:8px;margin-top:0}
+.rgbar i{background:linear-gradient(90deg,#e8a800,#ffd21a 60%,#5fd9ff)}
+.rgtk{align-self:stretch;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.rgtt{flex:1;min-width:0;font:600 15px/1.2 'Barlow Condensed',sans-serif;color:var(--text)}
+.rgtr{flex:none;display:flex;gap:6px}
+.rgch{display:grid;place-items:center;width:50px;height:50px;position:relative;background:linear-gradient(#2a2108,#120e05);border:1px solid #3a2e12;border-bottom:3px solid var(--gold)}
+.rgch.xp{background:linear-gradient(#10243a,#08121d);border-bottom-color:#5fd9ff}
+.rgch b{font:900 italic 15px 'Barlow Condensed',sans-serif;color:#9fdcff}
+.rgch em{position:absolute;right:3px;bottom:0;font:800 12px/1 'Barlow Condensed',sans-serif;font-style:normal;color:#fff}
+.rgmh{align-self:stretch;font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:3px;color:var(--gold)}
+.rgms{align-self:stretch;flex:1 1 120px;min-height:90px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding:8px 0 0;border-top:1px solid #2f2819;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent}
+.rgms .rgtk{flex:none;padding:8px;background:rgba(12,11,10,.7);border:1px solid #2f2819}
+.rgnm{margin:auto;padding:20px 6px;text-align:center;color:var(--mute);font:700 16px 'Barlow Condensed',sans-serif;letter-spacing:3px;text-transform:uppercase}
+.rgp .eqbtn{align-self:stretch;margin-top:auto;padding:12px 10px;font-size:19px;text-align:center}
+.rgr{min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:center;gap:12px;scrollbar-width:none}
+.rgb{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px;background:none;border:0;color:var(--text);cursor:pointer;font:700 14px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase}
+.rgb svg{width:34px;height:34px;color:var(--gold)}
+.rgb:hover{color:var(--gold)}
+.rgback{align-self:flex-start;flex:none}
+.rgsts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.rgnote{font:600 16px 'Barlow Condensed',sans-serif;color:var(--mute);letter-spacing:.5px}
+.rkrow .rgrw{width:40px;height:40px}
+.rkrow{grid-template-columns:52px minmax(0,1fr) auto auto}
+@media(max-width:1100px){.rg{grid-template-columns:minmax(160px,24%) minmax(0,1fr) minmax(240px,32%) auto}.rgm{width:82px}.rgme{width:44px;height:44px}}
+@media(max-width:800px){.rg{grid-template-columns:minmax(0,1fr);overflow-y:auto}.rgc{display:none}.rgp{order:-1;overflow:visible}.rgr{flex-direction:row;flex-wrap:wrap;justify-content:space-around;overflow:visible}.rgld{max-height:360px}}
+@media(max-height:520px){.rgpe{width:130px;height:118px}.rgpn{font-size:26px}.rgrow{min-height:60px}.rgic{width:38px;height:38px}.rgb svg{width:26px;height:26px}.rgst b{font-size:26px}.rgr{gap:6px}}
 </style>
 </head>
 <body>
@@ -218,11 +390,7 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 
 <template id="tpl-profile">
   <div class="lobby">
-    <div class="ltop"><button class="pback" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="20" height="20"><path d="M15 5l-7 7 7 7"/></svg><span>BACK</span></button><button class="ptitle">Profile</button>
-      <div class="pcard"><div class="pb"><svg><use href="#s-hexo" width="100%" height="100%"/></svg><b class="lv"></b></div>
-        <div><div class="pn"></div>
-          <div class="uid"><span>UID</span><b class="uidv"></b><button class="uidc" type="button" aria-label="Copy UID"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg><span class="uidt">COPY</span></button></div>
-          <div class="pxp"><div class="bar2"><i class="xpb"></i></div><span class="xpt"></span></div></div></div>
+    <div class="ltop"><button class="pback" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="20" height="20"><path d="M15 5l-7 7 7 7"/></svg><span>BACK</span></button><button class="ptitle">Profile</button><span class="rktab"></span><span class="rkrp"><i class="coin"></i><b class="rkrpv"></b></span><button class="rkx" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
     </div>
     <div class="lgrid">
       <aside class="lleft">
@@ -311,6 +479,41 @@ function preloadImgs(urls){
 
 // ---------- leaderboards: real data from Supabase (filled by loadBoards) ----------
 var CLANS = [], PLAYERS = [];
+
+// ---------- clan badges (SVG files in the R2 bucket, folder images/clans/) ----------
+// A public R2 bucket cannot be listed from a browser, so the picker needs the file names:
+//   1) type them here, e.g. CLAN_BADGES = ["wolf.svg", "skull.svg"], and/or
+//   2) upload images/clans/index.json to the bucket: ["wolf.svg","skull.svg"]  (needs CORS enabled on the bucket)
+var CLAN_BADGE_DIR = "images/clans/";
+var CLAN_BADGES = ["1_dynasty_crown.svg", "2_cyber_wolf.svg", "3_crimson_dragon.svg", "4_viper_shield.svg", "5_phoenix_wings.svg", "6_apex_reaper.svg", "7_frost_titan.svg", "8_nova_falcon.svg"];
+var CLAN_MAX = 50;
+// clan levels 1 to 8: total clan kills needed to REACH each level (level 2 starts at 200). Edit freely, each step must be bigger.
+var CLAN_LEVELS = [0, 200, 600, 1400, 3000, 6000, 12000, 25000];
+function clanLevelInfo(kills){
+  kills = Number(kills) || 0;
+  var lv = 1;
+  for(var i = 0; i < CLAN_LEVELS.length; i++) if(kills >= CLAN_LEVELS[i]) lv = i + 1;
+  var from = CLAN_LEVELS[lv - 1], next = lv < CLAN_LEVELS.length ? CLAN_LEVELS[lv] : null;
+  return { lv: lv, from: from, next: next, pct: next ? Math.max(0, Math.min(100, Math.round((kills - from) / (next - from) * 100))) : 100 };
+}   // max members (also enforced in the database functions)
+var __badgeList = null;
+function badgePath(n){
+  n = String(n || "").trim(); if(!n) return "";
+  if(n.indexOf("/") < 0) n = CLAN_BADGE_DIR + n;
+  return /^images\/clans\/[A-Za-z0-9._-]+\.svg$/.test(n) ? n : "";
+}
+async function loadClanBadges(){
+  if(__badgeList) return __badgeList;
+  var raw = CLAN_BADGES.slice();
+  try{
+    var r = await fetch(assetUrl(CLAN_BADGE_DIR + "index.json"), {cache:"no-cache"});
+    if(r.ok){ var j = await r.json(); raw = raw.concat(Array.isArray(j) ? j : ((j && j.files) || [])); }
+  }catch(e){}
+  var seen = {}, out = [];
+  raw.forEach(function(n){ var p = badgePath(n); if(p && !seen[p]){ seen[p] = 1; out.push(p); } });
+  if(out.length) __badgeList = out;
+  return out;
+}
 var DC_COLUMN = "coins";   // the profiles column that counts as DC; change it if DC is stored elsewhere
 
 // returns the live login session, or null. Every Supabase call below waits for this,
@@ -333,13 +536,63 @@ async function loadBoards(){
       return { uid: String(p.uid), n: String(p.username).toUpperCase(), lvl: Number(p.level) || 1,
                clan: "\u2014", dc: Number(p[DC_COLUMN]) || 0 };
     });
-    var cl = await sb.from("clans").select("name, tag, member_count, dc")
+    var cl = await sb.from("clans").select("id, name, tag, badge, kills, member_count, dc")
                      .order("dc", {ascending:false}).limit(100);
+    if(cl.error) cl = await sb.from("clans").select("id, name, tag, badge, member_count, dc")
+                              .order("dc", {ascending:false}).limit(100);
+    if(cl.error) cl = await sb.from("clans").select("id, name, tag, member_count, dc")   // badge column not added yet
+                              .order("dc", {ascending:false}).limit(100);
     if(!cl.error && cl.data) CLANS = cl.data.map(function(c){
-      return { n: c.name, tag: c.tag, members: Number(c.member_count) || 0, dc: Number(c.dc) || 0 };
+      return { id: c.id, n: c.name, tag: c.tag, badge: c.badge || "", kills: Number(c.kills) || 0, members: Number(c.member_count) || 0, dc: Number(c.dc) || 0 };
     });
   }catch(e){}
 }
+// ---------- clan server calls ----------
+// Every change goes through a database function (see clans_setup.sql) that checks you are the leader.
+async function clanRpc(fn, args){
+  try{
+    var sb = parent.sb; if(!sb) return {error:"Not connected."};
+    var r = await sb.rpc(fn, args || {});
+    if(r.error){ console.error(fn + " failed", r.error); return {error:"Something went wrong. Try again."}; }
+    if(r.data && r.data.error) return {error:String(r.data.error)};
+    return {ok:true, data:r.data};
+  }catch(e){ return {error:"Could not reach the server."}; }
+}
+// loads the clan the signed-in player is in (roster, scores, leader). Returns true when it changed.
+var __clanSig = "";
+async function syncMyClan(){
+  try{
+    var sb = parent.sb; if(!sb) return false;
+    var ses = await getLiveSession(); if(!ses) return false;
+    var mm = await sb.from("clan_members").select("clan_id").eq("user_id", ses.user.id).maybeSingle();
+    if(mm.error) return false;                       // keep what is on screen
+    var mine = null;
+    if(mm.data){
+      var cr = await sb.from("clans").select("id, name, tag, badge, kills, leader_id, member_count, dc").eq("id", mm.data.clan_id).single();
+      if(cr.error) cr = await sb.from("clans").select("id, name, tag, badge, leader_id, member_count, dc").eq("id", mm.data.clan_id).single();   // kills column not added yet
+      var mr = await sb.from("clan_members").select("user_id, joined_at").eq("clan_id", mm.data.clan_id).order("joined_at");
+      if(cr.error || !cr.data || mr.error) return false;
+      var ids = (mr.data || []).map(function(x){ return x.user_id; });
+      var pr = await sb.from("profiles").select("id, uid, username, level, " + DC_COLUMN).in("id", ids);
+      var pm = {}; ((pr.data) || []).forEach(function(p){ pm[p.id] = p; });
+      var members = ids.map(function(id){
+        var p = pm[id] || {};
+        return { id:id, uid:p.uid ? String(p.uid) : "", n:String(p.username || "Player").toUpperCase(),
+                 lvl:Number(p.level) || 1, dc:Number(p[DC_COLUMN]) || 0, role:id === cr.data.leader_id ? "Leader" : "Member" };
+      });
+      members.sort(function(a, b){ return ((b.role === "Leader") - (a.role === "Leader")) || (b.dc - a.dc); });
+      mine = { id:cr.data.id, n:cr.data.name, tag:cr.data.tag, badge:cr.data.badge || "", kills:Number(cr.data.kills) || 0, leaderId:cr.data.leader_id,
+               dc:Number(cr.data.dc) || 0, memberCount:members.length, meId:ses.user.id,
+               isLeader:cr.data.leader_id === ses.user.id, members:members };
+    }
+    var sig = JSON.stringify(mine), changed = sig !== __clanSig;
+    __clanSig = sig;
+    if(changed && window.clanSet) window.clanSet(mine);
+    return changed;
+  }catch(e){ return false; }
+}
+async function clanRefresh(){ await Promise.all([syncMyClan(), loadBoards()]); }
+
 var BOARDS = [
   {key:"regional", label:"Regional", sub:"Monthly",  h2:"PLAYER", h3:"CLAN"},
   {key:"clans",    label:"Clans",    sub:"Regional", h2:"CLAN",   h3:"MEMBERS"}
@@ -350,16 +603,30 @@ function lbMk(tag, cls, text){
   if(text !== undefined) e.textContent = text;
   return e;
 }
+// a clan badge: the SVG from R2 when the clan picked one, otherwise (or if it fails to load) the tag on the hexagon
+function badgeEl(path, tag){
+  var b = lbMk("div", "badge" + (path ? " bi" : ""));
+  if(path){
+    var im = document.createElement("img"); im.alt = ""; im.src = assetUrl(path);
+    im.onerror = function(){ b.classList.remove("bi"); im.remove(); b.textContent = tag; };
+    b.appendChild(im);
+  } else b.textContent = tag;
+  return b;
+}
 function lbRow(kind, it, rank, isMe){
   var r = lbMk("div", "row" + (rank > 0 && rank <= 3 ? " r" + rank : "") + (isMe ? " me" : ""));
   r.appendChild(lbMk("div", "rank", rank ? "#" + rank : "\u2014"));
   var who = lbMk("div", "who");
-  var pic = lbMk("div", kind === "clans" ? "badge" : "av");
-  if(it.img){ var im = document.createElement("img"); im.alt = ""; im.src = it.img; pic.appendChild(im); }
-  else pic.textContent = kind === "clans" ? it.tag : it.n.charAt(0);
+  var pic;
+  if(kind === "clans") pic = badgeEl(it.badge, it.tag);
+  else {
+    pic = lbMk("div", "av");
+    if(it.img){ var im = document.createElement("img"); im.alt = ""; im.src = it.img; pic.appendChild(im); }
+    else pic.textContent = it.n.charAt(0);
+  }
   var tx = lbMk("div"); tx.style.minWidth = "0";
   tx.appendChild(lbMk("div", "nm", it.n));
-  tx.appendChild(lbMk("div", "nsub", kind === "clans" ? it.tag + " \u00b7 " + it.members + " members" : "Level " + it.lvl));
+  tx.appendChild(lbMk("div", "nsub", kind === "clans" ? it.tag + " \u00b7 LV " + clanLevelInfo(it.kills).lv + " \u00b7 " + it.members + " members" : "Level " + it.lvl));
   who.appendChild(pic); who.appendChild(tx);
   r.appendChild(who);
   r.appendChild(lbMk("div", "c3", kind === "clans" ? String(it.members) : it.clan));
@@ -616,14 +883,102 @@ var PACK_GROUPS = [
 ];
 
 var LOBBY = {
-  modes:["Preview","Outfits","Emotes","Vehicles","Skins","Clans","Leaderboard","Weapons","Packs"],
+  modes:["Preview","Outfits","Emotes","Vehicles","Skins","Clans","Leaderboard","Ranks","Weapons","Packs"],
   items:ITEMS,
-  name:"", uid:"", me:{n:"", lvl:0, rank:0, dc:0}, dc:0, server:"NG SERVER", tokens:0, level:0, xp:0, xpMax:500
+  name:"", uid:"", me:{n:"", lvl:0, rank:0, dc:0}, dc:0, server:"NG SERVER", tokens:0, level:0, xp:0, xpMax:500,
+  rp:0, kills:0, hs:0, likes:0, badges:[]
+};
+
+// ---------- RANKS (RP thresholds are placeholders: tune them to your game) ----------
+// Season / mode text on the Ranks page (edit freely)
+var RANK_MODE = "Planet Doom";
+var SEASON = {n:1, from:"01/12/2026", to:"01/02/2027"};
+// Missions list on the Ranks panel. Empty = "No mission available". To add missions later, push items like:
+//   {text:"Get 25 kills in Planet Doom", coins:500, xp:100}      (coins / xp are optional)
+var MISSIONS = [];
+var RANK_BONUS = {title:"Planet Doom bonus", text:"+15% DOOM XP"};   // set to null to hide this card
+// One picture per rank: upload the images to your asset host and put each path in "img" (e.g. "ranks/rookie.png").
+// While "img" is empty a placeholder is shown. "rw" is the placeholder reward icon + amount for that rank.
+// 8 ranks, 3 divisions each (1 is the lowest, 3 the highest). Apex also has 3 divisions, but they come from lifetime KILLS.
+// "at" = total RP needed (placeholders: tune them). The same numbers are in server/ranks.js (APEX_RP).
+// Apex needs BOTH the RP and 1,000,000 kills. Until then a player is held at the top of Mythic 3.
+var APEX_KILLS = [1000000, 1250000, 1500000];   // kills for Apex 1, 2, 3
+var RW = "images/ranks/";                       // rank pictures on the asset host (r2)
+var RANKS = [
+  {n:"Bronze",   at:0,    c:"#e09a52", img:RW+"1_bronze.png",   rw:{s:"shirt", x:1}},
+  {n:"Silver",   at:300,  c:"#dfe7f0", img:RW+"2_silver.png",   rw:{s:"pack",  x:1}},
+  {n:"Gold",     at:750,  c:"#ffd21a", img:RW+"3_gold.png",     rw:{s:"gun",   x:1}},
+  {n:"Platinum", at:1350, c:"#86e8dc", img:RW+"4_platinum.png", rw:{s:"pack",  x:3}},
+  {n:"Emerald",  at:2100, c:"#43d98a", img:RW+"5_emerald.png",  rw:{s:"emote", x:3}},
+  {n:"Diamond",  at:3000, c:"#7ccfff", img:RW+"6_diamond.png",  rw:{s:"shirt", x:1}},
+  {n:"Mythic",   at:4200, c:"#ff6a5a", img:RW+"7_mythic.png",   rw:{s:"car",   x:1}},
+  {n:"Apex",     at:5700, c:"#f4f9ff", img:RW+"8_apex.png",     rw:{s:"gun",   x:1}}
+];
+function rankOf(rp, kills){
+  rp = Math.max(0, Number(rp) || 0); kills = Math.max(0, Number(kills) || 0);
+  var last = RANKS.length - 1, i = 0;
+  for(var k = 0; k < last; k++){ if(rp >= RANKS[k].at) i = k; }
+  if(rp >= RANKS[last].at && kills >= APEX_KILLS[0]){            // APEX: enough RP and 1M kills
+    var a = kills >= APEX_KILLS[2] ? 2 : kills >= APEX_KILLS[1] ? 1 : 0, nk = APEX_KILLS[a + 1];
+    return { i:last, t:RANKS[last], next:null, rp:rp, kills:kills, into:kills, span:0,
+             stars:a + 1, div:a + 1, label:"APEX " + (a + 1),
+             dInto:kills - APEX_KILLS[a], dSpan:nk ? nk - APEX_KILLS[a] : 0,
+             dPct:nk ? (kills - APEX_KILLS[a]) / (nk - APEX_KILLS[a]) * 100 : 100, pct:100,
+             byKills:true, gated:false };
+  }
+  var t = RANKS[i], nx = RANKS[i + 1], span = nx.at - t.at;
+  var into = Math.min(rp - t.at, span - 1);                       // held below the next rank (Apex needs the kills too)
+  var dSpan = span / 3, d = Math.min(2, Math.floor(into / dSpan));
+  return { i:i, t:t, next:nx, rp:rp, kills:kills, into:into, span:span,
+           stars:d + 1, div:d + 1,                                // diamonds on the profile card
+           label:t.n.toUpperCase() + " " + (d + 1),               // e.g. DIAMOND 2
+           dInto:into - d * dSpan, dSpan:dSpan,
+           dPct:(into - d * dSpan) / dSpan * 100,
+           pct:into / span * 100,
+           byKills:false,
+           gated:(nx === RANKS[last] && rp >= nx.at - 1 && kills < APEX_KILLS[0]) };   // Mythic 3, only the kills are missing
+}
+function rkPlaceholder(i){
+  var c = RANKS[i].c;
+  return '<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M60 14 L94 30 V62 C94 84 78 98 60 108 C42 98 26 84 26 62 V30 Z" fill="' + c + '" fill-opacity=".08" stroke="' + c + '" stroke-opacity=".6" stroke-width="2.5" stroke-dasharray="6 5"/>' +
+    '<g fill="none" stroke="' + c + '" stroke-opacity=".7" stroke-width="3" stroke-linejoin="round"><rect x="44" y="44" width="32" height="26" rx="3"/><path d="M44 64l10-9 8 7 6-5 8 7"/></g><circle cx="68" cy="52" r="3" fill="' + c + '" fill-opacity=".7"/></svg>';
+}
+function rkImgErr(el, i){ var d = document.createElement("div"); d.innerHTML = rkPlaceholder(i); el.replaceWith(d.firstChild); }
+function emblem(i){
+  var T = RANKS[i];
+  if(!T.img) return rkPlaceholder(i);
+  return '<img src="' + assetUrl(T.img) + '" alt="' + T.n + '" onerror="rkImgErr(this,' + i + ')">';
+}
+var ICO = {
+  chevup:'<svg class="ic" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  dup:   '<svg class="ic" viewBox="0 0 24 24"><path d="M6 11l6-6 6 6M6 18l6-6 6 6"/></svg>',
+  dbl:   '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l6 6-6 6M13 6l6 6-6 6"/></svg>',
+  gift:  '<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="5"/><path d="M5 13v8h14v-8M12 8v13M12 8c-2-4-6-4-6-1.5S10 8 12 8zM12 8c2-4 6-4 6-1.5S14 8 12 8z"/></svg>',
+  trophy:'<svg class="ic" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 14v4M9 18h6M8 21h8"/></svg>',
+  log:   '<svg class="ic" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>',
+  chart: '<svg class="ic" viewBox="0 0 24 24"><path d="M4 20h16M7 17v-5M12 17V7M17 17v-8"/></svg>',
+  img:   '<svg class="ic" viewBox="0 0 24 24" style="color:#ffd21a"><circle cx="12" cy="12" r="9"/><rect x="7.5" y="8.5" width="9" height="7" rx="1"/><path d="M7.5 14l3-3 2 2 2-1.5 2 2.5"/></svg>',
+  gear:  '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+  shield:'<svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>',
+  person:'<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>',
+  thumb: '<svg class="ic" viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-7c2 0 3 1 3 3v3h5a2 2 0 0 1 2 2l-1.5 6a2 2 0 0 1-2 1.5H7"/></svg>',
+  swap:  '<svg class="ic" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg>',
+  edit:  '<svg class="ic" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>',
+  rank:  '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8l1.5 3 3.2.4-2.3 2.2.6 3.2-3-1.6-3 1.6.6-3.2-2.3-2.2 3.2-.4z"/></svg>',
+  share: '<svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/></svg>',
+  crown: '<svg viewBox="0 0 40 40"><path d="M20 3l15 8v18l-15 8-15-8V11z" fill="#2a1f08" stroke="#ffd21a" stroke-width="2"/><path d="M11 27l-2-12 7 5 4-8 4 8 7-5-2 12z" fill="#ffd21a"/></svg>',
+  medal: '<svg viewBox="0 0 40 40"><path d="M20 3l15 8v18l-15 8-15-8V11z" fill="#2a1f08" stroke="#ffd21a" stroke-width="2"/><path d="M20 11l2.8 6 6.2.7-4.6 4.2 1.3 6.2-5.7-3.2-5.7 3.2 1.3-6.2-4.6-4.2 6.2-.7z" fill="#ffd21a"/></svg>'
 };
 
 function renderProfile(){
   var L = LOBBY, n = $("#tpl-profile").content.cloneNode(true);
   var modes = n.querySelector(".modes");
+  var lobby = n.querySelector(".lobby");
+  function paintRP(){
+    var e = lobby.querySelector(".rkrpv"), m = lobby.querySelector(".rktab");
+    if(e) e.textContent = fmt(L.rp) + " RP";
+    if(m) m.textContent = RANK_MODE;
+  }
 
   var mid = n.querySelector(".lmid");
   var tab = "Preview", sel = {}, eq = {}, ofG = "male", ofS = "tops";
@@ -638,9 +993,32 @@ function renderProfile(){
 
   var MY = {clan:null, req:{}};
   var clanTab = "create";
-  function setClanLabel(){
-    var c = document.querySelector(".cn");
-    if(c) c.textContent = MY.clan ? MY.clan.n : "";
+  var cardApi = null;
+  function setClanLabel(){ if(cardApi) cardApi.paint(); }
+  // called by syncMyClan() whenever the database says your clan changed
+  window.clanSet = function(c){ MY.clan = c; setClanLabel(); };
+
+  // grid of the SVG badges from R2; click one to pick it, click it again to clear. onPick gets the path or null.
+  function badgePicker(current, onPick){
+    var box = lbMk("div", "bpick"), cur = current || null, btns = [];
+    loadClanBadges().then(function(list){
+      box.innerHTML = "";
+      if(!list.length){ box.className = "cnote"; box.textContent = "No badges available yet."; return; }
+      list.forEach(function(path){
+        var b = lbMk("button", "bpk" + (path === cur ? " on" : "")); b.type = "button";
+        b.title = path.replace(CLAN_BADGE_DIR, "").replace(/\.svg$/, "");
+        var im = document.createElement("img"); im.alt = ""; im.src = assetUrl(path);
+        im.onerror = function(){ b.remove(); };            // a file that is missing from the bucket just disappears
+        b.appendChild(im);
+        b.addEventListener("click", function(){
+          cur = (cur === path) ? null : path;
+          btns.forEach(function(x){ x.el.classList.toggle("on", x.path === cur); });
+          onPick(cur);
+        });
+        btns.push({el:b, path:path}); box.appendChild(b);
+      });
+    });
+    return box;
   }
 
   function clanView(){
@@ -665,25 +1043,34 @@ function renderProfile(){
   function createForm(host, paint){
     var f = lbMk("div", "cform");
     f.appendChild(lbMk("div", "csec", "CREATE YOUR CLAN"));
-    var prev = lbMk("div", "prev"), pb = lbMk("div", "badge", "TAG");
-    prev.appendChild(pb); prev.appendChild(lbMk("div", "nsub", "Clan badge preview"));
+    var picked = null;
+    var prev = lbMk("div", "prev"), pv = lbMk("div");
     var nameI = lbMk("input", "cin"); nameI.placeholder = "Clan name"; nameI.maxLength = 20;
     var tagI = lbMk("input", "cin"); tagI.placeholder = "Clan tag (2 to 4 letters or numbers)"; tagI.maxLength = 4;
-    tagI.addEventListener("input", function(){ tagI.value = tagI.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); pb.textContent = tagI.value || "TAG"; });
+    function drawPrev(){ pv.innerHTML = ""; pv.appendChild(badgeEl(picked, tagI.value || "TAG")); }
+    prev.appendChild(pv); prev.appendChild(lbMk("div", "nsub", "Clan badge preview"));
+    tagI.addEventListener("input", function(){ tagI.value = tagI.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); drawPrev(); });
+    drawPrev();
     var note = lbMk("div", "cnote");
     var btn = lbMk("button", "eqbtn", "Create clan");
-    btn.addEventListener("click", function(){
+    btn.addEventListener("click", async function(){
       var nm = nameI.value.trim(), tg = tagI.value.trim();
       note.className = "cnote err";
       if(nm.length < 3){ note.textContent = "Clan name needs at least 3 characters."; return; }
       if(!/^[A-Z0-9]{2,4}$/.test(tg)){ note.textContent = "Clan tag needs 2 to 4 letters or numbers."; return; }
       var taken = CLANS.some(function(c){ return c.n.toLowerCase() === nm.toLowerCase() || c.tag === tg; });
       if(taken){ note.textContent = "That clan name or tag is already taken."; return; }
-      MY.clan = {n:nm, tag:tg, members:[{n:L.name, lvl:L.level, role:"Leader"}], invites:[]};
-      setClanLabel();
+      btn.disabled = true; note.className = "cnote"; note.textContent = "Creating your clan...";
+      var res = await clanRpc("create_clan", {p_name:nm, p_tag:tg, p_badge:picked});
+      if(res.error){ btn.disabled = false; note.className = "cnote err"; note.textContent = res.error; return; }
+      await clanRefresh();
+      uxToast("Clan created.");
       paint();
     });
-    f.appendChild(prev); f.appendChild(nameI); f.appendChild(tagI); f.appendChild(note); f.appendChild(btn);
+    f.appendChild(prev); f.appendChild(nameI); f.appendChild(tagI);
+    f.appendChild(lbMk("div", "csec", "CHOOSE A BADGE"));
+    f.appendChild(badgePicker(null, function(p){ picked = p; drawPrev(); }));
+    f.appendChild(note); f.appendChild(btn);
     host.appendChild(f);
   }
 
@@ -699,10 +1086,10 @@ function renderProfile(){
       if(!res.length){ list.appendChild(lbMk("div", "nsub", "No clans found.")); return; }
       res.forEach(function(c){
         var r = lbMk("div", "crow");
-        r.appendChild(lbMk("div", "badge", c.tag));
+        r.appendChild(badgeEl(c.badge, c.tag));
         var tx = lbMk("div"); tx.style.minWidth = "0";
         tx.appendChild(lbMk("div", "nm", c.n));
-        tx.appendChild(lbMk("div", "nsub", c.tag + " \u00b7 " + c.members + " members \u00b7 rank #" + (CLANS.indexOf(c) + 1)));
+        tx.appendChild(lbMk("div", "nsub", c.tag + " \u00b7 LV " + clanLevelInfo(c.kills).lv + " \u00b7 " + c.members + " members \u00b7 rank #" + (CLANS.indexOf(c) + 1)));
         r.appendChild(tx);
         var b = lbMk("button", "rqb" + (MY.req[c.n] ? " on" : ""), MY.req[c.n] ? "Requested" : "Request");
         b.addEventListener("click", function(){
@@ -720,65 +1107,136 @@ function renderProfile(){
     drawList();
   }
 
-  function clanHome(host, paint){
-    var C = MY.clan;
+  // two-tap confirm button: first tap asks, second tap runs fn
+  function confirmBtn(label, sure, cls, fn){
+    var b = lbMk("button", "rqb " + (cls || ""), label), armed = false, tm;
+    b.addEventListener("click", async function(){
+      if(!armed){
+        armed = true; b.textContent = sure;
+        tm = setTimeout(function(){ armed = false; b.textContent = label; }, 3500);
+        return;
+      }
+      clearTimeout(tm); b.disabled = true;
+      await fn();
+      b.disabled = false; armed = false; b.textContent = label;
+    });
+    return b;
+  }
+
+  function clanHome(root, paint){
+    // two columns: members + controls on the left, the clan card (and a free slot for extra UI) on the right
+    var split = lbMk("div", "csplit"), host = lbMk("div", "cleft"), side = lbMk("div", "cright");
+    split.appendChild(host); split.appendChild(side); root.appendChild(split);
+    var C = MY.clan, full = C.members.length >= CLAN_MAX;
+    var leader = C.members.filter(function(m){ return m.role === "Leader"; })[0];
+    var rankIdx = CLANS.map(function(c){ return c.id; }).indexOf(C.id);
+
+    // RIGHT COLUMN: the clan card (badge, name, level + progress, stats), the free slot, then the members
+    var li = clanLevelInfo(C.kills);
     var head = lbMk("div", "chead");
-    head.appendChild(lbMk("div", "badge", C.tag));
+    head.appendChild(badgeEl(C.badge, C.tag));
     var ci = lbMk("div", "ci");
     ci.appendChild(lbMk("div", "nm", C.n));
-    ci.appendChild(lbMk("div", "nsub", "[" + C.tag + "] \u00b7 Leader: " + L.name));
+    ci.appendChild(lbMk("div", "nsub", "[" + C.tag + "] \u00b7 Leader: " + (leader ? leader.n : "\u2014")));
     head.appendChild(ci);
-    var st = lbMk("div", "cstat", C.members.length + " / 50"); st.appendChild(lbMk("small", "", "MEMBERS"));
-    var dcs = lbMk("div", "cstat"); dcs.appendChild(lbMk("i", "dc")); dcs.appendChild(document.createTextNode("0")); dcs.appendChild(lbMk("small", "", "DC"));
-    var stats = lbMk("div", "cstats"); stats.appendChild(st); stats.appendChild(dcs);
+    var lvl = lbMk("div", "clvl");
+    lvl.appendChild(lbMk("div", "clvn", "LEVEL " + li.lv));
+    var bar = lbMk("div", "cbar"), fill = lbMk("i"); fill.style.width = li.pct + "%"; bar.appendChild(fill); lvl.appendChild(bar);
+    lvl.appendChild(lbMk("div", "nsub", li.next ? fmt(C.kills) + " / " + fmt(li.next) + " KILLS TO LEVEL " + (li.lv + 1) : fmt(C.kills) + " KILLS \u00b7 MAX LEVEL"));
+    head.appendChild(lvl);
+    function stat(val, label, dcIcon){
+      var d = lbMk("div", "cstat"); if(dcIcon) d.appendChild(lbMk("i", "dc"));
+      d.appendChild(document.createTextNode(val)); d.appendChild(lbMk("small", "", label)); return d;
+    }
+    var stats = lbMk("div", "cstats");
+    stats.appendChild(stat(C.members.length + " / " + CLAN_MAX, "MEMBERS"));
+    stats.appendChild(stat(fmt(C.kills), "KILLS"));
+    stats.appendChild(stat(fmt(C.dc), "CLAN DC", true));
+    stats.appendChild(stat(rankIdx >= 0 ? "#" + (rankIdx + 1) : "\u2014", "RANK"));
     head.appendChild(stats);
-    host.appendChild(head);
+    side.appendChild(head);
 
-    host.appendChild(lbMk("div", "csec", "MEMBERS"));
+    // EXTRA UI SLOT: add anything else for the clan here, it shows under the clan card on the right.
+    // e.g.  extra.appendChild(lbMk("div", "csec", "CLAN CHAT"));
+    var extra = lbMk("div", "cextra"); side.appendChild(extra);
+    window.clanExtraSlot = extra;
+
+    // roster with each player's score; the leader gets a remove button on everyone else
+    side.appendChild(lbMk("div", "csec", "MEMBERS"));
     C.members.forEach(function(m){
       var r = lbMk("div", "crow");
       r.appendChild(lbMk("div", "av", m.n.charAt(0)));
       var tx = lbMk("div"); tx.style.minWidth = "0";
-      tx.appendChild(lbMk("div", "nm", m.n)); tx.appendChild(lbMk("div", "nsub", "Level " + m.lvl));
-      r.appendChild(tx); r.appendChild(lbMk("div", "crole", m.role.toUpperCase()));
-      host.appendChild(r);
+      tx.appendChild(lbMk("div", "nm", m.n + (m.id === C.meId ? " (YOU)" : "")));
+      tx.appendChild(lbMk("div", "nsub", "Level " + m.lvl + (m.uid ? " \u00b7 UID " + m.uid : "")));
+      r.appendChild(tx);
+      var end = lbMk("div", "cend");
+      if(m.role === "Leader") end.appendChild(lbMk("div", "crole", "LEADER"));
+      var sc = lbMk("div", "cstat"); sc.appendChild(lbMk("i", "dc")); sc.appendChild(document.createTextNode(fmt(m.dc))); sc.appendChild(lbMk("small", "", "DC"));
+      end.appendChild(sc);
+      if(C.isLeader && m.id !== C.meId){
+        end.appendChild(confirmBtn("\u2715", "Remove?", "danger", async function(){
+          var res = await clanRpc("remove_clan_member", {p_user:m.id});
+          if(res.error){ uxToast(res.error, true); return; }
+          await clanRefresh(); uxToast(m.n + " removed from the clan."); paint();
+        }));
+      }
+      r.appendChild(end);
+      side.appendChild(r);
     });
 
-    host.appendChild(lbMk("div", "csec", "INVITE MEMBERS"));
-    var inv = lbMk("input", "cin"); inv.placeholder = "Player name or ID";
-    var note = lbMk("div", "cnote");
-    var send = lbMk("button", "eqbtn", "Send invite"); send.style.alignSelf = "flex-start";
-    var invList = lbMk("div", "");
-    invList.style.display = "flex"; invList.style.flexDirection = "column"; invList.style.gap = "6px";
-    function drawInv(){
-      invList.innerHTML = "";
-      C.invites.forEach(function(name, i){
-        var r = lbMk("div", "crow");
-        r.appendChild(lbMk("div", "av", name.charAt(0).toUpperCase()));
-        r.appendChild(lbMk("div", "nm", name));
-        var b = lbMk("button", "rqb", "Pending \u00b7 Cancel");
-        b.addEventListener("click", function(){ C.invites.splice(i, 1); drawInv(); });
-        r.appendChild(b); invList.appendChild(r);
+    if(C.isLeader){
+      // add a player by username or UID
+      host.appendChild(lbMk("div", "csec", "ADD PLAYER"));
+      var row = lbMk("div", "cadd");
+      var inv = lbMk("input", "cin"); inv.placeholder = "Player username or UID";
+      var send = lbMk("button", "eqbtn", "Add");
+      row.appendChild(inv); row.appendChild(send);
+      var note = lbMk("div", "cnote");
+      send.addEventListener("click", async function(){
+        var nm = inv.value.trim();
+        note.className = "cnote err";
+        if(nm.length < 2){ note.textContent = "Enter a player username or UID."; return; }
+        if(full){ note.textContent = "Your clan is full (" + CLAN_MAX + " members)."; return; }
+        send.disabled = true; note.className = "cnote"; note.textContent = "Adding...";
+        var res = await clanRpc("add_clan_member", {p_who:nm});
+        send.disabled = false;
+        if(res.error){ note.className = "cnote err"; note.textContent = res.error; return; }
+        await clanRefresh(); uxToast("Player added to the clan."); paint();
       });
-    }
-    send.addEventListener("click", function(){
-      var nm = inv.value.trim();
-      note.className = "cnote err";
-      if(nm.length < 3){ note.textContent = "Enter a player name or ID."; return; }
-      if(C.invites.some(function(x){ return x.toLowerCase() === nm.toLowerCase(); })){ note.textContent = "You already invited " + nm + "."; return; }
-      C.invites.push(nm); inv.value = "";
-      note.className = "cnote"; note.textContent = "Invite sent to " + nm + ".";
-      drawInv();
-    });
-    host.appendChild(inv); host.appendChild(send); host.appendChild(note); host.appendChild(invList);
+      host.appendChild(row); host.appendChild(note);
 
-    var dis = lbMk("button", "rqb", "Disband clan"); dis.style.alignSelf = "flex-start"; dis.style.marginTop = "10px";
-    var sure = false;
-    dis.addEventListener("click", function(){
-      if(!sure){ sure = true; dis.textContent = "Tap again to confirm"; return; }
-      MY.clan = null; setClanLabel(); clanTab = "create"; paint();
-    });
-    host.appendChild(dis);
+      // change the clan badge
+      host.appendChild(lbMk("div", "csec", "CLAN BADGE"));
+      var newBadge = C.badge || null;
+      var save = lbMk("button", "eqbtn", "Save badge"); save.disabled = true; save.style.alignSelf = "flex-start";
+      host.appendChild(badgePicker(C.badge, function(p){ newBadge = p; save.disabled = (p || "") === (C.badge || ""); }));
+      save.addEventListener("click", async function(){
+        save.disabled = true;
+        var res = await clanRpc("set_clan_badge", {p_badge:newBadge});
+        if(res.error){ uxToast(res.error, true); save.disabled = false; return; }
+        await clanRefresh(); uxToast("Clan badge updated."); paint();
+      });
+      host.appendChild(save);
+
+      var dis = confirmBtn("Disband clan", "Tap again to confirm", "", async function(){
+        var res = await clanRpc("disband_clan");
+        if(res.error){ uxToast(res.error, true); return; }
+        __clanSig = ""; MY.clan = null; setClanLabel(); clanTab = "create";
+        await clanRefresh(); paint();
+      });
+      dis.style.alignSelf = "flex-start"; dis.style.marginTop = "10px";
+      host.appendChild(dis);
+    } else {
+      var lv = confirmBtn("Leave clan", "Tap again to confirm", "", async function(){
+        var res = await clanRpc("leave_clan");
+        if(res.error){ uxToast(res.error, true); return; }
+        clanTab = "create";
+        await clanRefresh(); paint();
+      });
+      lv.style.alignSelf = "flex-start"; lv.style.marginTop = "10px";
+      host.appendChild(lv);
+    }
   }
 
   var lbCur = "regional";
@@ -811,7 +1269,10 @@ function renderProfile(){
       list.scrollTop = 0;
       you.appendChild(lbMk("div", "yl", lbCur === "clans" ? "YOUR CLAN" : "YOUR RANK"));
       if(lbCur === "clans"){
-        if(MY.clan) you.appendChild(lbRow("clans", {n:MY.clan.n, tag:MY.clan.tag, members:MY.clan.members.length, dc:0}, 0, true));
+        if(MY.clan){
+          var myIdx = CLANS.map(function(c){ return c.id; }).indexOf(MY.clan.id);
+          you.appendChild(lbRow("clans", {n:MY.clan.n, tag:MY.clan.tag, badge:MY.clan.badge, kills:MY.clan.kills, members:MY.clan.memberCount, dc:MY.clan.dc}, myIdx + 1, true));
+        }
         else you.appendChild(lbMk("div", "nsub", "You are not in a clan yet. Create or join one in the Clans section."));
       } else {
         you.appendChild(lbRow("regional", {n:L.me.n, lvl:L.me.lvl, clan:MY.clan ? MY.clan.tag : "\u2014", dc:L.me.dc}, L.me.rank, true));
@@ -1012,11 +1473,22 @@ function renderProfile(){
     var prev = mid.querySelector(".igrid"), keep = prev ? prev.scrollTop : 0;
     mid.innerHTML = "";
     mid.classList.remove("split");
+    cardApi = null;
+    lobby.classList.toggle("rkmode", tab === "Ranks");
+    lobby.querySelector(".ptitle").textContent = tab === "Ranks" ? "Ranks" : "Profile";
+    if(tab !== "Ranks") rkSub = "main";
+    paintRP();
+    if(tab === "Ranks"){
+      var rv = ranksView(); mid.appendChild(rv);
+      if(rv.__stage) paintStage(rv.__stage, null, "idle");
+      return;
+    }
     if(tab === "Leaderboard"){ mid.appendChild(lbView()); return; }
     if(tab === "Clans"){ mid.appendChild(clanView()); return; }
     if(tab === "Packs"){ mid.appendChild(packsView()); return; }
     if(tab === "Preview"){
       var ps = mstage(); mid.appendChild(ps.box);
+      cardApi = profileCard(); mid.appendChild(cardApi.el); cardApi.paint();
       paintStage(ps, null, "idle");                       // the character, like the shop's preview
       return;
     }
@@ -1145,6 +1617,221 @@ function renderProfile(){
     grid.scrollTop = keep;
   }
 
+  // ---- PROFILE CARD: right side of the Preview tab ----
+  function profileCard(){
+    var wrap = lbMk("div", "pcwrap"), api = {el: wrap, paint: null};
+    wrap.innerHTML =
+      '<div class="pcd">' +
+        '<header class="pch"><span class="pcc">' + ICO.shield + '<b class="pcclan"></b></span>' +
+          '<button type="button" class="pcset" aria-label="Settings">' + ICO.gear + '</button></header>' +
+        '<div class="pcm"><div class="pcav"><span class="pcfr">' + ICO.person + '</span><span class="pclv"></span></div>' +
+          '<div class="pci"><div class="pcn"></div>' +
+            '<div class="pcu"><span>UID: <b class="pcuv"></b></span><button type="button" class="pccp">[COPY]</button></div>' +
+            '<div class="pclk">' + ICO.thumb + '<span>Likes: <b class="pclkv"></b></span></div></div></div>' +
+        '<div class="pcrh">' + ICO.swap + '<span>Competitive rank</span></div>' +
+        '<div class="pcr">' +
+          '<div class="pcs">' + ICO.crown + '<small>High score:</small><b class="pchs"></b></div>' +
+          '<div class="pcrk"><div class="pcem"></div><b class="pcrn"></b><div class="pcst"></div><span class="pcrp"></span></div>' +
+          '<div class="pcs">' + ICO.medal + '<b class="pct1"></b><small>Regional</small></div>' +
+        '</div>' +
+        '<div class="pcbd"></div><div class="pcw"></div>' +
+      '</div>' +
+      '<div class="pcrail"><button type="button" class="pced" aria-label="Edit profile">' + ICO.edit + '</button>' +
+        '<button type="button" class="pcsh" aria-label="Share profile">' + ICO.share + '</button>' +
+        '<button type="button" class="pcrb" aria-label="Ranks">' + ICO.rank + '</button></div>';
+    var q = function(s){ return wrap.querySelector(s); };
+
+    var cpT;
+    q(".pccp").addEventListener("click", function(){
+      var b = this;
+      copyText(String(L.uid), function(ok){
+        b.textContent = ok ? "[COPIED]" : "[FAILED]"; b.classList.toggle("ok", ok);
+        clearTimeout(cpT);
+        cpT = setTimeout(function(){ b.textContent = "[COPY]"; b.classList.remove("ok"); }, 1500);
+      });
+    });
+    q(".pcset").addEventListener("click", function(){ var g = document.querySelector(".lbot .gear"); if(g) g.click(); });
+    q(".pcrb").addEventListener("click", function(){
+      Array.prototype.forEach.call(modes.children, function(b){ if(b.textContent === "Ranks") b.click(); });
+    });
+    q(".pced").addEventListener("click", function(){ uxToast("Profile editing is coming soon."); });
+    q(".pcsh").addEventListener("click", function(){
+      var R = rankOf(L.rp, L.kills), txt = L.name + " | UID " + L.uid + " | " + R.t.n + " " + fmt(R.rp) + " RP | Reborn";
+      function cp(){ copyText(txt, function(ok){ uxToast(ok ? "Profile copied." : "Could not copy your profile.", !ok); }); }
+      if(navigator.share) navigator.share({title: "Reborn profile", text: txt}).catch(function(e){ if(!e || e.name !== "AbortError") cp(); });
+      else cp();
+    });
+
+    api.paint = function(){
+      var R = rankOf(L.rp, L.kills);
+      wrap.style.setProperty("--rk", R.t.c);
+      q(".pcclan").textContent = MY.clan ? MY.clan.n : "No clan";
+      q(".pclv").textContent = "Lv. " + (L.level || 1);
+      q(".pcn").textContent = L.name || "Player";
+      q(".pcuv").textContent = L.uid || "\u2014";
+      q(".pclkv").textContent = fmt(L.likes || 0);
+      q(".pchs").textContent = fmt(Math.max(L.hs || 0, R.rp));
+      q(".pcem").innerHTML = emblem(R.i);
+      q(".pcrn").textContent = R.t.n.toUpperCase();
+      q(".pcrp").textContent = fmt(R.rp) + " RP";
+      var st = q(".pcst"); st.innerHTML = "";
+      for(var s = 0; s < 3; s++) st.appendChild(lbMk("i", "dm" + (s < R.stars ? " on" : "")));
+      var rk = L.me && L.me.rank, tot = PLAYERS.length;
+      q(".pct1").textContent = rk > 0 && tot ? "TOP " + Math.max(1, Math.ceil(rk / tot * 100)) + "%" : "NO RANK";
+      var bd = q(".pcbd"); bd.innerHTML = "";
+      (L.badges || []).slice(0, 2).forEach(function(t){ bd.appendChild(lbMk("span", "pcb", t)); });
+      bd.hidden = !bd.children.length;
+      var wl = q(".pcw"); wl.innerHTML = "";
+      var ws = (L.items.weapons || []).slice();
+      if(eq.weapons) ws = [eq.weapons].concat(ws.filter(function(x){ return x !== eq.weapons; }));
+      for(var k = 0; k < 2; k++){
+        var w = ws[k], slot = lbMk("div", "pcwp" + (w ? "" : " e"));
+        var u = w && w.img ? assetUrl(w.img) : "";
+        if(w){ slot.style.setProperty("--c", w.c || "#ffd21a"); slot.title = w.n; }
+        if(u){ var im = document.createElement("img"); im.alt = w.n; im.src = u; slot.appendChild(im); }
+        else slot.innerHTML = '<svg><use href="#s-gun" width="100%" height="100%"/></svg>';
+        wl.appendChild(slot);
+      }
+    };
+    return api;
+  }
+
+  // ---- RANKS PAGE ----
+  var rkSub = "main";   // main | all | log | stats
+  function rkBack(label){
+    var b = lbMk("button", "rqb rgback", "\u2039 " + label); b.type = "button";
+    b.addEventListener("click", function(){ rkSub = "main"; view(); });
+    return b;
+  }
+  function rkRw(t){
+    var rw = lbMk("div", "rgrw");
+    rw.innerHTML = '<svg><use href="#s-' + t.rw.s + '" width="100%" height="100%"/></svg>' + (t.rw.x > 1 ? '<em>x' + t.rw.x + '</em>' : "");
+    return rw;
+  }
+  function rkAll(){
+    var R = rankOf(L.rp, L.kills), wrap = lbMk("div", "cv");
+    wrap.appendChild(rkBack("Ranks"));
+    var head = lbMk("div", "rkhead"), em = lbMk("div", "rkem"), tx = lbMk("div", "rkti");
+    em.innerHTML = emblem(R.i);
+    var nm = lbMk("div", "rkname", R.label); nm.style.color = R.t.c;
+    var bar = lbMk("div", "bar2 rkbar"), fill = document.createElement("i"); fill.style.width = R.pct + "%"; bar.appendChild(fill);
+    tx.appendChild(nm);
+    tx.appendChild(lbMk("div", "nsub", fmt(R.rp) + " RP"));
+    tx.appendChild(bar);
+    tx.appendChild(lbMk("div", "nsub", R.gated ? fmt(Math.max(0, APEX_KILLS[0] - R.kills)) + " kills to Apex" : R.byKills ? (R.dSpan ? fmt(Math.max(0, R.dSpan - R.dInto)) + " kills to Apex " + (R.stars + 1) : "Highest rank reached") : R.next ? fmt(R.next.at - R.rp) + " RP to " + R.next.n : "Highest rank reached"));
+    head.appendChild(em); head.appendChild(tx); wrap.appendChild(head);
+    wrap.appendChild(lbMk("div", "csec", "ALL RANKS AND REWARDS"));
+    RANKS.map(function(t, i){ return i; }).reverse().forEach(function(i){
+      var t = RANKS[i], nx = RANKS[i + 1];
+      var row = lbMk("div", "rkrow" + (i === R.i ? " cur" : i > R.i ? " lk" : ""));
+      var ic = lbMk("div", "rkic"); ic.innerHTML = emblem(i);
+      var mid2 = lbMk("div", "");
+      var n2 = lbMk("div", "nm", t.n); n2.style.color = t.c;
+      mid2.appendChild(n2);
+      mid2.appendChild(lbMk("div", "nsub", nx ? fmt(t.at) + " \u2013 " + fmt(nx.at - 1) + " RP" : fmt(t.at) + "+ RP"));
+      row.appendChild(ic); row.appendChild(mid2); row.appendChild(rkRw(t));
+      row.appendChild(lbMk("div", "rkst", i === R.i ? "CURRENT" : i < R.i ? "REACHED" : "LOCKED"));
+      wrap.appendChild(row);
+    });
+    return wrap;
+  }
+  function rkEmpty(kind){
+    var R = rankOf(L.rp, L.kills), wrap = lbMk("div", "cv");
+    wrap.appendChild(rkBack("Ranks"));
+    wrap.appendChild(lbMk("div", "csec", kind === "log" ? "MATCH LOG" : "SEASON STATS"));
+    if(kind === "stats"){
+      var g = lbMk("div", "rgsts");
+      [["Rank", R.label], ["Rank points", fmt(R.rp) + " RP"], ["High score", fmt(Math.max(L.hs || 0, R.rp))]].forEach(function(s){
+        var c = lbMk("div", "pcs"); c.appendChild(lbMk("small", "", s[0])); c.appendChild(lbMk("b", "", s[1])); g.appendChild(c);
+      });
+      wrap.appendChild(g);
+    }
+    wrap.appendChild(lbMk("div", "rgnote", kind === "log" ? "No matches yet. Your fights will show up here once you start playing." : "More stats will show up here once you start fighting."));
+    return wrap;
+  }
+  function ranksView(){
+    if(rkSub === "all") return rkAll();
+    if(rkSub === "log" || rkSub === "stats") return rkEmpty(rkSub);
+    var R = rankOf(L.rp, L.kills), root = lbMk("div", "rg");
+
+    // left: season + ladder
+    var left = lbMk("div", "rgl"), sh = lbMk("div", "rgs"), st = lbMk("div", "rgst");
+    st.appendChild(lbMk("b", "", "Season " + SEASON.n));
+    var se = lbMk("span", "rgse"); se.innerHTML = emblem(RANKS.length - 1); st.appendChild(se);
+    sh.appendChild(st); sh.appendChild(lbMk("div", "nsub", SEASON.from + " - " + SEASON.to));
+    var up = lbMk("button", "rgup"); up.type = "button"; up.setAttribute("aria-label", "Scroll up"); up.innerHTML = ICO.chevup;
+    var ld = lbMk("div", "rgld");
+    RANKS.map(function(t, i){ return i; }).reverse().forEach(function(i){
+      var t = RANKS[i], row = lbMk("div", "rgrow" + (i === R.i ? " cur" : i < R.i ? " done" : ""));
+      var nd = lbMk("div", "rgn"); nd.appendChild(document.createElement("i"));
+      var rk = lbMk("div", "rgrk"), ic = lbMk("div", "rgic"); ic.innerHTML = emblem(i);
+      rk.appendChild(ic); rk.appendChild(lbMk("span", "", t.n));
+      row.appendChild(rkRw(t)); row.appendChild(nd); row.appendChild(rk); ld.appendChild(row);
+    });
+    up.addEventListener("click", function(){ ld.scrollBy({top: -80, behavior: "smooth"}); });
+    var all = lbMk("button", "rgall", "View all"); all.type = "button"; all.insertAdjacentHTML("beforeend", ICO.dbl);
+    all.addEventListener("click", function(){ rkSub = "all"; view(); });
+    left.appendChild(sh); left.appendChild(up); left.appendChild(ld); left.appendChild(all);
+    setTimeout(function(){ var c = ld.querySelector(".cur"); if(c) ld.scrollTop = c.offsetTop - (ld.clientHeight - c.offsetHeight) / 2; }, 0);
+
+    // centre: character stage + next rank / bonus
+    var cen = lbMk("div", "rgc"), ps = mstage(), mini = lbMk("div", "rgm");
+    cen.appendChild(ps.box);
+    if(R.next){
+      var nc = lbMk("div", "rgmc"), ne = lbMk("div", "rgme");
+      ne.innerHTML = emblem(R.i + 1);
+      nc.appendChild(lbMk("small", "", "Next rank")); nc.appendChild(ne);
+      var ch = document.createElement("span"); ch.innerHTML = ICO.dup; nc.appendChild(ch.firstChild);
+      mini.appendChild(nc);
+    }
+    if(RANK_BONUS){
+      var bc = lbMk("div", "rgmc"), be = lbMk("div", "rgme");
+      be.innerHTML = ICO.img;
+      bc.appendChild(lbMk("small", "", RANK_BONUS.title)); bc.appendChild(be); bc.appendChild(lbMk("strong", "", RANK_BONUS.text));
+      mini.appendChild(bc);
+    }
+    cen.appendChild(mini);
+    root.__stage = ps;
+
+    // right: current rank panel
+    var pan = lbMk("div", "rgp"); pan.style.setProperty("--rk", R.t.c);
+    pan.appendChild(lbMk("div", "rgpn", R.label));
+    var pe = lbMk("div", "rgpe"); pe.innerHTML = emblem(R.i); pan.appendChild(pe);
+    var pr = lbMk("div", "rgpr");
+    pr.appendChild(lbMk("b", "", fmt(Math.floor(R.dInto))));
+    pr.appendChild(document.createTextNode(R.byKills ? (R.dSpan ? " / " + fmt(Math.round(R.dSpan)) + " kills" : " kills") : R.next ? " / " + fmt(Math.round(R.dSpan)) + " RP" : " RP"));
+    pan.appendChild(pr);
+    var bar = lbMk("div", "bar2 rgbar"), fl = document.createElement("i"); fl.style.width = R.dPct + "%"; bar.appendChild(fl); pan.appendChild(bar);
+    pan.appendChild(lbMk("div", "rgmh", "MISSIONS"));
+    var ms = lbMk("div", "rgms");
+    if(!MISSIONS.length) ms.appendChild(lbMk("div", "rgnm", "No mission available"));
+    MISSIONS.forEach(function(m){
+      var tk = lbMk("div", "rgtk"), rws = lbMk("div", "rgtr");
+      tk.appendChild(lbMk("div", "rgtt", m.text));
+      var h = "";
+      if(m.coins) h += '<span class="rgch"><i class="coin"></i><em>x' + m.coins + '</em></span>';
+      if(m.xp) h += '<span class="rgch xp"><b>XP</b><em>x' + m.xp + '</em></span>';
+      rws.innerHTML = h; tk.appendChild(rws); ms.appendChild(tk);
+    });
+    pan.appendChild(ms);
+    var go = lbMk("button", "eqbtn", "Enter " + RANK_MODE); go.type = "button";
+    go.addEventListener("click", function(){ try{ parent.postMessage({type: "enterPlanetDoom"}, "*"); }catch(e){} });
+    pan.appendChild(go);
+
+    // far right: side buttons
+    var rail = lbMk("div", "rgr");
+    [["Rewards", "gift", function(){ rkSub = "all"; view(); }],
+     ["Leaderboard", "trophy", function(){ window.profileGoTab("Leaderboard"); }],
+     ["Match log", "log", function(){ rkSub = "log"; view(); }],
+     ["Season stats", "chart", function(){ rkSub = "stats"; view(); }]].forEach(function(x){
+      var b = lbMk("button", "rgb"); b.type = "button"; b.innerHTML = ICO[x[1]]; b.appendChild(lbMk("span", "", x[0]));
+      b.addEventListener("click", x[2]); rail.appendChild(b);
+    });
+
+    root.appendChild(left); root.appendChild(cen); root.appendChild(pan); root.appendChild(rail);
+    return root;
+  }
+
   L.modes.forEach(function(m, i){
     var b = document.createElement("button");
     b.className = "mode" + (i === 0 ? " on" : "");
@@ -1159,28 +1846,18 @@ function renderProfile(){
   });
   view();
 
-  var cnEl = lbMk("span", "cn");
   body.appendChild(n);
   function paintTop(){
-    var pnEl = $(".pn"); pnEl.textContent = L.name; pnEl.appendChild(cnEl);
-    setClanLabel();
-    $(".uidv").textContent = L.uid;
-    $(".lv").textContent = L.level;
-    $(".xpt").textContent = L.xp + "/" + L.xpMax;
-    $(".xpb").style.width = (L.xp / L.xpMax * 100) + "%";
     $(".srv").textContent = L.server;
     $(".tok").textContent = fmt(L.tokens);
     $(".dcn").textContent = fmt(L.dc);
+    paintRP();
+    if(cardApi) cardApi.paint();
   }
   paintTop();
-  var cpb = $(".uidc"), cpt = $(".uidt"), cpTimer;
-  cpb.addEventListener("click", function(){
-    copyText(String(L.uid), function(ok){
-      cpt.textContent = ok ? "COPIED" : "FAILED"; cpb.classList.toggle("ok", ok);
-      clearTimeout(cpTimer);
-      cpTimer = setTimeout(function(){ cpt.textContent = "COPY"; cpb.classList.remove("ok"); }, 1500);
-    });
-  });
+  window.profileGoTab = function(name){
+    Array.prototype.forEach.call(modes.children, function(b){ if(b.textContent === name) b.click(); });
+  };
   // backend hooks
   window.refreshProfile = view;
   window.setItems = function(cat, arr){ L.items[cat] = arr; view(); };
@@ -1367,12 +2044,17 @@ async function loadMyProfile(){
                     .eq("id", ses.user.id).single();   // own row only, so .single() never sees many rows
     if(r.error || !r.data){ if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); return; }
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
-    if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadPacks()]);
+    if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadPacks(), syncMyClan()]);
+    else if(await syncMyClan() && !(document.activeElement && document.activeElement.tagName === "INPUT") && window.refreshProfile) window.refreshProfile();
     if(firstLoad) await syncEmotes(true); else syncEmotes();
     PLAYERS.forEach(function(p){ p.isMe = p.uid === uid; });
     var idx = -1;
     PLAYERS.forEach(function(p, i){ if(p.uid === uid) idx = i; });
-    setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), dc: Number(r.data.doom_credits != null ? r.data.doom_credits : r.data.dc) || 0, level: lv, xp: Number(r.data.xp) || 0,
+    try {   // the real season dates come from the database (the server rolls the season over)
+      var sr = await sb.from("seasons").select("n,starts_at,ends_at").order("n", {ascending:false}).limit(1).single();
+      if(sr.data) SEASON = {n:sr.data.n, from:new Date(sr.data.starts_at).toLocaleDateString("en-GB"), to:new Date(sr.data.ends_at).toLocaleDateString("en-GB")};
+    } catch(e) {}
+    setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), dc: Number(r.data.doom_credits != null ? r.data.doom_credits : r.data.dc) || 0, level: lv, xp: Number(r.data.xp) || 0, rp: Number(r.data.rp) || 0, kills: Number(r.data.kills) || 0, hs: Math.max(Number(r.data.rp) || 0, Number(r.data.high_score) || 0), likes: Number(r.data.likes) || 0,
                  me: { n: nm, lvl: lv, rank: idx >= 0 ? idx + 1 : 0, dc: idx >= 0 ? PLAYERS[idx].dc : 0 } });
     if(firstLoad){ firstLoad = false; settleItems(); if(window.refreshProfile) window.refreshProfile(); }   // skeletons turn into items, or NOT AVAILABLE
   } catch(e) { if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); }
@@ -1400,8 +2082,14 @@ try{
 
 // tell the game to close this page (title button or Esc)
 function closeProfile(){ try{ parent.postMessage({type:"closeProfile"}, "*"); }catch(e){} }
-document.querySelector(".pback").addEventListener("click", closeProfile);
-document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeProfile(); });
+// on the Ranks page Back returns to the profile; everywhere else it closes the page
+function backOrClose(){
+  if(document.querySelector(".lobby.rkmode") && window.profileGoTab){ window.profileGoTab("Preview"); return; }
+  closeProfile();
+}
+document.querySelector(".pback").addEventListener("click", backOrClose);
+document.querySelector(".rkx").addEventListener("click", closeProfile);
+document.addEventListener("keydown", function(e){ if(e.key === "Escape") backOrClose(); });
 </script>
 </body>
 </html>
