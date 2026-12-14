@@ -164,7 +164,7 @@ function spawnNumber(p, dmg, col, key) {
 }
 
 // message from the server: player `msg.id` just lost `msg.dmg` HP. p = chest position on your screen (or null)
-export function onHitFx(scene, msg, p) {
+export function onHitFx(scene, msg, p, noNumber = false) {
   if (!p) return;
   build(scene);
   setVis(true);
@@ -174,7 +174,7 @@ export function onHitFx(scene, msg, p) {
   const at = { x: p.x, y: p.y + ZONE_Y[zone], z: p.z };
   const col = drain ? COL_DRAIN : zone === "head" ? COL_HEAD : zone === "legs" ? COL_LEGS : COL_BULLET;
   spawnBurst(at, kill || zone === "head", col);   // headshots and kills get the big burst
-  if (typeof msg.dmg === "number") spawnNumber(at, msg.dmg, WHITE_NUMBERS ? [1, 1, 1] : col, msg.id + ":" + (drain ? "drain" : zone));
+  if (!noNumber && typeof msg.dmg === "number") spawnNumber(at, msg.dmg, WHITE_NUMBERS ? [1, 1, 1] : col, msg.id + ":" + (drain ? "drain" : zone));
 }
 
 export function tickHitFx(dt, camera) {

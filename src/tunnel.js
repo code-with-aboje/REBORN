@@ -14,13 +14,15 @@ const END_LIGHT = 10;       // seconds the white light grows before she comes ou
 const LATE_LIGHT = 4;       // shorter light-up when loading finishes after the 30s
 const SETTLE = 1.5;         // the planet must stay ready this long (seconds)
 const FADE_OUT = 600;       // ms for the white screen to clear on arrival
+const NEAR_END = 2;         // seconds before the end when onNearEnd() is called (the arrival ring opens)
 // --------------------------------
 
 let active = false;
 export function tunnelActive() { return active; }
 
 // isReady(): true once the planet can be shown. onExit(): called while the screen is fully white.
-export function startTunnel({ isReady, onExit }) {
+// onNearEnd() (optional): called once, NEAR_END seconds before the exit, while the screen is still white.
+export function startTunnel({ isReady, onExit, onNearEnd }) {
   if (active) return;
   active = true;
 
@@ -56,7 +58,7 @@ export function startTunnel({ isReady, onExit }) {
 
   // ---- timing (real clock, so slow frames don't stretch the ride) ----
   const startedAt = performance.now();
-  let readySince = null, endAt = null, lightFrom = 0;
+  let readySince = null, endAt = null, lightFrom = 0, nearFired = false;
   function progress() {                       // 0 = no end light yet, 1 = come out now
     const t = (performance.now() - startedAt) / 1000;
     if (endAt === null) {
@@ -68,6 +70,10 @@ export function startTunnel({ isReady, onExit }) {
         endAt = Math.max(MIN_SECONDS, t + LATE_LIGHT);
         lightFrom = Math.max(t, endAt - END_LIGHT);
       }
+    }
+    if (endAt !== null && !nearFired && t >= endAt - NEAR_END) {
+      nearFired = true;
+      try { onNearEnd && onNearEnd(); } catch (e) { console.error("tunnel onNearEnd failed:", e); }
     }
     if (endAt === null || t < lightFrom) return 0;
     return Math.min(1, (t - lightFrom) / (endAt - lightFrom));

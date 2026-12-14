@@ -869,9 +869,11 @@ function updateSeen() {
     arr.push(c);
   }
   for (const v of wss.clients) {
-    if (v.readyState !== 1 || !v.seen || !v.pos) continue;   // no position (dead, changing world): keep what he sees for now
+    // a spectator sees what is around the player he watches
+    const at = v.pos || (v.spectating && byId.get(v.watching)?.pos);
+    if (v.readyState !== 1 || !v.seen || !at) continue;   // no position (dead, changing world): keep what he sees for now
     const g = grid.get(v.world);
-    const cx = Math.floor(v.pos.x / VIEW_RANGE), cz = Math.floor(v.pos.z / VIEW_RANGE);
+    const cx = Math.floor(at.x / VIEW_RANGE), cz = Math.floor(at.z / VIEW_RANGE);
     const cand = [];
     if (g) {
       for (let ix = cx - 1; ix <= cx + 1; ix++) {
@@ -880,7 +882,7 @@ function updateSeen() {
           if (!arr) continue;
           for (const c of arr) {
             if (c === v) continue;
-            const dx = c.pos.x - v.pos.x, dz = c.pos.z - v.pos.z, d2 = dx * dx + dz * dz;
+            const dx = c.pos.x - at.x, dz = c.pos.z - at.z, d2 = dx * dx + dz * dz;
             if (d2 > VIEW2) continue;
             const d = Math.sqrt(d2);
             cand.push({ id: c.id, key: v.seen.has(c.id) ? d - SEEN_STICKY : d });
@@ -1055,7 +1057,7 @@ const lastKillIn = {};                  // world -> time of its last kill
 function announceKill(victim, killer, kind, zone) {
   const now = Date.now();
   victim.streak = 0;
-  if (killer === victim) return;
+  if (killer === victim) return false;
   victim.lastKiller = killer.id;                       // so he can get "revenge" later
   const quiet = now - (lastKillIn[victim.world] || 0) > FIRSTBLOOD_QUIET;
   lastKillIn[victim.world] = now;
@@ -1074,6 +1076,7 @@ function announceKill(victim, killer, kind, zone) {
   if (kind === "bullet" && zone === "head") sounds.push("headshot");
   if (sound) sounds.push(sound);
   if (sounds.length) send(killer, { type: "announce", sounds });
+  return quiet;   // true = this was first blood
 }
 
 // "contact with enemy": only when somebody SHOOTS AT you (the bullet hits you or passes close)
@@ -1135,8 +1138,10 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   broadcast({ type: "hit", id: victim.id, by: killer.id, hp: victim.hp, maxHp: victim.maxHp, dmg, kind, zone }, null, victim.world);   // dmg + kind let clients show the number and effect
   if (victim.hp > 0) return;
 
+  let rpBefore = killer.rp || 0;
   if (killer !== victim && killer.uid && killer.world === DOOM_WORLD) {
     killer.score = (killer.score || 0) + SCORE_PER_KILL;
+    rpBefore = killer.rp || 0;
     award(killer, { kills: 1 });                                   // +1 lifetime kill, +RP
     killer.clanKills = (killer.clanKills || 0) + 1;                // +1 kill for his clan (saved with the rank, see saveRank)
     send(killer, { type: "rank", kills: killer.kills, rp: killer.rp });
@@ -1147,7 +1152,9 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
     send(victim, { type: "rank", kills: victim.kills, rp: victim.rp });
   }
   boardDirty = true;
-  announceKill(victim, killer, kind, zone);
+  const firstBlood = announceKill(victim, killer, kind, zone);
+  if (killer !== victim) send(killer, { type: "kill_reward", name: victim.name, rp: Math.max(0, (killer.rp || 0) - rpBefore),
+                                         firstBlood: !!firstBlood, streak: killer.streak, headshot: kind === "bullet" && zone === "head" });
   broadcast({ type: "kill", victim: victim.id, killer: killer.id,
               x: victim.pos.x, y: victim.pos.y, z: victim.pos.z }, null, victim.world);
   const carried = victim.pendingDc || 0;     // everything the victim was carrying
@@ -1156,16 +1163,58 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   // the kill reward goes into the pile too: nothing is carried until someone picks the pile up
   const reward = killer.uid ? DC_PER_KILL : 0;
   dropLoot(victim, killer, carried + reward);
-  // respawn right away: he was hidden by the kill message above, and comes back at once
   victim.corpse = true;                      // his moves are ignored until his game says it has respawned
-  victim.hp = victim.maxHp;
-  victim.spawnSpot = victim.world === DOOM_WORLD ? pickDoomSpawn(victim, victim.pos) : null;
+  victim.diedAt = victim.pos;
   victim.pos = null;
   victim.lastState = null;
-  victim.lootBlock = Date.now() + 3000;
-  broadcast({ type: "respawn", id: victim.id }, victim, victim.world);   // others: no spot
-  send(victim, { type: "respawn", id: victim.id, spot: victim.spawnSpot });   // only he learns where
+  // Planet Doom: stay dead and watch the killer until he presses REVIVE. Anywhere else: back at once
+  if (victim.world === DOOM_WORLD) startSpectating(victim, killer);
+  else revive(victim);
 }
+
+function revive(p) {
+  p.spectating = false;
+  p.watching = null;
+  p.hp = p.maxHp;
+  p.spawnSpot = p.world === DOOM_WORLD ? pickDoomSpawn(p, p.diedAt || { x: 0, z: 0 }) : null;
+  p.lootBlock = Date.now() + 3000;
+  p.aliveSince = Date.now();                 // time spent spectating does not count as time alive
+  broadcast({ type: "respawn", id: p.id }, p, p.world);   // others: no spot
+  send(p, { type: "respawn", id: p.id, spot: p.spawnSpot });   // only he learns where
+}
+
+// ---- SPECTATE: a dead player in Doom watches a living one ----
+const canWatch = (v, t) => !!t && t !== v && t.readyState === 1 && t.world === DOOM_WORLD && !t.corpse && t.hp > 0 && !!t.pos;
+const watchList = v => [...wss.clients].filter(t => canWatch(v, t)).sort((a, b) => a.id - b.id);
+
+function startSpectating(p, killer) {
+  p.spectating = true;
+  p.hp = 0;                                  // can't shoot, be shot or pick anything up
+  const list = watchList(p);
+  setWatch(p, canWatch(p, killer) ? killer : list[0], list.length);
+}
+
+function setWatch(p, t, count) {
+  p.watching = t ? t.id : null;
+  p.watchCount = count;
+  send(p, { type: "spectate", target: p.watching, name: t ? t.name || "PLAYER" : "", count });
+}
+
+// the watched player died or left: move on (to whoever he is watching now, if possible)
+setInterval(() => {
+  for (const p of wss.clients) {
+    if (!p.spectating || p.readyState !== 1) continue;
+    const list = watchList(p);
+    let t = byId.get(p.watching);
+    if (canWatch(p, t)) {
+      if (list.length !== p.watchCount) setWatch(p, t, list.length);
+      continue;
+    }
+    const theirs = t && byId.get(t.watching);
+    t = canWatch(p, theirs) ? theirs : list[0];
+    if ((t ? t.id : null) !== p.watching || list.length !== p.watchCount) setWatch(p, t, list.length);
+  }
+}, 250);
 
 
 // ---------------------------------------------------------------
@@ -1191,7 +1240,8 @@ function boardMsg() {
   const list = [];
   for (const c of wss.clients) {
     if (c.readyState !== 1 || c.world !== DOOM_WORLD || !c.uid) continue;   // logged-in players who are in Doom
-    list.push({ id: c.id, name: c.name, score: c.score || 0 });
+    if (c.tunnelUntil && Date.now() < c.tunnelUntil) continue;             // still in the tunnel: not in Doom yet
+    list.push({ id: c.id, name: c.name, score: Math.round((c.score || 0) / SCORE_PER_KILL) });   // the board shows KILLS (2 kills = 2), not score points
   }
   list.sort((a, b) => b.score - a.score || a.id - b.id);   // same score: the one who came first stays higher
   return JSON.stringify({ type: "leaderboard", n: list.length, top: list.slice(0, BOARD_SIZE) });
@@ -1477,6 +1527,11 @@ wss.on("connection", (socket) => {
     if (msg.type === "move") {
       if (overLimit(socket, "moveWin", MOVE_MAX_PER_SEC)) return;   // too many moves this second: drop it
       if (socket.corpse) return;                                 // dead body: old moves must not bring it back
+      if (socket.tunnelUntil && Date.now() < socket.tunnelUntil) {   // still in the tunnel: nobody may see him
+        if (socket.tunnelLogged !== socket.tunnelUntil) console.log("move ignored, still in tunnel:", socket.id, socket.name);
+        socket.tunnelLogged = socket.tunnelUntil;
+        return;
+      }
       if (data.length > MOVE_MAX_BYTES) return;                  // a normal move is a few hundred bytes
       if (!num(msg.x) || !num(msg.y) || !num(msg.z)) return;   // ignore bad positions
       socket.pos = { x: msg.x, y: msg.y, z: msg.z };
@@ -1499,7 +1554,9 @@ wss.on("connection", (socket) => {
         broadcast({ type: "portal_close", id: socket.id }, socket, socket.world);
       }
       broadcast({ type: "leave", id: socket.id }, socket, socket.world);   // old world: he disappears
+      if (socket.spectating) { socket.spectating = false; socket.corpse = false; socket.hp = socket.maxHp; }
       socket.world = newWorld;
+      socket.tunnelUntil = Date.now() + 20000;           // in the wormhole until his game sends "arrived" (20 s failsafe)
       socket.score = 0;                                  // the score is per visit to Planet Doom
       boardDirty = true;                                 // the board changes for whoever is in Doom
       if (newWorld === DOOM_WORLD) sendBoard(socket);    // he gets the board straight away
@@ -1512,6 +1569,24 @@ wss.on("connection", (socket) => {
       for (const c of wss.clients) {
         if (c !== socket && c.world === socket.world && c.portal) send(socket, { type: "portal_open", id: c.id, ...c.portal });
       }
+    }
+
+    // his game finished the tunnel ride: he is really in the new world now
+    if (msg.type === "arrived") { socket.tunnelUntil = 0; boardDirty = true; return; }
+
+    // his arrival ring (opens 2 s before he comes out of the tunnel): shown to everyone in the world he is arriving in.
+    // It is only a picture, so it does NOT become socket.portal (that one is what allows a world change)
+    if (msg.type === "arrival_ring") {
+      if (![msg.x, msg.baseY, msg.z, msg.f].every(num) || typeof msg.dest !== "string") return;
+      const now = Date.now();
+      if (now - (socket.lastRing || 0) < 3000) return;               // not more than one every 3 s
+      socket.lastRing = now;
+      broadcast({ type: "portal_open", id: socket.id, x: msg.x, baseY: msg.baseY, z: msg.z, f: msg.f, dest: msg.dest.slice(0, 40) }, socket, socket.world);
+      return;
+    }
+    if (msg.type === "arrival_ring_close") {
+      broadcast({ type: "portal_close", id: socket.id }, socket, socket.world);
+      return;
     }
 
     // a player opened / closed his portal: everyone in his world sees it too
@@ -1572,7 +1647,26 @@ wss.on("connection", (socket) => {
     if (msg.type === "voice_join") onVoiceJoin(socket);       // voice works even when dead, so it sits above the hp check
     if (msg.type === "voice_leave") onVoiceLeave(socket);
     if (msg.type === "voice_signal") onVoiceSignal(socket, msg);
+    if (msg.type === "revive") { if (socket.spectating) revive(socket); return; }
+    if (msg.type === "spectate_next") {
+      if (!socket.spectating) return;
+      const list = watchList(socket);
+      if (!list.length) return;
+      const dir = msg.dir === -1 ? -1 : 1;
+      const i = list.findIndex(t => t.id === socket.watching);
+      setWatch(socket, list[(i + dir + list.length) % list.length], list.length);
+      return;
+    }
+    if (msg.type === "spectate_resume") {   // he reconnected while spectating
+      if (socket.world !== DOOM_WORLD) return;
+      socket.corpse = true;
+      socket.pos = null;
+      socket.lastState = null;
+      startSpectating(socket, null);
+      return;
+    }
     if (msg.type === "alive") {   // his game has respawned him
+      if (socket.spectating) return;
       if (socket.corpse && socket.world === DOOM_WORLD) broadcast({ type: "blink", id: socket.id, ms: BLINK_MS }, null, DOOM_WORLD);
       socket.corpse = false;
       socket.spawnSpot = null;

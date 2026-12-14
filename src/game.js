@@ -27,11 +27,15 @@ import { aimZone } from "./aimlock.js";
 import { onLeaderboard } from "./leaderboard.js";
 import { tuneNode } from "./guntune.js";
 import { showHitMarker } from "./hitmarker.js";
+import { showDamage } from "./dmgnumber.js";
+import { sample as biomeSample } from "./biome.js";   // snow-land height, the same formula the ground tiles are built from
+import { showKillBanner } from "./killbanner.js";
 import { showKillMarker, prewarmKillMarker } from "./killmarker.js";
 import * as Grenade from "./grenade.js";
 import { createGroundItem, renderPickupIcon } from "./pickups.js";   // dropped packs lying in the world + the grenade picture for the menu
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
 import { startTunnel, tunnelActive } from "./tunnel.js";   // wormhole ride while a planet loads
+import { initSpectate, onSpectate, stopSpectate, spectating, spectateFocus, spectateTarget, updateSpectateCamera } from "./spectate.js";
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -171,6 +175,7 @@ function clearRemotePlayers() {   // our id changes with a new socket, so everyb
   for (const id in others) { others[id].dispose(); delete others[id]; }
   for (const id in dcTags) removeDcTag(id);
   for (const id in nameTags) removeNameTag(id);
+  for (const id in hpBars) removeHpBar(id);
   for (const id in netTags) removeNetTag(id);
   for (const id in remotePortals) removeRemotePortal(id);
 }
@@ -273,10 +278,20 @@ function setCarry(n) {
 }
 
 const remotePortals = {};   // player id -> portal that player opened (visual only)
-function removeRemotePortal(id) {
-  if (!remotePortals[id]) return;
-  disposePortal(remotePortals[id]);
+const REMOTE_PORTAL_CLOSE = 0.6;   // seconds another player's portal takes to shrink away when it closes (same as my own arrival ring)
+function removeRemotePortal(id, animate = false) {
+  const p = remotePortals[id];
+  if (!p) return;
   delete remotePortals[id];
+  if (!animate) { disposePortal(p); return; }          // he left / we changed world: gone at once
+  scene.onBeforeRenderObservable.remove(p.obs);        // stop its grow animation, we shrink it now
+  let t = 0;
+  const obs = scene.onBeforeRenderObservable.add(() => {
+    t += scene.getEngine().getDeltaTime() / 1000;
+    const k = 1 - t / REMOTE_PORTAL_CLOSE;
+    if (k <= 0.02) { scene.onBeforeRenderObservable.remove(obs); disposePortal(p); return; }
+    p.root.scaling.setAll(k);
+  });
 }
 function showRemotePortal(m) {
   removeRemotePortal(m.id);
@@ -418,11 +433,81 @@ function syncDcTags() {
     const gp = o.group.position;
     // follow his head, so the label moves down when he crouches or lies down
     const head = o.loaded ? o.charNodes["head"] : null;
-    const hp = head ? head.getAbsolutePosition() : null;
+    const hp = tagPoint(id, o, head);
     const x = hp ? hp.x : gp.x;
     const z = hp ? hp.z : gp.z;
     const tipY = hp ? hp.y + DC_TAG_GAP : gp.y + C.PLAYER_HEIGHT + 0.2;
     t.plane.position.set(x, tipY + DC_TAG_HEIGHT_M / 2, z);   // bottom tip stays just above his head
+  }
+}
+// ---- health bar: floats above a player ONLY after you shoot him, drains as he loses HP and turns red ----
+const hpBars = {};              // player id -> { bg, fill, fillMat, frac, shownFrac, t }
+const HP_BAR_W = 0.9;           // bar width in metres
+const HP_BAR_H = 0.09;          // bar height in metres
+const HP_BAR_GAP = 0.95;        // metres above his head bone (the name tag sits at 0.55 - 0.80). Raise to lift the bar
+const HP_BAR_SHOW = 2.5;        // seconds the bar stays after your LAST hit on him
+const HP_BAR_FADE = 0.4;        // seconds it fades out at the end
+let hpBgMat = null;
+const hpRight = new Vector3(), hpToCam = new Vector3(), HP_RIGHT_AXIS = new Vector3(1, 0, 0);
+
+function hpColor(f, out) {      // green -> yellow -> red as health drops
+  if (f > 0.5) { const k = (1 - f) / 0.5; out.r = 0.2 + 0.8 * k; out.g = 0.9; out.b = 0.15; }
+  else { const k = f / 0.5; out.r = 1; out.g = 0.15 + 0.75 * k; out.b = 0.1; }
+}
+function removeHpBar(id) {
+  const b = hpBars[id];
+  if (!b) return;
+  b.bg.dispose(); b.fill.dispose(false, true);
+  delete hpBars[id];
+}
+// called when MY bullet hits player `id`; frac = his health left, 0..1
+function showHpBar(id, frac) {
+  if (!scene) return;
+  frac = Math.max(0, Math.min(1, frac));
+  if (frac <= 0) { removeHpBar(id); return; }
+  let b = hpBars[id];
+  if (!b) {
+    if (!hpBgMat) {
+      hpBgMat = new StandardMaterial("hpBgMat", scene);
+      hpBgMat.emissiveColor = new Color3(0.05, 0.05, 0.05);
+      hpBgMat.disableLighting = true;
+      hpBgMat.backFaceCulling = false;
+    }
+    const bg = MeshBuilder.CreatePlane("hpBg" + id, { width: HP_BAR_W + 0.04, height: HP_BAR_H + 0.04 }, scene);
+    bg.material = hpBgMat;
+    const fill = MeshBuilder.CreatePlane("hpFill" + id, { width: HP_BAR_W, height: HP_BAR_H }, scene);
+    const fillMat = new StandardMaterial("hpFillMat" + id, scene);
+    fillMat.disableLighting = true; fillMat.backFaceCulling = false;
+    fill.material = fillMat;
+    for (const m of [bg, fill]) { m.billboardMode = 7; m.isPickable = false; m.applyFog = false; }
+    b = hpBars[id] = { bg, fill, fillMat, frac, shownFrac: Math.min(1, frac + 0.15), t: 0 };   // starts a bit fuller so you see it drop
+  }
+  b.frac = frac;
+  b.t = 0;
+  b.bg.setEnabled(true); b.fill.setEnabled(true);
+}
+function tickHpBars(dt, cam) {
+  if (!cam) return;
+  cam.getDirectionToRef(HP_RIGHT_AXIS, hpRight);
+  for (const id in hpBars) {
+    const b = hpBars[id], o = others[id];
+    b.t += dt;
+    if (!o || !o.group || !o.group.isEnabled() || b.t > HP_BAR_SHOW) { removeHpBar(id); continue; }
+    b.shownFrac += (b.frac - b.shownFrac) * Math.min(1, dt * 12);   // smooth drain
+    const f = Math.max(0.001, b.shownFrac);
+    const head = o.loaded ? o.charNodes["head"] : null;
+    const hp = head ? head.getAbsolutePosition() : null;
+    const gp = o.group.position;
+    const cx = hp ? hp.x : gp.x, cz = hp ? hp.z : gp.z;
+    const cy = hp ? hp.y + HP_BAR_GAP : gp.y + C.PLAYER_HEIGHT + 0.5;
+    b.bg.position.set(cx, cy, cz);
+    // the fill shrinks toward the left edge; "right" is the camera's right so it works from any angle
+    const off = -(HP_BAR_W * (1 - f)) / 2;
+    hpToCam.set(cam.position.x - cx, cam.position.y - cy, cam.position.z - cz).normalize().scaleInPlace(0.01);   // a hair toward the camera so the fill draws over the back
+    b.fill.scaling.x = f;
+    b.fill.position.set(cx + hpRight.x * off + hpToCam.x, cy + hpRight.y * off + hpToCam.y, cz + hpRight.z * off + hpToCam.z);
+    hpColor(b.frac, b.fillMat.emissiveColor);
+    b.fill.visibility = b.bg.visibility = Math.min(1, (HP_BAR_SHOW - b.t) / HP_BAR_FADE);   // fades out at the end
   }
 }
 // ---- player name tags: the username floats above every other player's head ----
@@ -460,6 +545,17 @@ function setNameTag(id, name) {
   else nameTags[id] = { name, plane: null, tex: null };
 }
 // makes the name once the player's body exists, and keeps it above his head
+// where a label sits over a player: on his head bone. For the player I am SPECTATING the camera is locked to his body,
+// so the bone (it bobs as he runs, and is one frame old) makes the label shake: use a steady point over his body
+function tagPoint(id, o, head) {
+  if (!head) return null;
+  const hp = head.getAbsolutePosition();
+  if (spectateTarget() !== Number(id)) { o.tagLift = undefined; return hp; }
+  const lift = hp.y - o.group.getAbsolutePosition().y;
+  o.tagLift = o.tagLift === undefined ? lift : o.tagLift + (lift - o.tagLift) * 0.05;   // still follows crouch / lay
+  const g = o.group.position;
+  return { x: g.x, y: g.y + o.tagLift, z: g.z };
+}
 function syncNameTags() {
   for (const id in nameTags) {
     const t = nameTags[id], o = others[id];
@@ -485,7 +581,7 @@ function syncNameTags() {
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
     const head = o.loaded ? o.charNodes["head"] : null;
-    const hp = head ? head.getAbsolutePosition() : null;
+    const hp = tagPoint(id, o, head);
     const x = hp ? hp.x : gp.x;
     const z = hp ? hp.z : gp.z;
     const tipY = hp ? hp.y + NAME_TAG_GAP : gp.y + C.PLAYER_HEIGHT + 0.1;
@@ -554,7 +650,7 @@ function syncNetTags() {
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
     const head = o.loaded ? o.charNodes["head"] : null;
-    const hp = head ? head.getAbsolutePosition() : null;
+    const hp = tagPoint(id, o, head);
     const x = hp ? hp.x : gp.x;
     const z = hp ? hp.z : gp.z;
     const lift = dcTags[id] ? DC_TAG_GAP + DC_TAG_HEIGHT_M : NAME_TAG_GAP + NAME_TAG_HEIGHT_M;
@@ -605,6 +701,16 @@ const onSocketMessage = (e) => {
   if (msg.type === "resumed") {    // the server has put us back in our world: send our position again
     lastMove = "";
     if (!dead) window.HUD?.setPlayer({ health: 100 });
+    if (spectating()) {   // the connection dropped while spectating
+      if (msg.world === "doom") socket.send(JSON.stringify({ type: "spectate_resume" }));
+      else {              // the server forgot our world (it restarted): just come back to life here
+        stopSpectate();
+        dead = false;
+        Player.group.setEnabled(true);
+        playerShown = true;
+        window.HUD?.setPlayer({ health: 100 });
+      }
+    }
     return;
   }
 
@@ -666,18 +772,25 @@ if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   if (msg.type === "net") { setNetTag(msg.id, !!msg.bad); return; }   // server says his connection is bad / fine again
   if (msg.type === "emote") { others[msg.id]?.playEmote(msg.model); return; }
   if (msg.type === "portal_open") { showRemotePortal(msg); return; }
-  if (msg.type === "portal_close") { removeRemotePortal(msg.id); return; }
+  if (msg.type === "portal_close") { removeRemotePortal(msg.id, true); return; }   // shrinks away, like mine
 
-  if (msg.type === "leave") { removeDcTag(msg.id); removeNameTag(msg.id); removeNetTag(msg.id); removeRemotePortal(msg.id); }
+  if (msg.type === "leave") { removeDcTag(msg.id); removeNameTag(msg.id); removeHpBar(msg.id); removeNetTag(msg.id); removeRemotePortal(msg.id); }
   if (msg.type === "leave" && others[msg.id]) {
     others[msg.id].dispose();
     delete others[msg.id];
   }
 
-  if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id));   // number + sparks on the body of whoever got hit
+  // sparks + flash on the body for every hit. The damage NUMBER on the body is only for hits by other players;
+  // MY bullet hits show the number above my crosshair instead (other kinds like drain keep the body number)
+  const myBullet = msg.by === myId && msg.kind === "bullet";
+  if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id), myBullet);
+  if (msg.type === "hit" && msg.id !== myId && myBullet && msg.dmg > 0) showDamage(msg.dmg, msg.zone);
+  if (msg.type === "hit" && msg.id !== myId && myBullet) showHpBar(msg.id, msg.hp / (msg.maxHp || 100));   // health bar only on players I shoot
+  if (msg.type === "kill_reward") showKillBanner(msg);   // first blood logo / kill banner + RP earned
   // my bullet hit someone: show the marker for the body part (the server tells us the zone)
   if (msg.type === "hit" && msg.by === myId && msg.kind === "bullet") showHitMarker(msg.zone);
-  if (msg.type === "hit" && msg.by === myId && msg.id !== myId && msg.hp <= 0) showKillMarker(msg.kind === "bullet" && msg.zone === "head");
+  // the old skull picture is turned off: killbanner.js (kill_reward message) shows the kill text now
+  // if (msg.type === "hit" && msg.by === myId && msg.id !== myId && msg.hp <= 0) showKillMarker(msg.kind === "bullet" && msg.zone === "head");
 
   if (msg.type === "hit" && msg.id === myId) {
     window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) });   // always a percent
@@ -689,7 +802,20 @@ if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
     }
   }
 
+if (msg.type === "spectate") {   // Planet Doom: we are dead, the server tells us whom to watch
+  dead = true;
+  firing = false;
+  sprintOn = false;
+  gliding = false;
+  freeLook = false;
+  returning = false;
+  Player.group.setEnabled(false);
+  playerShown = false;
+  onSpectate(msg, scene.getEngine().getRenderingCanvas(), Player.group.position);
+}
+
 if (msg.type === "kill") {
+  removeHpBar(msg.victim);
   if (msg.victim === myId) { Player.group.setEnabled(false); playerShown = false; }
   else if (others[msg.victim]) { others[msg.victim].dead = true; others[msg.victim].group.setEnabled(false); }
 }
@@ -727,13 +853,17 @@ if (msg.type === "blink") startBlink(msg.id, msg.ms);
 
 if (msg.type === "respawn") {
   if (msg.id === myId) {
+    stopSpectate();
     dead = false;
     Player.group.setEnabled(true);
     playerShown = true;
     window.HUD?.setPlayer({ health: 100 });
     if (msg.spot) {                 // Doom: the server chose the spot, appear standing on the ground
-      const gy = Physics.groundBelow(msg.spot.x, spawn.y + 2, msg.spot.z);
-      spawn.set(msg.spot.x, gy === null ? spawn.y : gy + 0.1, msg.spot.z);
+      // snow lands rise several metres: start the ground ray high above them, and never go lower than the real snow height
+      // (the snow tile at this spot may not be built yet, because tiles are made around where the player is)
+      const th = snowGroundY(msg.spot.x, msg.spot.z);
+      const gy = Physics.groundBelow(msg.spot.x, Math.max(spawn.y, th) + 8, msg.spot.z);
+      spawn.set(msg.spot.x, Math.max(gy === null ? spawn.y : gy, th) + 0.1, msg.spot.z);
       gliding = false;
       respawn();
     } else {
@@ -749,6 +879,7 @@ if (msg.type === "respawn") {
 }
 };
 socket.onmessage = onSocketMessage;
+
 let lastMove = "";
 setInterval(() => {
   if (socket.readyState !== WebSocket.OPEN || !Player.group || !ready) return;
@@ -927,6 +1058,11 @@ function updateDropFx() {
 }
 
 const otherNet = {};            // player id -> their last "state" message
+initSpectate({
+  others, otherNet,
+  send: m => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(m)); },
+  shoulder: () => ({ side: AIM_SHIFT, rise: AIM_RISE })   // same over-the-shoulder offset as the normal camera
+});
 
 // PROXIMITY VOICE: the mic button joins / mutes. Range, peer cap and ICE servers come from server.js
 initVoice({
@@ -1880,7 +2016,7 @@ function updateEndlessGround() {
 
 async function loadWorld() {
   window.setLoadProgress?.(0.04);                     // loading bar (index.html)
-  prewarmKillMarker();
+  // prewarmKillMarker();   // old skull picture, turned off
   // no ground_tile.glb any more: the ground is made in code (createEndlessGround)
   await Promise.all([
     Physics.initPhysics(),
@@ -1917,7 +2053,7 @@ async function loadWorld() {
     addStaticMap: meshes => Physics.addStaticMap(meshes),
     removeStaticMap: col => Physics.removeStaticMap(col),
     cityRoot,
-    getPos: () => Player.group.position,
+    getPos: () => spectateFocus() || Player.group.position,   // spectating: build the ground around the player we watch
     teleport: (x, z) => { spawn.set(x, spawn.y, z); respawn(); zoneArrived = true; },
     onArrive: () => onZoneArrive()
 });
@@ -2015,7 +2151,7 @@ function setFade(o, a) {
   for (const m of o.fadeMeshes) m.visibility = a;
 }
 function tickOthers(dt) {
-  const me = Player.group && Player.group.position;
+  const me = Player.group && (spectateFocus() || Player.group.position);   // spectating: distances are from the player we watch
   for (const id in others) {
     const o = others[id];
     if (!me || !o.group) { o.tick(dt); continue; }   // body not ready yet
@@ -2167,7 +2303,8 @@ if (grounded && glideGrace <= 0) gliding = false;
 
   Player.group.position.copyFrom(Physics.getFeet());
   Physics.step(dt);
-  updateBuildColliders(dt, Player.group.position.x, Player.group.position.z);
+  const near = spectateFocus() || Player.group.position;
+  updateBuildColliders(dt, near.x, near.z);
   if (Player.group.position.y < mapBox.min.y - 50) respawn();       // fell off the map
 
   Player.update(dt, { grounded, vy: vyNow, speed, moving, stance, sprint: sprinting, facing, dropping: gliding,
@@ -2181,6 +2318,8 @@ netState = {
   grenade: grenadeThrow ? grenadeThrow.clip : "",
   reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0,
   gunHand: gunInHand(),
+  camYaw: Math.round(yaw * 1000) / 1000,       // where my camera looks, so a spectator sees the same view
+  camPitch: Math.round(pitch * 1000) / 1000,
   head: myHead()        // for headshots
 };
   const slidingNow = Player.isSliding();
@@ -2205,6 +2344,7 @@ let recoil = 0;
 let wasSliding = false;
 
 function updateCamera(dt) {
+  if (spectating()) { updateSpectateCamera(camera, dt); return; }
   // shoulder view: slide the camera sideways in battle mode only (no zoom, no shake)
   const inBattle = document.body.dataset.hud === "battle";
   aimBlend += ((inBattle ? 1 : 0) - aimBlend) * Math.min(1, dt * 8);
@@ -2408,6 +2548,9 @@ function createWorld() {
       updateInteract();
       checkFloorPortal();
       tickHitFx(dt, camera);
+      tickHpBars(dt, camera);
+      tickArrivalRing(dt);
+      tickSnowUnstick(dt);
     }
     // the tunnel covers the screen: draw the hidden world only every 3rd frame (still enough to load it)
     if (tunnelActive() && ++hiddenFrame % 3) return;
@@ -2766,6 +2909,7 @@ function checkFloorPortal() {
   for (const id in others) { others[id].dispose(); delete others[id]; }
   for (const id in dcTags) removeDcTag(id);
   for (const id in nameTags) removeNameTag(id);
+  for (const id in hpBars) removeHpBar(id);
   for (const id in netTags) removeNetTag(id);
   for (const id in remotePortals) removeRemotePortal(id);
   clearHitFx();
@@ -2777,8 +2921,76 @@ function checkFloorPortal() {
 // ---------------- WORMHOLE (tunnel.js) ----------------
 let zoneArrived = false;
 
+// ---------------------------------------------------------------
+//  ARRIVAL RING: 2 s before the tunnel ends, the same portal ring opens behind her landing spot,
+//  so she steps OUT of it when the white clears. It closes again a few seconds later
+// ---------------------------------------------------------------
+// ---- SNOW SAFETY: if she ever ends up UNDER the snow ground (spawned before its tile was built, a lag spike...), lift her out ----
+const snowOut = { w: 0, h: 0 };
+function snowGroundY(x, z) { return biomeSample(x, z, snowOut).h; }   // 0 on plain Doom ground
+const SNOW_UNSTICK_DEPTH = 0.6;   // metres below the snow surface before she is lifted (bigger = more forgiving)
+let snowUnstickT = 0;
+function tickSnowUnstick(dt) {
+  if (window.currentWorld !== "doom" || dead || gliding || tunnelActive() || !Player.group) return;
+  snowUnstickT += dt;
+  if (snowUnstickT < 0.1) return;                    // 10 checks a second is plenty
+  snowUnstickT = 0;
+  const p = Player.group.position;
+  const h = snowGroundY(p.x, p.z);
+  if (h > 0.3 && p.y < h - SNOW_UNSTICK_DEPTH) {
+    Physics.teleport(p.x, h + 0.2, p.z);
+    p.y = h + 0.2;
+    vy = 0;
+  }
+}
+
+const ARRIVAL_RING_BEHIND = 1.6;   // metres behind her (kept inside the camera distance, so the ring is always in view)
+const ARRIVAL_RING_LIFE = 6;       // seconds from when it opens (2 of them are still hidden under the tunnel) until it starts to close
+const ARRIVAL_RING_CLOSE = 0.6;    // seconds it takes to shrink away
+let arrivalRing = null;
+function disposeArrivalRing() {
+  if (!arrivalRing) return;
+  if (!arrivalRing.closeSent && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "arrival_ring_close" }));   // (normally sent when the shrink starts, see tickArrivalRing)
+  scene.onBeforeRenderObservable.remove(arrivalRing.obs);   // (no-op when it was already removed for the closing)
+  disposePortal(arrivalRing);
+  arrivalRing = null;
+}
+function spawnArrivalRing() {
+  if (!scene || !zoneArrived) return;                // she is not placed in the new world yet
+  disposeArrivalRing();
+  const p = Player.group.position;
+  const f = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));            // same direction the camera looks
+  const d = Math.min(ARRIVAL_RING_BEHIND, camDistNow * 0.6);
+  const x = p.x - Math.sin(f) * d, z = p.z - Math.cos(f) * d;
+  const gy = Physics.groundBelow(x, p.y + 2, z);
+  const baseY = portalBaseY(gy === null ? p.y : gy);
+  // window.currentWorld is the world she is arriving in: same colours as the ring she walked through
+  arrivalRing = { ...buildPortal(x, baseY, z, f, window.currentWorld), life: 0, closing: false };
+  // everybody already in this world sees the same ring open (they see it as a normal remote portal)
+  if (socket.readyState === WebSocket.OPEN)
+    socket.send(JSON.stringify({ type: "arrival_ring", x, baseY, z, f, dest: window.currentWorld }));
+}
+function tickArrivalRing(dt) {
+  const r = arrivalRing;
+  if (!r) return;
+  r.life += dt;
+  r.root.position.y = r.baseY + Math.sin(performance.now() / 600) * 0.08;   // same gentle float as the other portals
+  if (r.life < ARRIVAL_RING_LIFE) return;
+  if (!r.closing) {
+    r.closing = true;
+    scene.onBeforeRenderObservable.remove(r.obs);   // stop its grow animation, we shrink it now
+    r.closeSent = true;                             // the others start shrinking theirs at the same moment
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "arrival_ring_close" }));
+  }
+  const k = 1 - (r.life - ARRIVAL_RING_LIFE) / ARRIVAL_RING_CLOSE;
+  if (k <= 0.02) { disposeArrivalRing(); return; }
+  r.root.scaling.setAll(k);
+}
+
+
 function enterTunnel() {
   zoneArrived = false;
+  disposeArrivalRing();
   joyX = joyY = 0;
   firing = false;
   sprintOn = false;
@@ -2786,7 +2998,9 @@ function enterTunnel() {
   syncButtons();
   startTunnel({
     isReady: () => zoneArrived && scene.isReady(),   // placed on the planet, and its shaders / textures are done
+    onNearEnd: spawnArrivalRing,                       // 2 s before the end: the ring opens where she will land
     onExit: () => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "arrived" }));   // the server counts me in this world only now
       lastMove = "";                  // send our position straight away
       if (zoneArrived) startArrival();   // stand her on the ground where she landed
     }
