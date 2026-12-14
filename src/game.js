@@ -49,7 +49,7 @@ async function sendHello(attempt = 0) {
   if (helloOk) return;
   const token = window.getAccessToken ? await window.getAccessToken() : null;
   if (!token) return console.log("hello: no login token yet");
-  const go = () => { console.log("hello sent"); socket.send(JSON.stringify({ type: "hello", token })); };
+  const go = () => { console.log("hello sent"); socket.send(JSON.stringify({ type: "hello", token, world: window.currentWorld || "city" })); };   // world: so the server only resumes a world this page is really in
   if (socket.readyState === 1) go();
   else socket.addEventListener("open", go, { once: true });
   if (attempt < 4) setTimeout(() => { if (!helloOk) sendHello(attempt + 1); }, 2000);   // retry if no answer
@@ -2760,6 +2760,7 @@ function checkFloorPortal() {
   if (nx * nx + ny * ny > 1) return;   // she must be inside the round opening
 
   disposeFloorPortal();
+  window.currentWorld = fp.dest;   // remembered for the hello after a reconnect (a fresh page load starts as "city")
   // tell the server which world we are in, and remove the players of the old world
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "world", name: fp.dest }));
   for (const id in others) { others[id].dispose(); delete others[id]; }

@@ -138,6 +138,7 @@ async function setup(name) {
   await makePortals(z);
 
   current = name;
+  window.currentWorld = name;                    // game.js sends this in its hello, so the server only resumes a world this page is really in
   if (window.HUD) HUD.setLocation(z.label, z.objective);
 }
 

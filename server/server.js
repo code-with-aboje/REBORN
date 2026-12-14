@@ -200,6 +200,13 @@ async function onHello(socket, msg) {
       const r = recentWorld.get(socket.uid);
       if (r && Date.now() - r.at < 120000) resumeWorld = r.world;
     }
+    // the client says which world its page is really in. A fresh page load (refresh, reopened app, new tab) is in the
+    // city, so a stale remembered world (e.g. Doom) must not pull it back: the server would show him in Doom while his
+    // own screen shows the city. Older clients that send no world keep the old behaviour.
+    if (resumeWorld && typeof msg.world === "string" && msg.world.slice(0, 40) !== resumeWorld) {
+      console.log("resume skipped (page is in " + msg.world.slice(0, 40) + ", not " + resumeWorld + "):", socket.uid);
+      resumeWorld = null;
+    }
     recentWorld.delete(socket.uid);
     online.set(socket.uid, socket);
     if (resumeWorld && resumeWorld !== socket.world) {
