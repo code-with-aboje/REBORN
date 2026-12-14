@@ -196,6 +196,8 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .skel{position:relative;overflow:hidden;background:#1a160c;border:1px solid #2a2418}
 .skel::after{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,210,26,.10),transparent);animation:skelSlide 1.3s infinite}
 @keyframes skelSlide{to{transform:translateX(100%)}}
+img.imgl{background:linear-gradient(100deg,#1a160c 30%,rgba(255,210,26,.18) 50%,#1a160c 70%);background-size:220% 100%;animation:imgShim 1.3s linear infinite}
+@keyframes imgShim{from{background-position:120% 0}to{background-position:-120% 0}}
 .navl-box{grid-column:1/-1;padding:46px 20px;text-align:center;border:1px dashed #5a4a1a;background:rgba(255,210,26,.04);color:var(--mute);font-size:18px;font-weight:700;letter-spacing:4px;text-transform:uppercase}
 .navl-box .retry{display:block;margin:14px auto 0;background:var(--gold);color:#000;border:0;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:1px;padding:5px 14px;cursor:pointer}
 .navl{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:rgba(12,11,10,.94);color:var(--mute);font-weight:700;font-size:18px;letter-spacing:4px;text-align:center;padding:12px}
@@ -276,11 +278,6 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .pcbd{flex:none;display:flex;gap:8px;padding:8px 12px;border-top:1px solid #2f2819}
 .pcb{flex:1;min-width:0;padding:6px 12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:800 14px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.3px;text-transform:uppercase;color:#ffe08a;background:linear-gradient(#3b2b0b,#1b1407);clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,10px 100%,0 50%)}
 .pcb:nth-child(2){color:#ffb09f;background:linear-gradient(#3a140e,#190a07)}
-.pcw{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px 12px;border-top:1px solid #2f2819}
-.pcwp{--c:#ffd21a;height:64px;display:grid;place-items:center;overflow:hidden;color:#3a3326;background:linear-gradient(140deg,#0e0d0b,color-mix(in srgb,var(--c) 28%,#000));border-bottom:3px solid var(--c)}
-.pcwp.e{border-bottom-color:#2f2819}
-.pcwp img{max-width:92%;max-height:92%;object-fit:contain}
-.pcwp svg{width:56%;height:56%}
 .pcrail{flex:none;align-self:flex-end;display:flex;flex-direction:column;gap:10px}
 .pcrail button{width:40px;height:40px;display:grid;place-items:center;cursor:pointer;color:var(--text);background:rgba(12,11,10,.88);border:1px solid #2f2819}
 .pcrail button:hover{border-color:var(--gold);color:var(--gold)}
@@ -300,13 +297,14 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 @media(max-width:800px){.pcwrap{flex:none;width:100%}.pcd{max-height:none}}
 .pcs{min-width:0;overflow:hidden}.pct1{font:800 15px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.3px}
 @media(max-width:900px){.pcg{font-size:18px;padding:6px 16px 6px 10px}.pcc{font-size:15px;gap:4px;padding:0 4px}.pcc svg{display:none}.pcs small{font-size:11px}.pcs b{font-size:15px}.pct1{font-size:11px;letter-spacing:0}.pcs{padding:8px 1px}.pcr{gap:4px;padding:8px 6px}.pcrn{font-size:20px}.pcem{width:84px;height:84px}}
-@media(max-height:520px){.pcem{width:72px;height:72px}.pcm{padding:8px 12px;gap:10px}.pcav{width:60px;height:72px}.pcfr{width:60px;height:60px}.pcfr svg{width:42px;height:42px}.pcn{font-size:24px}.pcs svg{width:26px;height:26px}.pcr{padding:6px 10px}.pcw{padding-bottom:8px}.pcwp{height:48px}.rkem{width:84px;height:84px}.rkname{font-size:28px}}
+@media(max-height:520px){.pcem{width:72px;height:72px}.pcm{padding:8px 12px;gap:10px}.pcav{width:60px;height:72px}.pcfr{width:60px;height:60px}.pcfr svg{width:42px;height:42px}.pcn{font-size:24px}.pcs svg{width:26px;height:26px}.pcr{padding:6px 10px}.rkem{width:84px;height:84px}.rkname{font-size:28px}}
 /* ===== ranks page (full-screen, like the Planet Doom reference) ===== */
 .rktab,.rkrp,.rkx{display:none}
 .rkmode .rktab{display:flex}.rkmode .rkrp{display:flex}.rkmode .rkx{display:grid}
 .rkmode .lleft{display:none}
 .rkmode .lgrid{grid-template-columns:minmax(0,1fr)}
 .rktab{align-self:stretch;align-items:center;padding:0 26px;margin-left:6px;font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase;color:var(--gold);border-bottom:3px solid var(--gold);background:linear-gradient(rgba(255,210,26,.2),rgba(255,210,26,.04))}
+.rpico{display:block;width:46px;height:24px;object-fit:contain}
 .rkrp{align-items:center;gap:8px;margin-left:auto;font:800 20px 'Barlow Condensed',sans-serif}
 .rkx{place-items:center;width:36px;height:36px;margin-left:14px;background:none;border:0;color:var(--text);cursor:pointer}
 .rkx:hover{color:var(--gold)}
@@ -322,9 +320,56 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .rgup svg,.rgall svg{width:18px;height:18px}
 .rgld{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:none}
 .rgrow{flex:none;display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:center;gap:6px;min-height:72px}
-.rgrw{position:relative;width:52px;height:52px;display:grid;place-items:center;color:var(--gold);background:linear-gradient(#1c170b,#0d0b07);border:1px solid #2f2819;border-bottom:3px solid var(--gold)}
-.rgrw svg{width:62%;height:62%}
-.rgrw em{position:absolute;right:3px;bottom:0;font:800 13px/1 'Barlow Condensed',sans-serif;font-style:normal;color:#fff}
+.rgrw{position:relative;width:52px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--gold);background:linear-gradient(#1c170b,#0d0b07);border:1px solid #2f2819;border-bottom:3px solid var(--gold)}
+.rgrw .coin{width:20px;height:20px;flex:none}
+.rgrw b{font:800 15px/1 'Barlow Condensed',sans-serif;color:#fff}
+.rgrw.lock,.rgrw.wait{opacity:.5}
+.rgrw.can{cursor:pointer;animation:rwPulse 1.6s ease-in-out infinite}
+.rgrw.can::after{content:"";position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:#ff4d3d;box-shadow:0 0 6px #ff4d3d}
+.rgrw.got{opacity:.65}
+.rgrw.got::after{content:"\2713";position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);color:#43d98a;font:900 28px/1 sans-serif}
+@keyframes rwPulse{0%,100%{box-shadow:0 0 4px rgba(255,210,26,.35),inset 0 0 6px rgba(255,210,26,.2)}50%{box-shadow:0 0 16px rgba(255,210,26,.85),inset 0 0 14px rgba(255,210,26,.45)}}
+.cmo{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;padding:16px;background:rgba(4,3,2,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:cmFade .25s ease-out both}
+.cmo.out{animation:cmFadeOut .2s ease-in both}
+@keyframes cmFade{from{opacity:0}}
+@keyframes cmFadeOut{to{opacity:0}}
+.cmc{position:relative;width:min(440px,100%);padding:26px 24px 22px;text-align:center;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,rgba(255,210,26,.24),transparent 62%),linear-gradient(180deg,#241c0a,#0c0a06);border:2px solid var(--gold);box-shadow:0 0 0 1px rgba(255,210,26,.25),0 0 60px rgba(255,210,26,.35),0 24px 60px rgba(0,0,0,.7);animation:cmPop .55s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes cmPop{from{opacity:0;transform:scale(.55) translateY(34px)}}
+.cmc::after{content:"";position:absolute;top:0;bottom:0;width:55%;left:-80%;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,255,255,.16),transparent);transform:skewX(-18deg);animation:cmShine 2.8s ease-in-out .6s infinite}
+@keyframes cmShine{to{left:150%}}
+.cmt{position:relative;font:900 italic 36px/1 'Barlow Condensed',sans-serif;letter-spacing:3px;color:var(--gold);text-shadow:0 0 18px rgba(255,210,26,.6);animation:cmTitle .7s .15s cubic-bezier(.2,1,.3,1) both}
+@keyframes cmTitle{from{opacity:0;letter-spacing:14px}}
+.cmc.ok .cmt{color:#7dffb0;text-shadow:0 0 18px rgba(80,255,150,.55)}
+.cms{position:relative;margin-top:6px;font:700 16px 'Barlow Condensed',sans-serif;letter-spacing:2px;text-transform:uppercase;color:var(--mute)}
+.cmr{position:relative;width:180px;height:170px;margin:10px auto 0;display:grid;place-items:center}
+.cmr::before{content:"";position:absolute;inset:-46px;background:repeating-conic-gradient(rgba(255,210,26,.30) 0 8deg,transparent 8deg 24deg);-webkit-mask:radial-gradient(circle,#000 22%,transparent 68%);mask:radial-gradient(circle,#000 22%,transparent 68%);animation:cmSpin 16s linear infinite}
+.cmr::after{content:"";position:absolute;inset:10px;border-radius:50%;background:radial-gradient(circle,rgba(255,210,26,.55),transparent 66%);animation:cmGlow 2.2s ease-in-out infinite}
+@keyframes cmSpin{to{transform:rotate(360deg)}}
+@keyframes cmGlow{50%{transform:scale(1.18);opacity:.65}}
+.cmi{position:relative;z-index:2;display:grid;place-items:center;animation:cmIcon .8s .3s cubic-bezier(.2,1.6,.4,1) both,cmFloat 2.4s 1.2s ease-in-out infinite}
+@keyframes cmIcon{from{opacity:0;transform:scale(0) rotate(-200deg)}}
+@keyframes cmFloat{50%{transform:translateY(-8px)}}
+.cmi .coin{width:100px;height:100px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.6)) drop-shadow(0 0 16px rgba(255,210,26,.6))}
+.cmi img{display:block;max-width:150px;max-height:100px;object-fit:contain}
+.cma{position:relative;margin-top:2px;font:900 56px/1 'Barlow Condensed',sans-serif;color:#fff;text-shadow:0 0 18px rgba(255,210,26,.75)}
+.cmu{position:relative;font:800 18px 'Barlow Condensed',sans-serif;letter-spacing:5px;color:var(--gold)}
+.cmn{position:relative;margin-top:6px;font:600 15px 'Barlow Condensed',sans-serif;color:var(--mute)}
+.cme{position:relative;margin-top:10px;color:#ff6a5a;font:700 16px 'Barlow Condensed',sans-serif}
+.cmb{position:relative;display:flex;gap:10px;margin-top:18px;transition:opacity .25s}
+.cmb.gone{opacity:0;pointer-events:none}
+.cmx{flex:1;padding:12px 10px;background:transparent;border:1px solid #5a4a1a;color:var(--text);font:800 19px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;cursor:pointer}
+.cmx:hover:not(:disabled){border-color:var(--gold);color:var(--gold)}
+.cmx:disabled{opacity:.5;cursor:default}
+.cmb .eqbtn{flex:1.4;width:auto;margin:0;align-self:auto;padding:12px 10px;font-size:19px;text-align:center}
+.cmsp{position:absolute;bottom:-10px;width:7px;height:7px;background:var(--gold);transform:rotate(45deg);opacity:0;box-shadow:0 0 8px var(--gold);animation:cmRise 4s linear infinite}
+@keyframes cmRise{0%{opacity:0;transform:translate(0,0) rotate(45deg)}15%{opacity:.9}100%{opacity:0;transform:translate(var(--dx),-440px) rotate(225deg)}}
+.cmbp{position:absolute;left:50%;top:50%;z-index:3;width:22px;height:22px;margin:-11px 0 0 -11px;animation:cmBurst .95s cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes cmBurst{from{opacity:1;transform:translate(0,0) scale(.4)}to{opacity:0;transform:translate(var(--tx),var(--ty)) scale(1) rotate(260deg)}}
+@media(prefers-reduced-motion:reduce){.cmc,.cmo,.cmc::after,.cmr::before,.cmr::after,.cmi,.cmsp,.cmt{animation:none!important}}
+.rkclaim{background:var(--gold);color:#000;border-color:var(--gold)}
+.rkcall{align-self:flex-start;margin-bottom:6px}
+.rgb{position:relative}
+.rgdot{position:absolute;top:2px;right:10px;width:10px;height:10px;border-radius:50%;background:#ff4d3d;box-shadow:0 0 6px #ff4d3d}
 .rgn{position:relative;align-self:stretch;display:grid;place-items:center}
 .rgn::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#3a2e12}
 .rgrow:first-child .rgn::before{top:50%}.rgrow:last-child .rgn::before{bottom:50%}
@@ -344,6 +389,10 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .rgmc strong{font:800 12px/1.1 'Barlow Condensed',sans-serif;color:var(--gold);text-transform:uppercase}
 .rgp{--rk:#ffd21a;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 12px;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent;background:linear-gradient(180deg,rgba(32,26,12,.96),rgba(10,9,7,.97));border:1px solid var(--gold);box-shadow:0 0 0 1px rgba(255,210,26,.16),0 12px 32px rgba(0,0,0,.6)}
 .rgpn{font:900 34px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;text-align:center;color:var(--rk)}
+.rkglow{--g:#ffd21a;position:relative;isolation:isolate;box-sizing:border-box;background:radial-gradient(circle at 50% 48%,color-mix(in srgb,var(--g) 55%,#fff) 0%,color-mix(in srgb,var(--g) 34%,transparent) 30%,color-mix(in srgb,var(--g) 10%,transparent) 62%,transparent 82%),rgba(10,9,7,.55);box-shadow:inset 0 0 22px color-mix(in srgb,var(--g) 32%,transparent);border:1px solid color-mix(in srgb,var(--g) 32%,#000)}
+.rkglow::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 50% 48%,rgba(255,255,255,.6) 0%,transparent 46%);opacity:.55;animation:rkBreath 3.4s ease-in-out infinite}
+@keyframes rkBreath{50%{opacity:.14}}
+.rkglow img,.rkglow svg{position:relative;z-index:1}
 .rgpe{flex:none;width:min(250px,100%);height:230px}
 .rgpr{font:700 20px 'Barlow Condensed',sans-serif;color:var(--text)}
 .rgpr b{color:var(--gold);font-weight:800}
@@ -368,7 +417,7 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 .rgback{align-self:flex-start;flex:none}
 .rgsts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .rgnote{font:600 16px 'Barlow Condensed',sans-serif;color:var(--mute);letter-spacing:.5px}
-.rkrow .rgrw{width:40px;height:40px}
+.rkrow .rgrw{width:40px;height:40px;gap:0}.rkrow .rgrw .coin{width:15px;height:15px}.rkrow .rgrw b{font-size:12px}
 .rkrow{grid-template-columns:52px minmax(0,1fr) auto auto}
 @media(max-width:1100px){.rg{grid-template-columns:minmax(160px,24%) minmax(0,1fr) minmax(240px,32%) auto}.rgm{width:82px}.rgme{width:44px;height:44px}}
 @media(max-width:800px){.rg{grid-template-columns:minmax(0,1fr);overflow-y:auto}.rgc{display:none}.rgp{order:-1;overflow:visible}.rgr{flex-direction:row;flex-wrap:wrap;justify-content:space-around;overflow:visible}.rgld{max-height:360px}}
@@ -390,7 +439,7 @@ body{height:100%;background:radial-gradient(120% 80% at 50% 100%,rgba(60,38,4,.7
 
 <template id="tpl-profile">
   <div class="lobby">
-    <div class="ltop"><button class="pback" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="20" height="20"><path d="M15 5l-7 7 7 7"/></svg><span>BACK</span></button><button class="ptitle">Profile</button><span class="rktab"></span><span class="rkrp"><i class="coin"></i><b class="rkrpv"></b></span><button class="rkx" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <div class="ltop"><button class="pback" aria-label="Back"><svg class="ic" viewBox="0 0 24 24" width="20" height="20"><path d="M15 5l-7 7 7 7"/></svg><span>BACK</span></button><button class="ptitle">Profile</button><span class="rktab"></span><span class="rkrp"><img class="rpico" alt="RP"><b class="rkrpv"></b></span><button class="rkx" type="button" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
     </div>
     <div class="lgrid">
       <aside class="lleft">
@@ -553,7 +602,7 @@ async function clanRpc(fn, args){
   try{
     var sb = parent.sb; if(!sb) return {error:"Not connected."};
     var r = await sb.rpc(fn, args || {});
-    if(r.error){ console.error(fn + " failed", r.error); return {error:"Something went wrong. Try again."}; }
+    if(r.error){ console.error(fn + " failed", r.error); return {error:"Something went wrong. Try again.", code:r.error.code}; }
     if(r.data && r.data.error) return {error:String(r.data.error)};
     return {ok:true, data:r.data};
   }catch(e){ return {error:"Could not reach the server."}; }
@@ -604,10 +653,83 @@ function lbMk(tag, cls, text){
   return e;
 }
 // a clan badge: the SVG from R2 when the clan picked one, otherwise (or if it fails to load) the tag on the hexagon
+// shimmer on an image until its file has loaded (same look as the model skeleton). Call BEFORE setting .src
+function imgSkel(im){
+  im.classList.add("imgl");
+  function done(){ im.classList.remove("imgl"); }
+  im.addEventListener("load", done); im.addEventListener("error", done);
+  return im;
+}
+// Stylised "Congratulations" box for anything the player claims (rank rewards now, missions later).
+//   o = { title, sub, icon (html), amount, unit, note, doneTitle, onClaim }
+//   onClaim() runs when Claim is pressed and must return {ok:true} or {error:"text"} (the error shows inside the box).
+//   Returns a promise: true when the reward was claimed, false when cancelled.
+function claimModal(o){
+  return new Promise(function(done){
+    var prevFocus = document.activeElement, busy = false, closed = false;
+    var ov = lbMk("div", "cmo"), card = lbMk("div", "cmc");
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", o.title || "Reward");
+    var ttl = lbMk("div", "cmt", o.title || "CONGRATULATIONS!"), sub = lbMk("div", "cms", o.sub || "");
+    var stage = lbMk("div", "cmr"), ico = lbMk("div", "cmi");
+    ico.innerHTML = o.icon || '<i class="coin"></i>'; stage.appendChild(ico);
+    var amt = lbMk("div", "cma", "+0"), unit = lbMk("div", "cmu", o.unit || ""), note = lbMk("div", "cmn", o.note || "");
+    var err = lbMk("div", "cme"); err.hidden = true;
+    var row = lbMk("div", "cmb"), no = lbMk("button", "cmx", "Cancel"), go = lbMk("button", "eqbtn", "Claim");
+    no.type = "button"; go.type = "button";
+    row.appendChild(no); row.appendChild(go);
+    for(var k = 0; k < 14; k++){                                     // sparkles drifting up
+      var sp = lbMk("i", "cmsp");
+      sp.style.left = (4 + Math.random() * 92) + "%";
+      sp.style.animationDuration = (3 + Math.random() * 3) + "s";
+      sp.style.animationDelay = (Math.random() * 3) + "s";
+      sp.style.setProperty("--dx", (Math.random() * 40 - 20) + "px");
+      card.appendChild(sp);
+    }
+    card.appendChild(ttl); card.appendChild(sub); card.appendChild(stage);
+    if(o.amount != null){ card.appendChild(amt); card.appendChild(unit); }
+    if(o.note) card.appendChild(note);
+    card.appendChild(err); card.appendChild(row); ov.appendChild(card); document.body.appendChild(ov);
+
+    var target = Number(o.amount) || 0, t0 = performance.now();      // the number counts up
+    (function tick(t){
+      var q = Math.min(1, (t - t0 - 350) / 800);
+      if(q > 0) amt.textContent = "+" + fmt(Math.round(target * (1 - Math.pow(1 - q, 3))));
+      if(q < 1 && ov.isConnected) requestAnimationFrame(tick);
+    })(t0);
+
+    function close(res){
+      if(closed) return; closed = true;
+      document.removeEventListener("keydown", onKey, true);
+      ov.classList.add("out");
+      setTimeout(function(){ ov.remove(); try{ if(prevFocus && prevFocus.focus) prevFocus.focus(); }catch(e){} done(res); }, 200);
+    }
+    function onKey(e){ if(e.key === "Escape" && !busy){ e.stopPropagation(); close(false); } }
+    document.addEventListener("keydown", onKey, true);
+    no.addEventListener("click", function(){ if(!busy) close(false); });
+    ov.addEventListener("click", function(e){ if(e.target === ov && !busy) close(false); });
+    go.addEventListener("click", async function(){
+      if(busy) return;
+      busy = true; go.disabled = no.disabled = true; go.textContent = "Claiming..."; err.hidden = true;
+      var r; try{ r = await o.onClaim(); }catch(e){ r = {error:"Something went wrong. Try again."}; }
+      if(r && r.error){
+        busy = false; go.disabled = no.disabled = false; go.textContent = "Claim";
+        err.textContent = r.error; err.hidden = false; return;
+      }
+      ttl.textContent = o.doneTitle || "CLAIMED!"; card.classList.add("ok"); row.classList.add("gone");
+      for(var b = 0; b < 26; b++){                                   // a burst of coins from the icon
+        var pc = lbMk("i", "coin cmbp"), a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 150;
+        pc.style.setProperty("--tx", Math.cos(a) * d + "px"); pc.style.setProperty("--ty", (Math.sin(a) * d - 40) + "px");
+        pc.style.animationDelay = (Math.random() * 0.15) + "s"; stage.appendChild(pc);
+      }
+      setTimeout(function(){ close(true); }, 1700);
+    });
+    go.focus();
+  });
+}
 function badgeEl(path, tag){
   var b = lbMk("div", "badge" + (path ? " bi" : ""));
   if(path){
-    var im = document.createElement("img"); im.alt = ""; im.src = assetUrl(path);
+    var im = imgSkel(document.createElement("img")); im.alt = ""; im.src = assetUrl(path);
     im.onerror = function(){ b.classList.remove("bi"); im.remove(); b.textContent = tag; };
     b.appendChild(im);
   } else b.textContent = tag;
@@ -621,7 +743,7 @@ function lbRow(kind, it, rank, isMe){
   if(kind === "clans") pic = badgeEl(it.badge, it.tag);
   else {
     pic = lbMk("div", "av");
-    if(it.img){ var im = document.createElement("img"); im.alt = ""; im.src = it.img; pic.appendChild(im); }
+    if(it.img){ var im = imgSkel(document.createElement("img")); im.alt = ""; im.src = it.img; pic.appendChild(im); }
     else pic.textContent = it.n.charAt(0);
   }
   var tx = lbMk("div"); tx.style.minWidth = "0";
@@ -898,21 +1020,23 @@ var SEASON = {n:1, from:"01/12/2026", to:"01/02/2027"};
 var MISSIONS = [];
 var RANK_BONUS = {title:"Planet Doom bonus", text:"+15% DOOM XP"};   // set to null to hide this card
 // One picture per rank: upload the images to your asset host and put each path in "img" (e.g. "ranks/rookie.png").
-// While "img" is empty a placeholder is shown. "rw" is the placeholder reward icon + amount for that rank.
+// While "img" is empty a placeholder is shown. "tk" = TOKENS paid once when the player first reaches that rank (claim button).
+// The same amounts are in rank_rewards.sql (claim_rank_reward), which is what actually pays them: change both together.
 // 8 ranks, 3 divisions each (1 is the lowest, 3 the highest). Apex also has 3 divisions, but they come from lifetime KILLS.
 // "at" = total RP needed (placeholders: tune them). The same numbers are in server/ranks.js (APEX_RP).
 // Apex needs BOTH the RP and 1,000,000 kills. Until then a player is held at the top of Mythic 3.
 var APEX_KILLS = [1000000, 1250000, 1500000];   // kills for Apex 1, 2, 3
+var RANK_CLAIMS = null;   // rank index -> true once claimed. null = not loaded yet (claiming is off until it is)
 var RW = "images/ranks/";                       // rank pictures on the asset host (r2)
 var RANKS = [
-  {n:"Bronze",   at:0,    c:"#e09a52", img:RW+"1_bronze.png",   rw:{s:"shirt", x:1}},
-  {n:"Silver",   at:300,  c:"#dfe7f0", img:RW+"2_silver.png",   rw:{s:"pack",  x:1}},
-  {n:"Gold",     at:750,  c:"#ffd21a", img:RW+"3_gold.png",     rw:{s:"gun",   x:1}},
-  {n:"Platinum", at:1350, c:"#86e8dc", img:RW+"4_platinum.png", rw:{s:"pack",  x:3}},
-  {n:"Emerald",  at:2100, c:"#43d98a", img:RW+"5_emerald.png",  rw:{s:"emote", x:3}},
-  {n:"Diamond",  at:3000, c:"#7ccfff", img:RW+"6_diamond.png",  rw:{s:"shirt", x:1}},
-  {n:"Mythic",   at:4200, c:"#ff6a5a", img:RW+"7_mythic.png",   rw:{s:"car",   x:1}},
-  {n:"Apex",     at:5700, c:"#f4f9ff", img:RW+"8_apex.png",     rw:{s:"gun",   x:1}}
+  {n:"Bronze",   at:0,    c:"#e09a52", img:RW+"1_bronze.png",   tk:50},
+  {n:"Silver",   at:300,  c:"#dfe7f0", img:RW+"2_silver.png",   tk:100},
+  {n:"Gold",     at:750,  c:"#ffd21a", img:RW+"3_gold.png",     tk:250},
+  {n:"Platinum", at:1350, c:"#86e8dc", img:RW+"4_platinum.png", tk:500},
+  {n:"Emerald",  at:2100, c:"#43d98a", img:RW+"5_emerald.png",  tk:900},
+  {n:"Diamond",  at:3000, c:"#7ccfff", img:RW+"6_diamond.png",  tk:1500},
+  {n:"Mythic",   at:4200, c:"#ff6a5a", img:RW+"7_mythic.png",   tk:2500},
+  {n:"Apex",     at:5700, c:"#f4f9ff", img:RW+"8_apex.png",     tk:5000}
 ];
 function rankOf(rp, kills){
   rp = Math.max(0, Number(rp) || 0); kills = Math.max(0, Number(kills) || 0);
@@ -943,11 +1067,24 @@ function rkPlaceholder(i){
   return '<svg viewBox="0 0 120 120" aria-hidden="true"><path d="M60 14 L94 30 V62 C94 84 78 98 60 108 C42 98 26 84 26 62 V30 Z" fill="' + c + '" fill-opacity=".08" stroke="' + c + '" stroke-opacity=".6" stroke-width="2.5" stroke-dasharray="6 5"/>' +
     '<g fill="none" stroke="' + c + '" stroke-opacity=".7" stroke-width="3" stroke-linejoin="round"><rect x="44" y="44" width="32" height="26" rx="3"/><path d="M44 64l10-9 8 7 6-5 8 7"/></g><circle cx="68" cy="52" r="3" fill="' + c + '" fill-opacity=".7"/></svg>';
 }
-function rkImgErr(el, i){ var d = document.createElement("div"); d.innerHTML = rkPlaceholder(i); el.replaceWith(d.firstChild); }
+function rkImgErr(el, i){
+  var n = Number(el.getAttribute("data-r") || 0);
+  if(n < 2){                       // one dropped request must not leave the placeholder: try the picture again first
+    el.setAttribute("data-r", n + 1);
+    setTimeout(function(){ if(el.isConnected){ el.classList.add("imgl"); el.src = assetUrl(RANKS[i].img) + "?r=" + (n + 1); } }, 700 * (n + 1));
+    return;
+  }
+  var d = document.createElement("div"); d.innerHTML = rkPlaceholder(i); el.replaceWith(d.firstChild);
+}
+// load every rank picture (and the RP logo) once up front so the page reuses the cached copies
+RANKS.forEach(function(t){ if(t.img){ var w = new Image(); w.src = assetUrl(t.img); } });
+(function(){ var w = new Image(); w.src = assetUrl(RW + "rp.png"); })();
+// lights up the box behind a rank picture in that rank's colour (the pictures are see-through, so the light shows through)
+function rkGlow(el, i){ el.style.setProperty("--g", RANKS[i].c); el.classList.add("rkglow"); return el; }
 function emblem(i){
   var T = RANKS[i];
   if(!T.img) return rkPlaceholder(i);
-  return '<img src="' + assetUrl(T.img) + '" alt="' + T.n + '" onerror="rkImgErr(this,' + i + ')">';
+  return '<img class="imgl" src="' + assetUrl(T.img) + '" alt="' + T.n + '" onload="this.classList.remove(\'imgl\')" onerror="rkImgErr(this,' + i + ')">';
 }
 var ICO = {
   chevup:'<svg class="ic" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
@@ -974,6 +1111,8 @@ function renderProfile(){
   var L = LOBBY, n = $("#tpl-profile").content.cloneNode(true);
   var modes = n.querySelector(".modes");
   var lobby = n.querySelector(".lobby");
+  var rpi = n.querySelector(".rpico");               // the RP ticket logo lives next to the rank pictures: images/ranks/rp.png
+  if(rpi){ imgSkel(rpi); rpi.src = assetUrl(RW + "rp.png"); }
   function paintRP(){
     var e = lobby.querySelector(".rkrpv"), m = lobby.querySelector(".rktab");
     if(e) e.textContent = fmt(L.rp) + " RP";
@@ -986,7 +1125,7 @@ function renderProfile(){
 
   function picEl(it, sym){
     var p = document.createElement("span"); p.className = "pic";
-    if(it.img){ var im = document.createElement("img"); im.alt = ""; im.src = it.img; p.appendChild(im); }
+    if(it.img){ var im = imgSkel(document.createElement("img")); im.alt = ""; im.src = it.img; p.appendChild(im); }
     else p.innerHTML = '<svg><use href="#s-' + sym + '" width="100%" height="100%"/></svg>';
     return p;
   }
@@ -1001,13 +1140,14 @@ function renderProfile(){
   // grid of the SVG badges from R2; click one to pick it, click it again to clear. onPick gets the path or null.
   function badgePicker(current, onPick){
     var box = lbMk("div", "bpick"), cur = current || null, btns = [];
+    for(var sk = 0; sk < 8; sk++) box.appendChild(lbMk("div", "bpk skel"));
     loadClanBadges().then(function(list){
       box.innerHTML = "";
       if(!list.length){ box.className = "cnote"; box.textContent = "No badges available yet."; return; }
       list.forEach(function(path){
         var b = lbMk("button", "bpk" + (path === cur ? " on" : "")); b.type = "button";
         b.title = path.replace(CLAN_BADGE_DIR, "").replace(/\.svg$/, "");
-        var im = document.createElement("img"); im.alt = ""; im.src = assetUrl(path);
+        var im = imgSkel(document.createElement("img")); im.alt = ""; im.src = assetUrl(path);
         im.onerror = function(){ b.remove(); };            // a file that is missing from the bucket just disappears
         b.appendChild(im);
         b.addEventListener("click", function(){
@@ -1397,7 +1537,7 @@ function renderProfile(){
     if(it.t) art.appendChild(lbMk("span", "pktag", it.t));
     var url = it.img || "";
     if(url && IMG_DONE[url] !== false){
-      var pim = document.createElement("img"); pim.alt = ""; pim.src = url;
+      var pim = imgSkel(document.createElement("img")); pim.alt = ""; pim.src = url;
       pim.onerror = function(){ IMG_DONE[url] = false; pim.remove(); art.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24"><use href="#s-pack" width="100%" height="100%"/></svg>'); };
       art.appendChild(pim);
     } else art.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24"><use href="#s-pack" width="100%" height="100%"/></svg>');
@@ -1448,7 +1588,7 @@ function renderProfile(){
     var btns = groups.map(function(x){
       var b = lbMk("button", "pgroup"); b.type = "button";
       var ic = lbMk("span", "gi");
-      if(x.g.img){ var gim = document.createElement("img"); gim.alt = ""; gim.src = x.g.img; ic.appendChild(gim); }
+      if(x.g.img){ var gim = imgSkel(document.createElement("img")); gim.alt = ""; gim.src = x.g.img; ic.appendChild(gim); }
       else ic.innerHTML = '<svg viewBox="0 0 24 24"><use href="#s-pack" width="100%" height="100%"/></svg>';
       b.appendChild(ic); b.appendChild(lbMk("span", "gn", x.g.n)); b.appendChild(lbMk("em", "", String(x.list.length)));
       b.addEventListener("click", function(){ packSel = x.g.id; draw(); });
@@ -1634,7 +1774,7 @@ function renderProfile(){
           '<div class="pcrk"><div class="pcem"></div><b class="pcrn"></b><div class="pcst"></div><span class="pcrp"></span></div>' +
           '<div class="pcs">' + ICO.medal + '<b class="pct1"></b><small>Regional</small></div>' +
         '</div>' +
-        '<div class="pcbd"></div><div class="pcw"></div>' +
+        '<div class="pcbd"></div>' +
       '</div>' +
       '<div class="pcrail"><button type="button" class="pced" aria-label="Edit profile">' + ICO.edit + '</button>' +
         '<button type="button" class="pcsh" aria-label="Share profile">' + ICO.share + '</button>' +
@@ -1671,7 +1811,7 @@ function renderProfile(){
       q(".pcuv").textContent = L.uid || "\u2014";
       q(".pclkv").textContent = fmt(L.likes || 0);
       q(".pchs").textContent = fmt(Math.max(L.hs || 0, R.rp));
-      q(".pcem").innerHTML = emblem(R.i);
+      q(".pcem").innerHTML = emblem(R.i); rkGlow(q(".pcem"), R.i);
       q(".pcrn").textContent = R.t.n.toUpperCase();
       q(".pcrp").textContent = fmt(R.rp) + " RP";
       var st = q(".pcst"); st.innerHTML = "";
@@ -1681,17 +1821,6 @@ function renderProfile(){
       var bd = q(".pcbd"); bd.innerHTML = "";
       (L.badges || []).slice(0, 2).forEach(function(t){ bd.appendChild(lbMk("span", "pcb", t)); });
       bd.hidden = !bd.children.length;
-      var wl = q(".pcw"); wl.innerHTML = "";
-      var ws = (L.items.weapons || []).slice();
-      if(eq.weapons) ws = [eq.weapons].concat(ws.filter(function(x){ return x !== eq.weapons; }));
-      for(var k = 0; k < 2; k++){
-        var w = ws[k], slot = lbMk("div", "pcwp" + (w ? "" : " e"));
-        var u = w && w.img ? assetUrl(w.img) : "";
-        if(w){ slot.style.setProperty("--c", w.c || "#ffd21a"); slot.title = w.n; }
-        if(u){ var im = document.createElement("img"); im.alt = w.n; im.src = u; slot.appendChild(im); }
-        else slot.innerHTML = '<svg><use href="#s-gun" width="100%" height="100%"/></svg>';
-        wl.appendChild(slot);
-      }
     };
     return api;
   }
@@ -1703,16 +1832,58 @@ function renderProfile(){
     b.addEventListener("click", function(){ rkSub = "main"; view(); });
     return b;
   }
-  function rkRw(t){
-    var rw = lbMk("div", "rgrw");
-    rw.innerHTML = '<svg><use href="#s-' + t.rw.s + '" width="100%" height="100%"/></svg>' + (t.rw.x > 1 ? '<em>x' + t.rw.x + '</em>' : "");
+  // reward chip for a rank: lock = not reached, can = tap to claim, got = claimed
+  function rwState(i){
+    if(i > rankOf(L.rp, L.kills).i) return "lock";
+    return RANK_CLAIMS && RANK_CLAIMS[i] ? "got" : "can";   // if the claims list could not load, the server still refuses a repeat claim
+  }
+  // pays one rank reward. Returns {ok:true} or {error:"..."} (the congratulations box shows the error)
+  async function claimRank(i){
+    var res = await clanRpc("claim_rank_reward", {p_rank:i});
+    if(res.error){
+      if(/already claimed/i.test(res.error)){ RANK_CLAIMS = RANK_CLAIMS || {}; RANK_CLAIMS[i] = true; }
+      if(res.code === "PGRST202" || res.code === "42883") res.error = "Rewards are not available yet.";
+      return res;
+    }
+    RANK_CLAIMS = RANK_CLAIMS || {}; RANK_CLAIMS[i] = true;
+    var d = res.data || {};
+    if(d.balance != null) window.setProfile({tokens: Number(d.balance)});
+    // game.js already listens for "shop-balance": it updates the HUD coin counter and tells the server to re-read the balance
+    if(Number.isFinite(Number(d.balance))){ try{ parent.postMessage({type: "shop-balance", coins: Number(d.balance)}, "*"); }catch(e){} }
+    return {ok:true};
+  }
+  // the congratulations box for one or several rank rewards
+  function rankClaimModal(idxs){
+    var one = idxs.length === 1, total = idxs.reduce(function(a, i){ return a + RANKS[i].tk; }, 0);
+    return claimModal({
+      title: "CONGRATULATIONS!",
+      sub: one ? "You reached " + RANKS[idxs[0]].n : "You reached " + idxs.length + " new ranks",
+      icon: '<i class="coin"></i>', amount: total, unit: "TOKENS",
+      note: one ? RANKS[idxs[0]].n + " rank reward" : "Rank rewards",
+      doneTitle: "REWARD CLAIMED!",
+      onClaim: async function(){
+        for(var k = 0; k < idxs.length; k++){ var r = await claimRank(idxs[k]); if(r.error) return r; }
+        return {ok:true};
+      }
+    }).then(function(ok){ view(); return ok; });
+  }
+  function rkRw(t, i){
+    var st = rwState(i), rw = lbMk("div", "rgrw " + st);
+    rw.innerHTML = '<i class="coin"></i><b>' + fmt(t.tk) + '</b>';
+    rw.title = st === "can" ? "Claim " + fmt(t.tk) + " tokens" : st === "got" ? "Claimed" : "Reach " + t.n + " to claim";
+    if(st === "can"){
+      rw.tabIndex = 0; rw.setAttribute("role", "button");
+      rw.addEventListener("click", function(){ rankClaimModal([i]); });
+      rw.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); rankClaimModal([i]); } });
+    }
     return rw;
   }
+  function claimable(){ return RANKS.map(function(t, i){ return i; }).filter(function(i){ return rwState(i) === "can"; }); }
   function rkAll(){
     var R = rankOf(L.rp, L.kills), wrap = lbMk("div", "cv");
     wrap.appendChild(rkBack("Ranks"));
     var head = lbMk("div", "rkhead"), em = lbMk("div", "rkem"), tx = lbMk("div", "rkti");
-    em.innerHTML = emblem(R.i);
+    em.innerHTML = emblem(R.i); rkGlow(em, R.i);
     var nm = lbMk("div", "rkname", R.label); nm.style.color = R.t.c;
     var bar = lbMk("div", "bar2 rkbar"), fill = document.createElement("i"); fill.style.width = R.pct + "%"; bar.appendChild(fill);
     tx.appendChild(nm);
@@ -1720,17 +1891,29 @@ function renderProfile(){
     tx.appendChild(bar);
     tx.appendChild(lbMk("div", "nsub", R.gated ? fmt(Math.max(0, APEX_KILLS[0] - R.kills)) + " kills to Apex" : R.byKills ? (R.dSpan ? fmt(Math.max(0, R.dSpan - R.dInto)) + " kills to Apex " + (R.stars + 1) : "Highest rank reached") : R.next ? fmt(R.next.at - R.rp) + " RP to " + R.next.n : "Highest rank reached"));
     head.appendChild(em); head.appendChild(tx); wrap.appendChild(head);
+    var todo = claimable();
+    if(todo.length){
+      var sum = todo.reduce(function(a, i){ return a + RANKS[i].tk; }, 0);
+      var ca = lbMk("button", "eqbtn rkcall", "Claim all (" + todo.length + ")  +" + fmt(sum) + " tokens"); ca.type = "button";
+      ca.addEventListener("click", function(){ rankClaimModal(todo); });
+      wrap.appendChild(ca);
+    }
     wrap.appendChild(lbMk("div", "csec", "ALL RANKS AND REWARDS"));
     RANKS.map(function(t, i){ return i; }).reverse().forEach(function(i){
       var t = RANKS[i], nx = RANKS[i + 1];
       var row = lbMk("div", "rkrow" + (i === R.i ? " cur" : i > R.i ? " lk" : ""));
-      var ic = lbMk("div", "rkic"); ic.innerHTML = emblem(i);
+      var ic = lbMk("div", "rkic"); ic.innerHTML = emblem(i); rkGlow(ic, i);
       var mid2 = lbMk("div", "");
       var n2 = lbMk("div", "nm", t.n); n2.style.color = t.c;
       mid2.appendChild(n2);
       mid2.appendChild(lbMk("div", "nsub", nx ? fmt(t.at) + " \u2013 " + fmt(nx.at - 1) + " RP" : fmt(t.at) + "+ RP"));
-      row.appendChild(ic); row.appendChild(mid2); row.appendChild(rkRw(t));
-      row.appendChild(lbMk("div", "rkst", i === R.i ? "CURRENT" : i < R.i ? "REACHED" : "LOCKED"));
+      row.appendChild(ic); row.appendChild(mid2); row.appendChild(rkRw(t, i));
+      var stt = rwState(i), cell;
+      if(stt === "can"){
+        cell = lbMk("button", "rqb rkclaim", "Claim"); cell.type = "button";
+        cell.addEventListener("click", function(){ rankClaimModal([i]); });
+      } else cell = lbMk("div", "rkst", stt === "got" ? "CLAIMED" : i === R.i ? "CURRENT" : i < R.i ? "REACHED" : "LOCKED");
+      row.appendChild(cell);
       wrap.appendChild(row);
     });
     return wrap;
@@ -1749,7 +1932,9 @@ function renderProfile(){
     wrap.appendChild(lbMk("div", "rgnote", kind === "log" ? "No matches yet. Your fights will show up here once you start playing." : "More stats will show up here once you start fighting."));
     return wrap;
   }
+  var __claimsTry = 0;
   function ranksView(){
+    if(!RANK_CLAIMS && Date.now() - __claimsTry > 8000){ __claimsTry = Date.now(); loadRankClaims().then(function(){ if(RANK_CLAIMS) view(); }); }
     if(rkSub === "all") return rkAll();
     if(rkSub === "log" || rkSub === "stats") return rkEmpty(rkSub);
     var R = rankOf(L.rp, L.kills), root = lbMk("div", "rg");
@@ -1764,9 +1949,9 @@ function renderProfile(){
     RANKS.map(function(t, i){ return i; }).reverse().forEach(function(i){
       var t = RANKS[i], row = lbMk("div", "rgrow" + (i === R.i ? " cur" : i < R.i ? " done" : ""));
       var nd = lbMk("div", "rgn"); nd.appendChild(document.createElement("i"));
-      var rk = lbMk("div", "rgrk"), ic = lbMk("div", "rgic"); ic.innerHTML = emblem(i);
+      var rk = lbMk("div", "rgrk"), ic = lbMk("div", "rgic"); ic.innerHTML = emblem(i); rkGlow(ic, i);
       rk.appendChild(ic); rk.appendChild(lbMk("span", "", t.n));
-      row.appendChild(rkRw(t)); row.appendChild(nd); row.appendChild(rk); ld.appendChild(row);
+      row.appendChild(rkRw(t, i)); row.appendChild(nd); row.appendChild(rk); ld.appendChild(row);
     });
     up.addEventListener("click", function(){ ld.scrollBy({top: -80, behavior: "smooth"}); });
     var all = lbMk("button", "rgall", "View all"); all.type = "button"; all.insertAdjacentHTML("beforeend", ICO.dbl);
@@ -1779,7 +1964,7 @@ function renderProfile(){
     cen.appendChild(ps.box);
     if(R.next){
       var nc = lbMk("div", "rgmc"), ne = lbMk("div", "rgme");
-      ne.innerHTML = emblem(R.i + 1);
+      ne.innerHTML = emblem(R.i + 1); rkGlow(ne, R.i + 1);
       nc.appendChild(lbMk("small", "", "Next rank")); nc.appendChild(ne);
       var ch = document.createElement("span"); ch.innerHTML = ICO.dup; nc.appendChild(ch.firstChild);
       mini.appendChild(nc);
@@ -1796,7 +1981,7 @@ function renderProfile(){
     // right: current rank panel
     var pan = lbMk("div", "rgp"); pan.style.setProperty("--rk", R.t.c);
     pan.appendChild(lbMk("div", "rgpn", R.label));
-    var pe = lbMk("div", "rgpe"); pe.innerHTML = emblem(R.i); pan.appendChild(pe);
+    var pe = lbMk("div", "rgpe"); pe.innerHTML = emblem(R.i); rkGlow(pe, R.i); pan.appendChild(pe);
     var pr = lbMk("div", "rgpr");
     pr.appendChild(lbMk("b", "", fmt(Math.floor(R.dInto))));
     pr.appendChild(document.createTextNode(R.byKills ? (R.dSpan ? " / " + fmt(Math.round(R.dSpan)) + " kills" : " kills") : R.next ? " / " + fmt(Math.round(R.dSpan)) + " RP" : " RP"));
@@ -1825,6 +2010,7 @@ function renderProfile(){
      ["Match log", "log", function(){ rkSub = "log"; view(); }],
      ["Season stats", "chart", function(){ rkSub = "stats"; view(); }]].forEach(function(x){
       var b = lbMk("button", "rgb"); b.type = "button"; b.innerHTML = ICO[x[1]]; b.appendChild(lbMk("span", "", x[0]));
+      if(x[0] === "Rewards" && claimable().length) b.appendChild(lbMk("i", "rgdot"));
       b.addEventListener("click", x[2]); rail.appendChild(b);
     });
 
@@ -1868,6 +2054,17 @@ renderProfile();
 
 // load the signed-in player's real data from Supabase (the client is created in main.js)
 // owned weapons for the signed-in player (RLS limits this to their own rows)
+// which rank rewards this player already claimed (RLS limits the rows to their own)
+async function loadRankClaims(){
+  try{
+    var sb = parent.sb; if(!sb) return;
+    var ses = await getLiveSession(); if(!ses) return;
+    var r = await sb.from("rank_reward_claims").select("rank_index").eq("user_id", ses.user.id);
+    if(r.error) return;                      // table not created yet: rewards stay locked
+    var m = {}; (r.data || []).forEach(function(x){ m[x.rank_index] = true; });
+    RANK_CLAIMS = m;
+  }catch(e){}
+}
 async function loadWeapons(){
   try{
     var sb = parent.sb; if(!sb) return;
@@ -2044,7 +2241,7 @@ async function loadMyProfile(){
                     .eq("id", ses.user.id).single();   // own row only, so .single() never sees many rows
     if(r.error || !r.data){ if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); return; }
     var nm = String(r.data.username).toUpperCase(), lv = Number(r.data.level) || 1, uid = String(r.data.uid);
-    if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadPacks(), syncMyClan()]);
+    if(firstLoad) await Promise.all([loadBoards(), loadWeapons(), loadPacks(), syncMyClan(), loadRankClaims()]);
     else if(await syncMyClan() && !(document.activeElement && document.activeElement.tagName === "INPUT") && window.refreshProfile) window.refreshProfile();
     if(firstLoad) await syncEmotes(true); else syncEmotes();
     PLAYERS.forEach(function(p){ p.isMe = p.uid === uid; });

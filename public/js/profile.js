@@ -89,6 +89,7 @@
   function openProfile() {
     if (isOpen) return;
     isOpen = true;
+    window.dispatchEvent(new Event('profile-open'));
     frame.classList.add('open');
     if (!loaded) {
       // the loader hides when profile.html says its data is ready (see message listener below),
@@ -99,6 +100,7 @@
     }
   }
   function closeProfile() {
+    window.dispatchEvent(new Event('profile-close'));
     isOpen = false;
     frame.classList.remove('open');
   }

@@ -2378,6 +2378,13 @@ function createWorld() {
       updateGrenade(dt);
       updateCamera(dt);
       tickIntro(dt, camera, Player.group.position, C.K);
+            // intro landing: she must have been in the air during the intro, for a real moment, before touching ground
+      if (!grounded) {
+        if (introActive()) window._introAirT = (window._introAirT || 0) + dt;
+      } else if (!window._introLanded && (window._introAirT || 0) > 0.3) {
+        window._introLanded = true;
+        window.dispatchEvent(new Event("intro-land"));
+      }
       if (document.body.dataset.hud === "battle") {          // minimap: other players as dots
         refreshCamFwd();                        // the camera just moved
         const f = camFwd;
