@@ -33,6 +33,7 @@ import { showKillBanner } from "./killbanner.js";
 import { showKillMarker, prewarmKillMarker } from "./killmarker.js";
 import * as Grenade from "./grenade.js";
 import { createGroundItem, renderPickupIcon } from "./pickups.js";   // dropped packs lying in the world + the grenade picture for the menu
+import { loadGameSfx, playSfx, loopSfx } from "./gamesfx.js";
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
 import { startTunnel, tunnelActive } from "./tunnel.js";   // wormhole ride while a planet loads
 import { initSpectate, onSpectate, stopSpectate, spectating, spectateFocus, spectateTarget, updateSpectateCamera } from "./spectate.js";
@@ -296,6 +297,19 @@ function removeRemotePortal(id, animate = false) {
 function showRemotePortal(m) {
   removeRemotePortal(m.id);
   remotePortals[m.id] = buildPortal(m.x, m.baseY, m.z, m.f, m.dest);
+}
+// the portal hum: loud next to any open portal, fading out as you walk away
+const PORTAL_HEAR_NEAR = 4, PORTAL_HEAR_FAR = 30;   // metres: full volume inside NEAR, silent beyond FAR
+function tickPortalSound() {
+  let best = Infinity;
+  const at = Player.group && (spectateFocus() || Player.group.position);
+  if (at && !tunnelActive()) {
+    const check = p => { if (p) best = Math.min(best, Math.hypot(p.root.position.x - at.x, p.root.position.z - at.z)); };
+    check(floorPortal);
+    check(arrivalRing);
+    for (const id in remotePortals) check(remotePortals[id]);
+  }
+  loopSfx("portal_idle", Math.max(0, Math.min(1, (PORTAL_HEAR_FAR - best) / (PORTAL_HEAR_FAR - PORTAL_HEAR_NEAR))));
 }
 function tickRemotePortals() {
   const y = Math.sin(performance.now() / 600) * 0.08;   // same gentle float as mine
@@ -786,6 +800,7 @@ if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id), myBullet);
   if (msg.type === "hit" && msg.id !== myId && myBullet && msg.dmg > 0) showDamage(msg.dmg, msg.zone);
   if (msg.type === "hit" && msg.id !== myId && myBullet) showHpBar(msg.id, msg.hp / (msg.maxHp || 100));   // health bar only on players I shoot
+  if (msg.type === "kill_reward") playSfx("kill");   // plays together with the announcer line
   if (msg.type === "kill_reward") showKillBanner(msg);   // first blood logo / kill banner + RP earned
   // my bullet hit someone: show the marker for the body part (the server tells us the zone)
   if (msg.type === "hit" && msg.by === myId && msg.kind === "bullet") showHitMarker(msg.zone);
@@ -828,6 +843,7 @@ if (msg.type === "loot") {
 }
 
 if (msg.type === "claim") {
+  if (msg.by === myId) playSfx("coin");   // once per pile, not once per coin
   msg.ids.forEach((id, i) => {
     const c = lootCoins.get(id);
     if (c) { c.state = "wait"; c.by = msg.by; c.wait = i * 0.04; c.speed = 8; }
@@ -2021,7 +2037,8 @@ async function loadWorld() {
   await Promise.all([
     Physics.initPhysics(),
     Player.loadCharacter(scene),
-    Announcer.loadAnnouncer()      // downloads the battle sfx from R2 (never fails the load)
+    Announcer.loadAnnouncer(),     // downloads the battle sfx from R2 (never fails the load)
+    loadGameSfx()                  // kill, coin, portal and tunnel sounds
   ]);
   window.setLoadProgress?.(0.55);
   window.setLoadProgress?.(0.62);
@@ -2184,6 +2201,7 @@ function update(dt) {
   syncNameTags();
   syncNetTags();
   tickRemotePortals();
+  tickPortalSound();
   if (!gliding && pitch < -0.5) pitch += (-0.5 - pitch) * Math.min(1, dt * 4);
   // free look release: ease the camera back to the angle she was running toward
   if (returning) {
@@ -2871,6 +2889,7 @@ function disposeFloorPortal() {
 // ---------------------------------------------------------------
 // called right after she is placed in a new location: put her feet on the ground
 function startArrival() {
+  loopSfx("tunnel", 0);
   const p = Player.group.position;
   const gy = Physics.groundBelow(p.x, p.y + 2, p.z);
   spawn.set(p.x, (gy === null ? p.y : gy) + 0.1, p.z);
@@ -2990,6 +3009,7 @@ function tickArrivalRing(dt) {
 
 function enterTunnel() {
   zoneArrived = false;
+  loopSfx("tunnel", 1);   // repeats until she lands (startArrival)
   disposeArrivalRing();
   joyX = joyY = 0;
   firing = false;
@@ -3016,6 +3036,7 @@ function onZoneArrive() {
 window.addEventListener("message", e => {
   if (e.data === "portal-close") portalFrame.classList.remove("show");
   if (e.data && e.data.type === "portal-enter") {
+    playSfx("portal_start");
     portalFrame.classList.remove("show");
     spawnFloorPortal(e.data.id);
   }

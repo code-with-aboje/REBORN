@@ -241,6 +241,7 @@ img.imgl{background:linear-gradient(100deg,#1a160c 30%,rgba(255,210,26,.18) 50%,
 .pcg{flex:none;padding:6px 22px 6px 12px;font:900 italic 22px/1 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--gold);background:linear-gradient(90deg,rgba(255,210,26,.22),rgba(255,210,26,.04));clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
 .pcc{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 12px;font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase}
 .pcc svg{width:18px;height:18px;flex:none;color:var(--gold)}
+.pcc img{width:24px;height:24px;flex:none;object-fit:contain}
 .pcc b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:800}
 .pcset{flex:none;display:grid;place-items:center;padding:6px 10px;background:none;border:0;color:var(--mute);cursor:pointer}
 .pcset:hover{color:var(--gold)}
@@ -563,7 +564,7 @@ async function loadClanBadges(){
   if(out.length) __badgeList = out;
   return out;
 }
-var DC_COLUMN = "coins";   // the profiles column that counts as DC; change it if DC is stored elsewhere
+var DC_COLUMN = "doom_credits";   // the profiles column that counts as DC; change it if DC is stored elsewhere
 
 // returns the live login session, or null. Every Supabase call below waits for this,
 // so nothing is ever sent as "anon" before the login has been restored
@@ -579,7 +580,7 @@ async function loadBoards(){
   try{
     var sb = parent.sb; if(!sb) return;
     if(!(await getLiveSession())) return;   // not logged in (yet): don't query
-    var pr = await sb.from("profiles").select("uid, username, level, " + DC_COLUMN)
+    var pr = await sb.from("leaderboard").select("uid, username, level, " + DC_COLUMN)
                      .order(DC_COLUMN, {ascending:false}).limit(100);
     if(!pr.error && pr.data) PLAYERS = pr.data.map(function(p){
       return { uid: String(p.uid), n: String(p.username).toUpperCase(), lvl: Number(p.level) || 1,
@@ -601,11 +602,34 @@ async function loadBoards(){
 async function clanRpc(fn, args){
   try{
     var sb = parent.sb; if(!sb) return {error:"Not connected."};
+    // the login is restored a moment after the page loads: wait for it instead of failing at once.
+    // (No manual refreshSession here: supabase-js refreshes by itself, and refreshing from several
+    // places at once can invalidate the login.)
+    var ses = await getLiveSession();
+    for(var i = 0; !ses && i < 12; i++){ await new Promise(function(r){ setTimeout(r, 300); }); ses = await getLiveSession(); }
+    if(!ses) return {error:"Not logged in yet. Wait a moment and try again.", code:"no_session"};
     var r = await sb.rpc(fn, args || {});
+    if(r.error && r.error.code === "42501"){          // went out as anon: wait a second and try once more
+      await new Promise(function(x){ setTimeout(x, 1000); });
+      if(await getLiveSession()) r = await sb.rpc(fn, args || {});
+    }
     if(r.error){ console.error(fn + " failed", r.error); return {error:"Something went wrong. Try again.", code:r.error.code}; }
     if(r.data && r.data.error) return {error:String(r.data.error)};
     return {ok:true, data:r.data};
   }catch(e){ return {error:"Could not reach the server."}; }
+}
+// join requests and invites. Returns true when the list changed.
+var CLAN_INBOX = [], __inboxSig = "[]";
+async function loadClanInbox(){
+  try{
+    var sb = parent.sb; if(!sb) return false;
+    if(!(await getLiveSession())) return false;
+    var r = await sb.rpc("my_clan_inbox");
+    if(r.error) return false;
+    var sig = JSON.stringify(r.data || []), changed = sig !== __inboxSig;
+    __inboxSig = sig; CLAN_INBOX = r.data || [];
+    return changed;
+  }catch(e){ return false; }
 }
 // loads the clan the signed-in player is in (roster, scores, leader). Returns true when it changed.
 var __clanSig = "";
@@ -613,6 +637,7 @@ async function syncMyClan(){
   try{
     var sb = parent.sb; if(!sb) return false;
     var ses = await getLiveSession(); if(!ses) return false;
+    var inboxChanged = await loadClanInbox();
     var mm = await sb.from("clan_members").select("clan_id").eq("user_id", ses.user.id).maybeSingle();
     if(mm.error) return false;                       // keep what is on screen
     var mine = null;
@@ -622,7 +647,7 @@ async function syncMyClan(){
       var mr = await sb.from("clan_members").select("user_id, joined_at").eq("clan_id", mm.data.clan_id).order("joined_at");
       if(cr.error || !cr.data || mr.error) return false;
       var ids = (mr.data || []).map(function(x){ return x.user_id; });
-      var pr = await sb.from("profiles").select("id, uid, username, level, " + DC_COLUMN).in("id", ids);
+      var pr = await sb.from("leaderboard").select("id, uid, username, level, " + DC_COLUMN).in("id", ids);
       var pm = {}; ((pr.data) || []).forEach(function(p){ pm[p.id] = p; });
       var members = ids.map(function(id){
         var p = pm[id] || {};
@@ -637,7 +662,7 @@ async function syncMyClan(){
     var sig = JSON.stringify(mine), changed = sig !== __clanSig;
     __clanSig = sig;
     if(changed && window.clanSet) window.clanSet(mine);
-    return changed;
+    return changed || inboxChanged;
   }catch(e){ return false; }
 }
 async function clanRefresh(){ await Promise.all([syncMyClan(), loadBoards()]); }
@@ -689,6 +714,7 @@ function claimModal(o){
     if(o.amount != null){ card.appendChild(amt); card.appendChild(unit); }
     if(o.note) card.appendChild(note);
     card.appendChild(err); card.appendChild(row); ov.appendChild(card); document.body.appendChild(ov);
+    if(window.uiSfx) window.uiSfx("gifts");
 
     var target = Number(o.amount) || 0, t0 = performance.now();      // the number counts up
     (function tick(t){
@@ -1130,12 +1156,18 @@ function renderProfile(){
     return p;
   }
 
-  var MY = {clan:null, req:{}};
+  var MY = {clan:null};
+  var rosterTab = "members";
   var clanTab = "create";
   var cardApi = null;
   function setClanLabel(){ if(cardApi) cardApi.paint(); }
   // called by syncMyClan() whenever the database says your clan changed
-  window.clanSet = function(c){ MY.clan = c; setClanLabel(); };
+  var clanRepaint = null;   // repaints the clan tab that is on screen
+  window.clanSet = function(c){
+    var moved = (MY.clan && MY.clan.id) !== (c && c.id);
+    MY.clan = c; setClanLabel();
+    if(moved && clanRepaint) clanRepaint();
+  };
 
   // grid of the SVG badges from R2; click one to pick it, click it again to clear. onPick gets the path or null.
   function badgePicker(current, onPick){
@@ -1161,6 +1193,15 @@ function renderProfile(){
     return box;
   }
 
+  async function clanPoll(){
+    if(document.hidden || !(document.body.clientWidth > 0)) return;
+    var typing = document.activeElement && document.activeElement.tagName === "INPUT";
+    if(typing) return;
+    if(await syncMyClan() && clanRepaint) clanRepaint();
+  }
+  setInterval(clanPoll, 5000);
+  window.addEventListener("message", function(e){ if(e.data && e.data.type === "clanChanged") clanRefresh().then(function(){ if(clanRepaint) clanRepaint(); }); });
+
   function clanView(){
     var wrap = lbMk("div", "cv");
     function paint(){
@@ -1176,6 +1217,7 @@ function renderProfile(){
       wrap.appendChild(tabs);
       if(clanTab === "create") createForm(wrap, paint); else findClans(wrap);
     }
+    clanRepaint = paint;
     paint();
     return wrap;
   }
@@ -1204,6 +1246,10 @@ function renderProfile(){
       var res = await clanRpc("create_clan", {p_name:nm, p_tag:tg, p_badge:picked});
       if(res.error){ btn.disabled = false; note.className = "cnote err"; note.textContent = res.error; return; }
       await clanRefresh();
+      for(var t = 0; t < 3 && !MY.clan; t++){
+        await new Promise(function(ok){ setTimeout(ok, 700); });
+        __clanSig = ""; await syncMyClan();
+      }
       uxToast("Clan created.");
       paint();
     });
@@ -1231,11 +1277,18 @@ function renderProfile(){
         tx.appendChild(lbMk("div", "nm", c.n));
         tx.appendChild(lbMk("div", "nsub", c.tag + " \u00b7 LV " + clanLevelInfo(c.kills).lv + " \u00b7 " + c.members + " members \u00b7 rank #" + (CLANS.indexOf(c) + 1)));
         r.appendChild(tx);
-        var b = lbMk("button", "rqb" + (MY.req[c.n] ? " on" : ""), MY.req[c.n] ? "Requested" : "Request");
-        b.addEventListener("click", function(){
-          MY.req[c.n] = !MY.req[c.n];
-          b.textContent = MY.req[c.n] ? "Requested" : "Request";
-          b.classList.toggle("on", !!MY.req[c.n]);
+        var sent = CLAN_INBOX.some(function(x){ return x.dir === "out" && x.clan_id === c.id; });
+        var b = lbMk("button", "rqb" + (sent ? " on" : ""), sent ? "Requested" : "Request");
+        b.addEventListener("click", async function(){
+          var was = b.classList.contains("on");
+          b.disabled = true;
+          var res = await clanRpc(was ? "cancel_clan_request" : "request_join_clan", {p_clan:c.id});
+          b.disabled = false;
+          if(res.error){ uxToast(res.error, true); return; }
+          b.textContent = was ? "Request" : "Requested";
+          b.classList.toggle("on", !was);
+          loadClanInbox();
+          uxToast(was ? "Request cancelled." : "Request sent.");
         });
         r.appendChild(b);
         list.appendChild(r);
@@ -1302,8 +1355,43 @@ function renderProfile(){
     window.clanExtraSlot = extra;
 
     // roster with each player's score; the leader gets a remove button on everyone else
-    side.appendChild(lbMk("div", "csec", "MEMBERS"));
-    C.members.forEach(function(m){
+    var reqs = C.isLeader ? CLAN_INBOX.filter(function(x){ return x.dir === "in" && x.kind === "request" && x.clan_id === C.id; }) : [];
+    if(!C.isLeader) rosterTab = "members";
+    if(C.isLeader){
+      var rt = lbMk("div", "lbtabs");
+      [["members", "Members (" + C.members.length + ")"], ["requests", "Requests (" + reqs.length + ")"]].forEach(function(t){
+        var tb = lbMk("button", "lbtb" + (rosterTab === t[0] ? " on" : ""), t[1]);
+        tb.addEventListener("click", function(){ rosterTab = t[0]; paint(); });
+        rt.appendChild(tb);
+      });
+      side.appendChild(rt);
+    } else side.appendChild(lbMk("div", "csec", "MEMBERS"));
+
+    if(rosterTab === "requests"){
+      if(!reqs.length) side.appendChild(lbMk("div", "nsub", "No requests yet."));
+      reqs.forEach(function(q){
+        var r = lbMk("div", "crow"), name = String(q.username || "Player").toUpperCase();
+        r.appendChild(lbMk("div", "av", name.charAt(0)));
+        var tx = lbMk("div"); tx.style.minWidth = "0";
+        tx.appendChild(lbMk("div", "nm", name));
+        tx.appendChild(lbMk("div", "nsub", "Level " + q.level + " \u00b7 UID " + q.uid));
+        r.appendChild(tx);
+        var end = lbMk("div", "cend");
+        [["Accept", true, "on"], ["Decline", false, "danger"]].forEach(function(o){
+          var b = lbMk("button", "rqb " + o[2], o[0]);
+          b.addEventListener("click", async function(){
+            b.disabled = true;
+            var res = await clanRpc("answer_clan_request", {p_id:q.id, p_accept:o[1]});
+            if(res.error) uxToast(res.error, true);
+            else uxToast(o[1] ? name + " joined the clan." : "Request declined.");
+            await clanRefresh(); paint();
+          });
+          end.appendChild(b);
+        });
+        r.appendChild(end);
+        side.appendChild(r);
+      });
+    } else C.members.forEach(function(m){
       var r = lbMk("div", "crow");
       r.appendChild(lbMk("div", "av", m.n.charAt(0)));
       var tx = lbMk("div"); tx.style.minWidth = "0";
@@ -1327,10 +1415,10 @@ function renderProfile(){
 
     if(C.isLeader){
       // add a player by username or UID
-      host.appendChild(lbMk("div", "csec", "ADD PLAYER"));
+      host.appendChild(lbMk("div", "csec", "INVITE PLAYER"));
       var row = lbMk("div", "cadd");
       var inv = lbMk("input", "cin"); inv.placeholder = "Player username or UID";
-      var send = lbMk("button", "eqbtn", "Add");
+      var send = lbMk("button", "eqbtn", "Invite");
       row.appendChild(inv); row.appendChild(send);
       var note = lbMk("div", "cnote");
       send.addEventListener("click", async function(){
@@ -1338,26 +1426,28 @@ function renderProfile(){
         note.className = "cnote err";
         if(nm.length < 2){ note.textContent = "Enter a player username or UID."; return; }
         if(full){ note.textContent = "Your clan is full (" + CLAN_MAX + " members)."; return; }
-        send.disabled = true; note.className = "cnote"; note.textContent = "Adding...";
-        var res = await clanRpc("add_clan_member", {p_who:nm});
+        send.disabled = true; note.className = "cnote"; note.textContent = "Sending...";
+        var res = await clanRpc("invite_clan_member", {p_who:nm});
         send.disabled = false;
         if(res.error){ note.className = "cnote err"; note.textContent = res.error; return; }
-        await clanRefresh(); uxToast("Player added to the clan."); paint();
+        inv.value = ""; note.textContent = ""; uxToast("Invite sent.");
       });
       host.appendChild(row); host.appendChild(note);
 
-      // change the clan badge
-      host.appendChild(lbMk("div", "csec", "CLAN BADGE"));
-      var newBadge = C.badge || null;
-      var save = lbMk("button", "eqbtn", "Save badge"); save.disabled = true; save.style.alignSelf = "flex-start";
-      host.appendChild(badgePicker(C.badge, function(p){ newBadge = p; save.disabled = (p || "") === (C.badge || ""); }));
-      save.addEventListener("click", async function(){
-        save.disabled = true;
-        var res = await clanRpc("set_clan_badge", {p_badge:newBadge});
-        if(res.error){ uxToast(res.error, true); save.disabled = false; return; }
-        await clanRefresh(); uxToast("Clan badge updated."); paint();
-      });
-      host.appendChild(save);
+      // the badge can only be picked once: hide the picker after the clan has one
+      if(!C.badge){
+        host.appendChild(lbMk("div", "csec", "CLAN BADGE (YOU CAN ONLY PICK ONCE)"));
+        var newBadge = C.badge || null;
+        var save = lbMk("button", "eqbtn", "Save badge"); save.disabled = true; save.style.alignSelf = "flex-start";
+        host.appendChild(badgePicker(C.badge, function(p){ newBadge = p; save.disabled = (p || "") === (C.badge || ""); }));
+        save.addEventListener("click", async function(){
+          save.disabled = true;
+          var res = await clanRpc("set_clan_badge", {p_badge:newBadge});
+          if(res.error){ uxToast(res.error, true); save.disabled = false; return; }
+          await clanRefresh(); uxToast("Clan badge updated."); paint();
+        });
+        host.appendChild(save);
+      }
 
       var dis = confirmBtn("Disband clan", "Tap again to confirm", "", async function(){
         var res = await clanRpc("disband_clan");
@@ -1806,6 +1896,15 @@ function renderProfile(){
       var R = rankOf(L.rp, L.kills);
       wrap.style.setProperty("--rk", R.t.c);
       q(".pcclan").textContent = MY.clan ? MY.clan.n : "No clan";
+      var pcc = q(".pcc"), old = pcc.querySelector("img"), shield = pcc.querySelector("svg");
+      if(old) old.remove();
+      shield.style.display = "";
+      if(MY.clan && MY.clan.badge){
+        var bi = imgSkel(document.createElement("img")); bi.alt = ""; bi.src = assetUrl(MY.clan.badge);
+        bi.onerror = function(){ bi.remove(); shield.style.display = ""; };   // picture missing: show the shield again
+        shield.style.display = "none";
+        pcc.insertBefore(bi, pcc.firstChild);
+      }
       q(".pclv").textContent = "Lv. " + (L.level || 1);
       q(".pcn").textContent = L.name || "Player";
       q(".pcuv").textContent = L.uid || "\u2014";
@@ -2287,6 +2386,35 @@ function backOrClose(){
 document.querySelector(".pback").addEventListener("click", backOrClose);
 document.querySelector(".rkx").addEventListener("click", closeProfile);
 document.addEventListener("keydown", function(e){ if(e.key === "Escape") backOrClose(); });
+</script>
+<script>
+// click sound on every tap (empty areas too) and the gift sound for rewards. Files are in R2, folder sounds/sfx/
+(function(){
+  var DIR = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/sounds/sfx/";
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return;
+  var ac = new AC(), buf = {}, down = null;
+  var VOL = { click: 1, gifts: 1 };   // loudness: 1 = as recorded, 0.5 = half, 2 = double
+  [["click", "btn_click"], ["gifts", "gifts"]].forEach(function(f){
+    fetch(DIR + f[1] + ".mp3")
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+      .then(function(data){ ac.decodeAudioData(data, function(b){ buf[f[0]] = b; }); })
+      .catch(function(e){ console.warn("sfx: could not load " + f[1], e.message); });
+  });
+  window.uiSfx = function(key){
+    if(ac.state === "suspended") ac.resume().catch(function(){});
+    if(!buf[key]) return;
+    var s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[key]; g.gain.value = VOL[key];
+    s.connect(g); g.connect(ac.destination); s.start();
+  };
+  // a tap = finger down and up in nearly the same spot, so scrolling does not click
+  addEventListener("pointerdown", function(e){ down = {x: e.clientX, y: e.clientY}; }, true);
+  addEventListener("pointercancel", function(){ down = null; }, true);
+  addEventListener("pointerup", function(e){
+    if(down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) window.uiSfx("click");
+    down = null;
+  }, true);
+})();
 </script>
 </body>
 </html>

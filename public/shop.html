@@ -639,6 +639,7 @@ function celebrate(it){
   ov.appendChild(box);
   ov.onclick = function(e){ if(e.target === ov) ov.remove(); };
   document.body.appendChild(ov);
+  if(window.uiSfx) window.uiSfx("gifts");
 }
 
 async function equipItem(it, ov){
@@ -1486,6 +1487,35 @@ var IDLE_URL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/animations/i
   }
   window.EmoPrev = { mount: mount, show: show, replay: replay, clear: clear };
   window.dispatchEvent(new Event("emoprev-ready"));
+})();
+</script>
+<script>
+// click sound on every tap (empty areas too) and the gift sound for rewards. Files are in R2, folder sounds/sfx/
+(function(){
+  var DIR = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/sounds/sfx/";
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return;
+  var ac = new AC(), buf = {}, down = null;
+  var VOL = { click: 3, gifts: 5 };   // loudness: 1 = as recorded, 0.5 = half, 2 = double
+  [["click", "btn_click"], ["gifts", "gifts"]].forEach(function(f){
+    fetch(DIR + f[1] + ".mp3")
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+      .then(function(data){ ac.decodeAudioData(data, function(b){ buf[f[0]] = b; }); })
+      .catch(function(e){ console.warn("sfx: could not load " + f[1], e.message); });
+  });
+  window.uiSfx = function(key){
+    if(ac.state === "suspended") ac.resume().catch(function(){});
+    if(!buf[key]) return;
+    var s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[key]; g.gain.value = VOL[key];
+    s.connect(g); g.connect(ac.destination); s.start();
+  };
+  // a tap = finger down and up in nearly the same spot, so scrolling does not click
+  addEventListener("pointerdown", function(e){ down = {x: e.clientX, y: e.clientY}; }, true);
+  addEventListener("pointercancel", function(){ down = null; }, true);
+  addEventListener("pointerup", function(e){
+    if(down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) window.uiSfx("click");
+    down = null;
+  }, true);
 })();
 </script>
 </body>

@@ -233,7 +233,7 @@
   function saveMail() {
     if (!myUid()) return;
     try {
-      var keep = mails.filter(function (m) { return m.kind !== "invite"; }).slice(0, MAIL_KEEP)
+      var keep = mails.filter(function (m) { return m.kind !== "invite" && m.kind !== "clan"; }).slice(0, MAIL_KEEP)
         .map(function (m) { return { title: m.title, text: m.text, at: m.at, read: m.read }; });
       localStorage.setItem(mailKey(), JSON.stringify(keep));
     } catch (e) {}
@@ -274,7 +274,7 @@
     mailList.textContent = "";
     if (!mails.length) { mailList.appendChild(el("div", "ml-empty", "NO MESSAGES")); return; }
     mails.forEach(function (m) {
-      var card = el("div", "ml-card" + (m.read ? "" : " unread") + (m.kind === "invite" ? " invite" : ""));
+      var card = el("div", "ml-card" + (m.read ? "" : " unread") + (m.kind === "invite" || m.kind === "clan" ? " invite" : ""));
       var top = el("div", "ml-top");
       top.appendChild(el("div", "ml-title", m.title));
       top.appendChild(el("div", "ml-time", ago(m.at)));
@@ -294,6 +294,19 @@
         }
         card.appendChild(act);
       }
+      if (m.kind === "clan") {
+        var cact = el("div", "ml-actions");
+        if (m.state === "pending") {
+          var ok = el("button", "ml-btn ml-yes", "ACCEPT"), nope = el("button", "ml-btn ml-no", "DECLINE");
+          ok.type = nope.type = "button";
+          ok.addEventListener("click", function () { answerClan(m, true); });
+          nope.addEventListener("click", function () { answerClan(m, false); });
+          cact.appendChild(ok); cact.appendChild(nope);
+        } else {
+          cact.appendChild(el("span", "ml-state", { sending: "PLEASE WAIT...", accepted: "ACCEPTED", declined: "DECLINED" }[m.state] || ""));
+        }
+        card.appendChild(cact);
+      }
       mailList.appendChild(card);
     });
   }
@@ -307,6 +320,7 @@
     mails.forEach(function (m) { m.read = true; });         // ...then everything counts as read
     saveMail(); renderBadge();
     checkGifts(true);
+    checkClan(true);
   }
   function closeMail() {
     if (!mailOpen) return;
@@ -318,7 +332,7 @@
   mailClose.addEventListener("click", closeMail);
   mailReadAll.addEventListener("click", function () { mails.forEach(function (m) { m.read = true; }); saveMail(); renderBadge(); renderMail(); });
   mailClear.addEventListener("click", function () {
-    mails = mails.filter(function (m) { return m.kind === "invite" && m.state === "pending"; });   // keep invites still waiting for an answer
+    mails = mails.filter(function (m) { return (m.kind === "invite" || m.kind === "clan") && m.state === "pending"; });   // keep invites still waiting for an answer
     saveMail(); renderBadge(); renderMail();
   });
   document.addEventListener("keydown", function (e) {
@@ -462,6 +476,89 @@
   setInterval(function () { if (!document.hidden) checkGifts(false); }, 30000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) checkGifts(false); });
 
+  // ---------------------------------------------------------------
+  //  CLAN MAIL: join requests (for the leader) and clan invites. They live in the
+  //  database, so they arrive even if the player was offline.
+  // ---------------------------------------------------------------
+  var clanBusy = false, clanAt = 0;
+  function tellPages() {                           // the profile page is in an iframe: make it reload the clan
+    Array.prototype.forEach.call(document.querySelectorAll("iframe"), function (f) {
+      try { f.contentWindow.postMessage({ type: "clanChanged" }, "*"); } catch (e) {}
+    });
+  }
+  // Waits briefly for the login to be restored (it is restored a moment after the page loads),
+  // then calls the database. No manual token refresh: supabase-js refreshes by itself, and
+  // refreshing from several places at once can invalidate the login.
+  function rpcSafe(fn, args) {
+    var sb = window.sb;
+    if (!sb) return Promise.resolve({ error: { message: "Not connected.", code: "no_client" } });
+    function session() {
+      return Promise.resolve(sb.auth.getSession()).then(function (x) {
+        return (x && x.data && x.data.session) || null;
+      }).catch(function () { return null; });
+    }
+    function call() { return Promise.resolve(sb.rpc(fn, args || {})); }
+    function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+    function waitSession(tries) {
+      return session().then(function (s) {
+        if (s || tries <= 0) return s;
+        return wait(300).then(function () { return waitSession(tries - 1); });
+      });
+    }
+    return waitSession(10).then(function (ses) {
+      if (!ses) return { error: { message: "No session yet.", code: "no_session" } };
+      return call().then(function (r) {
+        if (r && r.error && r.error.code === "42501") {      // went out as anon: try once more
+          return wait(1000).then(session).then(function (s2) { return s2 ? call() : r; });
+        }
+        return r;
+      });
+    });
+  }
+  function checkClan(force) {
+    var sb = window.sb;
+    if (clanBusy || !sb || !myUid()) return;
+    if (!force && Date.now() - clanAt < 3000) return;
+    clanBusy = true; clanAt = Date.now();
+    loadMail();
+    rpcSafe("my_clan_inbox").then(function (r) {
+      if (r.error) { console.warn("clan mail:", r.error.message); return; }
+      var list = (r.data || []).filter(function (x) { return x.dir === "in"; });
+      var live = {}, have = {}, fresh = 0;
+      list.forEach(function (x) { live[x.id] = true; });
+      // drop the ones that were cancelled or answered somewhere else
+      mails = mails.filter(function (m) { return !(m.kind === "clan" && m.state === "pending" && !live[m.cid]); });
+      mails.forEach(function (m) { if (m.kind === "clan") have[m.cid] = true; });
+      list.forEach(function (x) {
+        if (have[x.id]) return;
+        var invite = x.kind === "invite";
+        var m = addMail({ kind: "clan", state: "pending",
+          title: invite ? "CLAN INVITE" : "CLAN JOIN REQUEST",
+          text: invite ? "You are invited to join " + x.clan_name + " [" + x.clan_tag + "]."
+                       : x.username + " (Level " + x.level + ") wants to join " + x.clan_name + "." });
+        m.cid = x.id;
+        var t = new Date(x.at).getTime(); if (t) m.at = t;
+        fresh++;
+      });
+      mails.sort(function (a, b) { return b.at - a.at; });
+      renderBadge(); if (mailOpen) renderMail();
+      if (fresh) toast("NEW CLAN MAIL");
+    }).catch(function () {}).then(function () { clanBusy = false; });
+  }
+  function answerClan(m, accept) {
+    m.state = "sending"; renderMail();
+    rpcSafe("answer_clan_request", { p_id: m.cid, p_accept: accept }).then(function (r) {
+      var err = r.error ? (r.error.code === "no_session" ? "Not logged in yet. Try again in a moment." : "Something went wrong. Try again.") : (r.data && r.data.error);
+      if (err) { m.state = "pending"; toast(String(err).toUpperCase()); checkClan(true); }
+      else { m.state = accept ? "accepted" : "declined"; tellPages(); }
+      renderMail();
+    }).catch(function () { m.state = "pending"; toast("NOT CONNECTED"); renderMail(); });
+  }
+  setInterval(function () { if (!document.hidden) checkClan(false); }, 5000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) checkClan(false); });
+  setTimeout(function () { checkClan(true); }, 1500);
+  window.addEventListener("focus", function () { checkClan(false); });
+
   // game.js replaces the socket when it reconnects and fires "game-socket": hook each socket once
   var hooked = typeof WeakSet === "function" ? new WeakSet() : null;
   function hook() {
@@ -472,7 +569,7 @@
   }
   window.addEventListener("game-socket", hook);
   hook();
-  window.addEventListener("profile-ready", function () { loadMail(); checkGifts(true); });   // the player is known now: load saved mail
+  window.addEventListener("profile-ready", function () { loadMail(); checkGifts(true); checkClan(true); });   // the player is known now: load saved mail
 
   // public hooks
   var TeamUp = window.TeamUp = window.TeamUp || {};
