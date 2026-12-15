@@ -13,11 +13,13 @@ let active = null, anim = null;
 
 function build(zone, url) {
   const box = document.createElement("div");
+  box.className = "spec-fx";   // spectate.js keeps elements with this class visible while you spectate
   box.style.cssText =
     "position:fixed;pointer-events:none;z-index:60;overflow:hidden;visibility:hidden;" +
     "transform:translate(-50%,-50%);width:" + SIZE + "px;height:" + SIZE + "px;";
 
   const strip = document.createElement("div");
+  strip.className = "spec-fx";
   strip.style.cssText =
     "width:" + SIZE * FRAMES + "px;height:" + SIZE + "px;will-change:transform;" +
     "background:url(" + url + ") 0 0 / 100% 100% no-repeat;";

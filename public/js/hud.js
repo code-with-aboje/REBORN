@@ -5,8 +5,8 @@
   //  e.g. image: "img/health_pack.png"   (leave "" to show the code)
   // ---------------------------------------------------------------
   const player = {
-    name: null, level: 1, xp: 0,
-    health: 70, maxHealth: 100, energy: 100, maxEnergy: 100,
+    name: null, level: 1, rp: 0, kills: 0,   // the SERVER owns these (rank: see server/ranks.js)
+    health: 200, maxHealth: 200,
     money: null, dc: null,
     strength: 70, speed: 85, defense: 50          // base stats, gear adds on top
   };
@@ -53,25 +53,59 @@
     return amount;
   }
 
+  // ---------------------------------------------------------------
+  //  RANK (RP). The server awards RP and kills, the HUD only shows them.
+  //  This is a copy of RANKS + rankOf() from profile.html: if you change the numbers there
+  //  (and APEX_RP in server/ranks.js) change them here too.
+  //  8 ranks x 3 divisions. Apex needs the RP AND 1,000,000 kills, its 3 divisions come from kills.
+  // ---------------------------------------------------------------
+  const APEX_KILLS = [1000000, 1250000, 1500000];
+  const RANKS = [
+    { n: "Bronze", at: 0 }, { n: "Silver", at: 300 }, { n: "Gold", at: 750 }, { n: "Platinum", at: 1350 },
+    { n: "Emerald", at: 2100 }, { n: "Diamond", at: 3000 }, { n: "Mythic", at: 4200 }, { n: "Apex", at: 5700 }
+  ];
+  function rankOf(rp, kills) {
+    rp = Math.max(0, Number(rp) || 0); kills = Math.max(0, Number(kills) || 0);
+    const last = RANKS.length - 1;
+    let i = 0;
+    for (let k = 0; k < last; k++) if (rp >= RANKS[k].at) i = k;
+    if (rp >= RANKS[last].at && kills >= APEX_KILLS[0]) {                    // APEX: RP + 1M kills
+      const a = kills >= APEX_KILLS[2] ? 2 : kills >= APEX_KILLS[1] ? 1 : 0, nk = APEX_KILLS[a + 1];
+      return { label: "APEX " + (a + 1), pct: nk ? (kills - APEX_KILLS[a]) / (nk - APEX_KILLS[a]) : 1,
+               num: nk ? kills.toLocaleString() + " / " + nk.toLocaleString() + " KILLS" : kills.toLocaleString() + " KILLS",
+               next: nk ? (nk - kills).toLocaleString() + " KILLS TO APEX " + (a + 2) : "HIGHEST RANK REACHED" };
+    }
+    const t = RANKS[i], nx = RANKS[i + 1], span = nx.at - t.at;
+    const into = Math.min(rp - t.at, span - 1);                              // held below the next rank
+    const dSpan = span / 3, d = Math.min(2, Math.floor(into / dSpan));
+    const nextAt = d < 2 ? Math.round(t.at + (d + 1) * dSpan) : nx.at;
+    const nextName = d < 2 ? t.n.toUpperCase() + " " + (d + 2) : nx.n.toUpperCase() + (nx.n === "Apex" ? "" : " 1");
+    const gated = nx.n === "Apex" && rp >= nx.at - 1 && kills < APEX_KILLS[0];   // Mythic 3: only the kills are missing
+    return { label: t.n.toUpperCase() + " " + (d + 1), pct: (into - d * dSpan) / dSpan,
+             num: rp + " / " + nextAt + " RP",
+             next: gated ? kills.toLocaleString() + " / " + APEX_KILLS[0].toLocaleString() + " KILLS FOR APEX"
+                         : (nextAt - rp) + " RP TO " + nextName };
+  }
+  const RANK_SEGMENTS = 20;
+  // kept so old calls (HUD.addXp, "xp" items) don't crash. XP no longer exists, the server awards RP.
+  function addXp() {}
+
   function updateHud() {
     // name and money are only written once you give them to HUD.setPlayer(), so main.js keeps control until then
     if (player.name) document.getElementById("playerName").textContent = player.name;   // the name on the player card
     if (player.money !== null) document.getElementById("money").textContent = formatMoney(player.money);
     if (player.dc !== null) document.getElementById("dcredits").textContent = formatMoney(player.dc);
-    document.getElementById("playerLevel").textContent = "LV " + player.level;
+    document.getElementById("playerLevel").textContent = "LV " + player.level + " \u00B7 " + rankOf(player.rp, player.kills).label;
     document.getElementById("healthNum").textContent = player.health;
-    document.getElementById("energyNum").textContent = player.energy;
 
     fillBar("healthBar", player.health, player.maxHealth);
     const healFill = document.getElementById("healFill");   // green bar in the HEAL panel of the weapon card
     if (healFill) healFill.style.width = Math.max(0, Math.min(100, player.health / player.maxHealth * 100)) + "%";
-    fillBar("energyBar", player.energy, player.maxEnergy);
     document.getElementById("healthBar").classList.toggle("h-low", player.health / player.maxHealth < 0.3);
     if (window.BloodScreen) window.BloodScreen.setHealth(player.health / player.maxHealth * 100);   // red screen edges when HP is low
   }
 
   buildBar("healthBar");
-  buildBar("energyBar");
   updateHud();
 
   const toasts = document.getElementById("toasts");
@@ -123,24 +157,6 @@
     return out.join(" ");
   }
 
-  // ---------------------------------------------------------------
-  //  XP + level
-  // ---------------------------------------------------------------
-  const XP_SEGMENTS = 20;
-  function xpNeeded(level) { return 100 + (level - 1) * 50; }
-  function addXp(amount) {
-    player.xp += amount;
-    showToast("+" + amount + " XP");
-    while (player.xp >= xpNeeded(player.level)) {
-      player.xp -= xpNeeded(player.level);
-      player.level++;
-      player.maxHealth += 10;
-      player.health = player.maxHealth;
-      showToast("LEVEL UP! LV " + player.level);
-    }
-    updateHud();
-    fillCharacterTab();
-  }
 
   // ---------------------------------------------------------------
   //  overlay open / close / tabs
@@ -364,10 +380,6 @@
       if (player.health >= player.maxHealth) { showToast("HEALTH IS FULL"); return; }
       player.health = Math.min(player.maxHealth, player.health + item.value);
       showToast("+" + item.value + " HP");
-    } else if (item.type === "energy") {
-      if (player.energy >= player.maxEnergy) { showToast("ENERGY IS FULL"); return; }
-      player.energy = Math.min(player.maxEnergy, player.energy + item.value);
-      showToast("+" + item.value + " EN");
     } else if (item.type === "xp") {
       addXp(item.value);
     } else {
@@ -491,16 +503,17 @@
   //  CHARACTER tab
   // ---------------------------------------------------------------
   const xpBar = $("xpBar");
-  for (let i = 0; i < XP_SEGMENTS; i++) xpBar.appendChild(document.createElement("span"));
+  for (let i = 0; i < RANK_SEGMENTS; i++) xpBar.appendChild(document.createElement("span"));
 
   function fillCharacterTab() {
     $("charTitle").textContent = player.name || $("playerName").textContent;
 
-    const need = xpNeeded(player.level);
-    $("xpLevel").textContent = "LV " + player.level;
-    $("xpNum").textContent = player.xp + " / " + need + " XP";
-    $("xpNext").textContent = (need - player.xp) + " XP TO LEVEL " + (player.level + 1);
-    const lit = Math.round((player.xp / need) * XP_SEGMENTS);
+    const r = rankOf(player.rp, player.kills);
+    $("xpTag").textContent = "LV " + player.level;
+    $("xpLevel").textContent = r.label;
+    $("xpNum").textContent = r.num;
+    $("xpNext").textContent = r.next;
+    const lit = Math.round(Math.max(0, Math.min(1, r.pct)) * RANK_SEGMENTS);
     for (let i = 0; i < xpBar.children.length; i++) xpBar.children[i].classList.toggle("h-on", i < lit);
 
     [["Strength", "strength"], ["Speed", "speed"], ["Defense", "defense"]].forEach(function (s) {
@@ -518,7 +531,7 @@
     $("musicRow").classList.toggle("h-off", !settings.sound);
     $("sfxRow").classList.toggle("h-off", !settings.sound);
     $("vibeBtn").textContent = settings.vibration ? "ON" : "OFF";
-    $("gfxBtn").textContent = settings.graphics;
+    $("gfxSeg").querySelectorAll("button").forEach(function (b) { b.classList.toggle("h-sel", b.dataset.q === settings.graphics); });
   }
   $("soundBtn").onclick = function () { settings.sound = !settings.sound; refreshSettings(); emit("hud:setting", { key: "sound", value: settings.sound }); };
   $("vibeBtn").onclick = function () {
@@ -526,11 +539,14 @@
     if (settings.vibration && navigator.vibrate) navigator.vibrate(30);
     refreshSettings(); emit("hud:setting", { key: "vibration", value: settings.vibration });
   };
-  $("gfxBtn").onclick = function () {
-    const order = ["LOW", "MEDIUM", "HIGH"];
-    settings.graphics = order[(order.indexOf(settings.graphics) + 1) % order.length];
-    refreshSettings(); emit("hud:setting", { key: "graphics", value: settings.graphics });
-  };
+  // GRAPHICS: three buttons (LOW / MEDIUM / HIGH), the chosen one is lit. Tapping one picks it, no cycling.
+  $("gfxSeg").querySelectorAll("button").forEach(function (b) {
+    b.onclick = function () {
+      if (settings.graphics === b.dataset.q) return;
+      settings.graphics = b.dataset.q;
+      refreshSettings(); emit("hud:setting", { key: "graphics", value: settings.graphics });
+    };
+  });
   $("musicVol").oninput = function () { settings.music = +this.value; $("musicVal").textContent = this.value; emit("hud:setting", { key: "music", value: settings.music }); };
   $("sfxVol").oninput = function () { settings.sfx = +this.value; $("sfxVal").textContent = this.value; emit("hud:setting", { key: "sfx", value: settings.sfx }); };
   refreshSettings();
@@ -538,7 +554,15 @@
   // ---------------------------------------------------------------
   //  extras: events, keyboard, and the HUD object main.js can call
   // ---------------------------------------------------------------
-  function emit(name, detail) { document.dispatchEvent(new CustomEvent(name, { detail: detail })); }
+  function emit(name, detail) {
+    // a weapon equip carries the whole weapon (model path included) so game.js can put it in the character's hands,
+    // and the choice is remembered for this account so it is still equipped after a reload
+    if (name === "hud:equip" && detail && detail.slot === "weapon") {
+      detail.weapon = detail.code ? findIn(weapons, detail.code) : null;
+      saveEquippedWeapon(detail.code);
+    }
+    document.dispatchEvent(new CustomEvent(name, { detail: detail }));
+  }
 
   // taps inside the menu should not reach the game underneath
   ["pointerdown", "touchstart", "touchmove"].forEach(function (ev) {
@@ -553,7 +577,13 @@
     return /^(https?:|data:|blob:|\/\/)/i.test(p) ? p : R2.replace(/\/+$/, "") + "/" + String(p).replace(/^\/+/, "");
   }
   const WTYPE = { ar: "ASSAULT RIFLE", smg: "SMG", lmg: "LMG", sniper: "SNIPER RIFLE", shotgun: "SHOTGUN", pistol: "PISTOL" };
-  let wLoading = false, wAt = 0;
+  let wLoading = false, wAt = 0, wUid = "";
+  const EQ_KEY = function () { return "equippedWeapon:" + wUid; };
+  function saveEquippedWeapon(code) {
+    if (!wUid) return;
+    try { if (code) localStorage.setItem(EQ_KEY(), String(code)); else localStorage.removeItem(EQ_KEY()); } catch (e) {}
+  }
+  // the weapons you claimed in the shop: your inventory rows joined to shop_items (category "weapons")
   async function loadOwnedWeapons(force) {
     const sb = window.sb;
     if (!sb || wLoading) return;
@@ -561,13 +591,31 @@
     wLoading = true; wAt = Date.now();
     try {
       const ses = await sb.auth.getSession();
-      if (!(ses && ses.data && ses.data.session)) return;
-      const r = await sb.from("owned_weapons").select("weapon_id, name, color, image_url, weapon_type").order("name");
-      if (r.error || !r.data) return;
-      replaceList(weapons, r.data.map(function (w) {
-        return { code: String(w.weapon_id), name: w.name || "WEAPON", rarity: "", damage: null,
-                 description: WTYPE[w.weapon_type] || String(w.weapon_type || "").toUpperCase(), image: assetUrl(w.image_url) };
+      const user = ses && ses.data && ses.data.session && ses.data.session.user;
+      if (!user) return;
+      wUid = user.id;
+      const inv = await sb.from("inventory").select("item_id").eq("user_id", user.id);
+      if (inv.error || !inv.data) return;
+      const ids = inv.data.map(function (x) { return String(x.item_id); });
+      let rows = [];
+      if (ids.length) {
+        const r = await sb.from("shop_items").select("id, name, color, img, kind, model_url")
+                          .in("id", ids).eq("category", "weapons").order("name");
+        if (r.error || !r.data) return;
+        rows = r.data;
+      }
+      replaceList(weapons, rows.map(function (w) {
+        return { code: String(w.id), name: w.name || "WEAPON", rarity: "", damage: null,
+                 description: WTYPE[w.kind] || String(w.kind || "").toUpperCase(),
+                 image: assetUrl(w.img), model: assetUrl(w.model_url) };
       }));
+      // put back what was equipped last time, but only if you still own it; otherwise nothing is equipped
+      let saved = null;
+      try { saved = localStorage.getItem(EQ_KEY()); } catch (e) {}
+      const w = saved ? findIn(weapons, saved) : null;
+      if (w) { if (equipped.weapon !== w.code) { equipped.weapon = w.code; emit("hud:equip", { slot: "weapon", code: w.code }); } }
+      else if (equipped.weapon) { equipped.weapon = null; emit("hud:equip", { slot: "weapon", code: null }); }
+      renderAll();
     } catch (e) {} finally { wLoading = false; }
   }
   window.addEventListener("profile-ready", function () { loadOwnedWeapons(true); });
@@ -603,8 +651,12 @@
     closeBag: closeBag,
     toast: showToast,
     addXp: addXp,
+    // HUD.setGraphics("LOW" | "MEDIUM" | "HIGH"): lights that button in the settings screen (game.js uses it for the saved level)
+    setGraphics: function (name) { settings.graphics = name; refreshSettings(); },
+    // HUD.setRank(rp, kills): call it when the server sends { type: "rank", kills, rp } (and from the "profile" message)
+    setRank: function (rp, kills) { player.rp = rp || 0; if (kills != null) player.kills = kills; updateHud(); fillCharacterTab(); },
     settings: settings,
-    // HUD.setPlayer({ name, money, level, xp, health, maxHealth, energy, maxEnergy, strength, speed, defense })
+    // HUD.setPlayer({ name, money, level, rp, kills, health, maxHealth, strength, speed, defense })
     setPlayer: function (o) { Object.assign(player, o); updateHud(); fillCharacterTab(); },
     // HUD.setLocation("EARTH \u00B7 RIVER VILLAGE", "OBJECTIVE: FIND THE SIGNAL")
     setLocation: function (name, objective) {

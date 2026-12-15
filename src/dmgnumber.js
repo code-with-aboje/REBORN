@@ -7,6 +7,7 @@ let el = null, total = 0, lastT = 0, anim = null;
 
 function make() {
   el = document.createElement("div");
+  el.className = "spec-fx";   // spectate.js keeps elements with this class visible while you spectate
   el.style.cssText =
     "position:fixed;pointer-events:none;z-index:61;visibility:hidden;transform:translate(-50%,-50%);" +
     "font:900 26px/1 'Arial Black',Impact,sans-serif;letter-spacing:1px;" +

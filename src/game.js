@@ -36,7 +36,7 @@ import { createGroundItem, renderPickupIcon } from "./pickups.js";   // dropped 
 import { loadGameSfx, playSfx, loopSfx } from "./gamesfx.js";
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
 import { startTunnel, tunnelActive } from "./tunnel.js";   // wormhole ride while a planet loads
-import { initSpectate, onSpectate, stopSpectate, spectating, spectateFocus, spectateTarget, updateSpectateCamera } from "./spectate.js";
+import { initSpectate, onSpectate, stopSpectate, spectating, spectateFocus, spectateTarget, updateSpectateCamera, pulseSpectateCrosshair, spectateBloodHit, setSpectateLock } from "./spectate.js";
 
 // SERVER CONNECTIVITY
 // ---- server address ----
@@ -694,6 +694,8 @@ function applyState(msg) {
     others[msg.id] = o;
     o.load(false);
   }
+  // spectating: the crosshair ring pulses while the player I watch is shooting
+  if (msg.shooting && spectating() && msg.id === spectateTarget()) pulseSpectateCrosshair();
   const revived = o.awaitingRespawn;   // first position after respawn
   o.applyNet(msg);
   if (revived) {
@@ -708,13 +710,17 @@ function applyState(msg) {
   if (msg.name) setNameTag(msg.id, msg.name);
 }
 
+// HP is shown as real points now (server maxHp, 200), not as a percent
+const fullHp = () => window.myStats?.maxHp || 200;
+const hudFullHealth = () => window.HUD?.setPlayer({ maxHealth: fullHp(), health: fullHp() });
+
 const onSocketMessage = (e) => {
   lastRecvAt = Date.now();   // any message proves the connection is alive (see the reconnect code)
   const msg = JSON.parse(e.data);
   if (msg.type === "hb") return;   // reply to our "is anybody there?" check
   if (msg.type === "resumed") {    // the server has put us back in our world: send our position again
     lastMove = "";
-    if (!dead) window.HUD?.setPlayer({ health: 100 });
+    if (!dead) hudFullHealth();
     if (spectating()) {   // the connection dropped while spectating
       if (msg.world === "doom") socket.send(JSON.stringify({ type: "spectate_resume" }));
       else {              // the server forgot our world (it restarted): just come back to life here
@@ -722,7 +728,7 @@ const onSocketMessage = (e) => {
         dead = false;
         Player.group.setEnabled(true);
         playerShown = true;
-        window.HUD?.setPlayer({ health: 100 });
+        hudFullHealth();
       }
     }
     return;
@@ -758,7 +764,7 @@ if (msg.type === "profile") {
   window.selectedCharacter = msg.character;                   // the server is the truth (everybody is manikinn)
   window.myStats = msg;
   statSpeed = msg.speedMult;
-  window.HUD?.setPlayer({ level: msg.level });                // only if setPlayer accepts level
+  window.HUD?.setPlayer({ level: msg.level || 1, rp: msg.rp || 0, kills: msg.kills || 0, maxHealth: msg.maxHp || 200, health: msg.maxHp || 200 });   // rank + HP shown in the HUD
   window.dispatchEvent(new CustomEvent("profile-ready", { detail: msg }));
   return;
 }
@@ -773,7 +779,9 @@ if (msg.type === "items") {
 if (msg.type === "ground_items") { setGroundItems(msg.list); return; }
 if (msg.type === "ground_item") { addGroundItem(msg); return; }
 if (msg.type === "ground_item_gone") { removeGroundItem(msg.uid); return; }
-if (msg.type === "heal") { window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) }); window.HUD?.toast("HEALED"); return; }
+if (msg.type === "heal") { window.HUD?.setPlayer({ maxHealth: msg.maxHp || 200, health: msg.hp }); window.HUD?.toast("HEALED"); return; }
+// the server's rank update (after a kill / death): the CHARACTER tab and the player card follow it
+if (msg.type === "rank") { window.HUD?.setRank?.(msg.rp, msg.kills); return; }
 if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   if (msg.type === "team_state") teamSids = new Set(((msg.team && msg.team.members) || []).map(m => m.sid).filter(v => v != null));   // who my teammates are (no aim lock / assist on them)
   if (!scene) return;
@@ -796,19 +804,23 @@ if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
 
   // sparks + flash on the body for every hit. The damage NUMBER on the body is only for hits by other players;
   // MY bullet hits show the number above my crosshair instead (other kinds like drain keep the body number)
-  const myBullet = msg.by === myId && msg.kind === "bullet";
+  // while spectating, the player I watch counts as "me": his hits show the same effects, numbers and markers
+  const watchedId = spectating() ? spectateTarget() : null;
+  const byMe = msg.by === myId || (watchedId != null && msg.by === watchedId);
+  const myBullet = byMe && msg.kind === "bullet";
   if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id), myBullet);
   if (msg.type === "hit" && msg.id !== myId && myBullet && msg.dmg > 0) showDamage(msg.dmg, msg.zone);
   if (msg.type === "hit" && msg.id !== myId && myBullet) showHpBar(msg.id, msg.hp / (msg.maxHp || 100));   // health bar only on players I shoot
   if (msg.type === "kill_reward") playSfx("kill");   // plays together with the announcer line
   if (msg.type === "kill_reward") showKillBanner(msg);   // first blood logo / kill banner + RP earned
   // my bullet hit someone: show the marker for the body part (the server tells us the zone)
-  if (msg.type === "hit" && msg.by === myId && msg.kind === "bullet") showHitMarker(msg.zone);
+  if (msg.type === "hit" && byMe && msg.kind === "bullet") showHitMarker(msg.zone);
   // the old skull picture is turned off: killbanner.js (kill_reward message) shows the kill text now
   // if (msg.type === "hit" && msg.by === myId && msg.id !== myId && msg.hp <= 0) showKillMarker(msg.kind === "bullet" && msg.zone === "head");
 
+  if (msg.type === "hit" && watchedId != null && msg.id === watchedId) spectateBloodHit(msg.hp / (msg.maxHp || 100));   // spectating: blood screen when the player I watch is hurt
   if (msg.type === "hit" && msg.id === myId) {
-    window.HUD?.setPlayer({ health: Math.round(msg.hp / (msg.maxHp || 100) * 100) });   // always a percent
+    window.HUD?.setPlayer({ maxHealth: msg.maxHp || 200, health: Math.max(0, msg.hp) });   // real HP points (the HUD works out the percent)
     if (msg.hp <= 0 && !dead) {
       dead = true;
       firing = false;
@@ -873,7 +885,7 @@ if (msg.type === "respawn") {
     dead = false;
     Player.group.setEnabled(true);
     playerShown = true;
-    window.HUD?.setPlayer({ health: 100 });
+    hudFullHealth();
     if (msg.spot) {                 // Doom: the server chose the spot, appear standing on the ground
       // snow lands rise several metres: start the ground ray high above them, and never go lower than the real snow height
       // (the snow tile at this spot may not be built yet, because tiles are made around where the player is)
@@ -1228,14 +1240,18 @@ function applyLighting() {
   scene.imageProcessingConfiguration.toneMappingEnabled = gfxIndex >= 1;
 }
 
-function cycleGraphics() {
-  gfxIndex = (gfxIndex + 1) % GFX_LEVELS.length;
+// picks one of the three graphics levels (the LOW / MEDIUM / HIGH buttons in the settings screen)
+function setGraphics(i) {
+  if (i < 0 || i >= GFX_LEVELS.length || i === gfxIndex) return;
+  gfxIndex = i;
   localStorage.setItem("gfx", gfxIndex);
-  const btn = document.getElementById("gfxBtn");
-  if (btn) btn.textContent = GFX_LEVELS[gfxIndex].name;
+  window.HUD?.setGraphics?.(GFX_LEVELS[gfxIndex].name);
   applyResolution();
   applyLighting();
 }
+document.addEventListener("hud:setting", e => {
+  if (e.detail && e.detail.key === "graphics") setGraphics(GFX_LEVELS.findIndex(l => l.name === e.detail.value));
+});
 
 
 // ---------------------------------------------------------------
@@ -1455,6 +1471,28 @@ function setGunHand(inHand) {
 }
 function toggleGun() { setGunHand(!gunInHand()); }
 
+// ===== WEAPON EQUIP: nobody carries a gun until one is claimed in the shop and equipped in the HUD =====
+// hud.js sends "hud:equip" with the weapon (model path on R2). Unequip sends code null and the gun disappears.
+let wantedWeapon = "";
+function applyWeapon() {
+  const me = Player.getLocal();
+  if (!me) return;                               // character not made yet: "game-ready" below applies it
+  if (!wantedWeapon) {                           // unequipped: stop shooting / reloading, then drop the gun
+    firing = false;
+    if (reloadT > 0) { cancelReload(); Sfx.stopReload(); }
+  }
+  me.setWeapon(wantedWeapon);
+  syncWeaponUi();
+}
+document.addEventListener("hud:equip", e => {
+  const d = e.detail;
+  if (!d || d.slot !== "weapon") return;
+  wantedWeapon = (d.code && d.weapon && d.weapon.model) || "";
+  if (d.code && !wantedWeapon) window.HUD?.toast("THIS WEAPON HAS NO MODEL YET");
+  applyWeapon();
+});
+window.addEventListener("game-ready", applyWeapon);
+
 // keeps everything that shows "gun in hand or not" in step: the switch button, the GUN / HAND tabs
 // and the shoot button (hand icon instead of the bullet while the gun is on the back)
 let lastHandUi = null;
@@ -1579,6 +1617,23 @@ function updateAimLock(dt) {
   lockTimer -= dt;
   if (lockTimer > 0) return;
   lockTimer = 0.05;
+  if (spectating()) {   // spectating: is the spectate crosshair on an enemy? (the player I watch is not a target)
+    let sOn = false;
+    const watched = spectateTarget();
+    const dir = camera.getForwardRay(1).direction;
+    const head = camera.getTarget();   // the camera looks at the watched player's head
+    lockDir.copyFrom(dir);
+    lockOrigin.copyFrom(camera.position).addInPlace(lockDir.scale(Vector3.Distance(camera.position, head) + 0.5));   // start past his body
+    const wall = Physics.raycast(lockOrigin.x, lockOrigin.y, lockOrigin.z, lockDir.x, lockDir.y, lockDir.z, 300);
+    const reach = wall >= 0 ? wall : 300;
+    for (const id in others) {
+      const ch = others[id];
+      if (Number(id) === watched || !ch.group || !ch.group.isEnabled()) continue;
+      if (aimZone(lockOrigin, lockDir, reach, ch.group.position, otherNet[id])) { sOn = true; break; }
+    }
+    setSpectateLock(sOn);
+    return;
+  }
   let on = false;
   let anyOther = false;
   for (const id in others) { const g = others[id].group; if (g && g.isEnabled()) { anyOther = true; break; } }
@@ -1797,7 +1852,6 @@ function setupInput(canvas) {
   bindButton("btnSprint", pressSprint);
   bindButton("btnCrouch", () => setStance(stance === "crouch" ? "stand" : "crouch"));
   bindButton("btnLay", () => setStance(stance === "lay" ? "stand" : "lay"));
-  bindButton("gfxBtn", cycleGraphics);
   bindButton("btnSlide", () => Player.requestSlide());
   // btnPick is the interact orb now: its buttons are made in hud.js (InteractOrb) and arrive as "interact-action"
   bindButton("btnPortal", () => portalFrame.classList.add("show"));
@@ -3107,9 +3161,8 @@ document.addEventListener("hud:drop", function (e) {
 
 window.addEventListener("player-login", () => sendHello());
 window.startGame = startGame;
-// show the saved graphics level on the button
-const gfxBtnEl = document.getElementById("gfxBtn");
-if (gfxBtnEl) gfxBtnEl.textContent = GFX_LEVELS[gfxIndex].name;
+// light the saved graphics level in the settings screen
+window.HUD?.setGraphics?.(GFX_LEVELS[gfxIndex].name);
 
 window.callFace = (el, id) => {
   if (!el) { stopFaceView(); return false; }

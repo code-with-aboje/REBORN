@@ -1,6 +1,7 @@
 // src/gamesfx.js
 // Sounds for kills, coins, portals and the tunnel. Files are in R2, folder sounds/sfx/.
 import { ASSET_BASE } from "./config.js";
+import { sfxMul, onAudioChange } from "./audiosettings.js";   // SOUND on/off + EFFECTS slider from the settings screen
 
 const DIR = ASSET_BASE + "sounds/sfx/";
 // key -> [file name without .mp3, volume 0 to 1]
@@ -13,6 +14,7 @@ const FILES = {
 };
 
 let ac = null;
+let master = null;    // everything goes through this, so the settings can mute / turn it down
 const buffers = {};   // key -> decoded sound
 const loops = {};     // key -> { src, gain } while it is repeating
 const wanted = {};    // key -> how loud a loop should be (0..1). Remembered in case the file is still downloading
@@ -20,7 +22,12 @@ const wanted = {};    // key -> how loud a loop should be (0..1). Remembered in 
 function getCtx() {
   if (!ac) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) ac = new AC();
+    if (AC) {
+      ac = new AC();
+      master = ac.createGain();
+      master.gain.value = sfxMul();
+      master.connect(ac.destination);
+    }
   }
   return ac;
 }
@@ -36,6 +43,8 @@ document.addEventListener("visibilitychange", () => {
 });
 // the game pauses while the shop is open: the portal must not keep humming behind it
 window.addEventListener("shop-open", () => loopSfx("portal_idle", 0));
+
+onAudioChange(() => { if (master) master.gain.value = sfxMul(); });
 
 export async function loadGameSfx() {
   const c = getCtx();
@@ -58,7 +67,7 @@ function start(key, volume, repeat) {
   src.loop = repeat;
   gain.gain.value = volume;
   src.connect(gain);
-  gain.connect(ac.destination);
+  gain.connect(master);
   src.start();
   return { src, gain };
 }

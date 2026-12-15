@@ -1842,6 +1842,7 @@ function renderProfile(){
       btn.addEventListener("click", function(){ var nm = sel[ekey] && sel[ekey].n; eq[ekey] = sel[ekey]; if(key === "outfits") eq.outfits = sel[ekey]; view(); uxToast(nm ? "Equipped " + nm + "." : "Equipped."); });
     }
     if(loading || (!list.length && key !== "emotes")) btn.disabled = true;
+    if(key === "weapons"){ btn.textContent = "Equip from the in-game menu"; btn.disabled = true; btn.style.opacity = ".6"; }   // weapons are equipped in the HUD
     panel.appendChild(grid); panel.appendChild(btn);
     mid.appendChild(panel);
     grid.scrollTop = keep;
@@ -2168,10 +2169,16 @@ async function loadWeapons(){
   try{
     var sb = parent.sb; if(!sb) return;
     if(!(await getLiveSession())) return;   // not logged in (yet): don't query
-    var r = await sb.from("owned_weapons").select("weapon_id, name, color, image_url, weapon_type").order("name");
+    // weapons you claimed in the shop: inventory rows joined to shop_items (category "weapons"), same as emotes
+    var inv = await sb.from("inventory").select("item_id");
+    if(inv.error || !inv.data) return;
+    var ids = inv.data.map(function(x){ return String(x.item_id); });
+    if(!ids.length){ ITEMS.weapons = []; return; }
+    var r = await sb.from("shop_items").select("id, name, color, img, kind, model_url")
+                    .in("id", ids).eq("category", "weapons").order("name");
     if(!r.error && r.data){
       var ws = r.data.map(function(w){
-        return { id: w.weapon_id, n: w.name, c: w.color || "#ffd21a", img: w.image_url || "", k: w.weapon_type || "" };
+        return { id: String(w.id), n: w.name, c: w.color || "#ffd21a", img: assetUrl(w.img), k: w.kind || "", model: assetUrl(w.model_url) };
       });
       await preloadImgs(ws.map(function(w){ return w.img; }));
       ITEMS.weapons = ws;

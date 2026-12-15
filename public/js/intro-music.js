@@ -6,6 +6,13 @@
   var FADE_MS = 1200;
   var MAX_VOL = 1;
 
+  // SOUND switch + MUSIC slider from the settings screen (hud.js sends "hud:setting" events)
+  var soundOn = true;
+  var musicLevel = 0.7;                        // slider default is 70
+  function level() { return soundOn ? musicLevel : 0; }
+  function clamp01(v) { return Math.min(1, Math.max(0, v)); }
+  var goal = 0;                                // 1 = should be playing at full music level, 0 = fading out / stopped
+
   var audio = new Audio(SRC);
   audio.preload = 'auto';
   audio.loop = true;
@@ -19,14 +26,16 @@
   var started = false;   // starts once per page load
   var landed = false;    // once she lands, the intro track never starts again this page load
 
-  function fadeTo(target, ms, onDone) {
+  function fadeTo(frac, ms, onDone) {          // frac: 1 = up to the music level, 0 = silent
     clearInterval(fadeTimer);
+    goal = frac;
     var start = audio.volume;
     var steps = Math.max(1, Math.round(ms / 50));
     var i = 0;
     fadeTimer = setInterval(function () {
       i++;
-      audio.volume = Math.min(1, Math.max(0, start + (target - start) * (i / steps)));
+      var target = goal * MAX_VOL * level();   // re-read each step, so the slider works while it fades
+      audio.volume = clamp01(start + (target - start) * (i / steps));
       if (i >= steps) {
         clearInterval(fadeTimer);
         fadeTimer = null;
@@ -52,7 +61,7 @@
     audio.currentTime = 0;
     audio.volume = 0;
     safePlay();
-    fadeTo(MAX_VOL, FADE_MS);
+    fadeTo(1, FADE_MS);
   }
 
   // the character touched the ground in the intro: fade out, then pause
@@ -69,7 +78,7 @@
       audio.volume = 0;
       safePlay();
     }
-    fadeTo(MAX_VOL, FADE_MS);
+    fadeTo(1, FADE_MS);
   }
 
   // profile / shop closed: fade out, then stop (keeps position)
@@ -77,6 +86,14 @@
     console.log('[intro] stop');
     fadeTo(0, FADE_MS, function () { audio.pause(); });
   }
+
+  document.addEventListener('hud:setting', function (e) {
+    var d = e.detail || {};
+    if (d.key === 'sound') soundOn = !!d.value;
+    else if (d.key === 'music') musicLevel = (+d.value || 0) / 100;
+    else return;
+    if (!fadeTimer) audio.volume = clamp01(goal * MAX_VOL * level());   // not fading: apply at once
+  });
 
   window.Intro = { begin: begin, toGame: toGame, resumeFade: resumeFade, stopFade: stopFade };
 

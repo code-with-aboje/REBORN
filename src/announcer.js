@@ -28,7 +28,10 @@ const FILES = {
 const PRIORITY = { contact: 0, headshot: 1, revenge: 2, double_kill: 3, firstblood: 4, triple_kill: 5, unstoppable: 6, god_like: 7 };
 // --------------------------------
 
+import { sfxMul, onAudioChange } from "./audiosettings.js";   // SOUND on/off + EFFECTS slider from the settings screen
+
 let ac = null;
+let master = null;             // everything goes through this, so the settings can mute / turn it down
 const buffers = {};            // key -> decoded sound
 let current = null;            // { src, pri } what is playing right now
 
@@ -37,9 +40,14 @@ function getCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ac = new AC();
+    master = ac.createGain();
+    master.gain.value = sfxMul();
+    master.connect(ac.destination);
   }
   return ac;
 }
+
+onAudioChange(() => { if (master) master.gain.value = sfxMul(); });
 
 // browsers keep audio asleep until the player clicks / presses something
 function unlock() { if (ac && ac.state === "suspended") ac.resume().catch(() => {}); }
@@ -76,7 +84,7 @@ export function announce(keys) {
     if (me.dead || i >= list.length) { if (current === me) current = null; return; }
     const src = c.createBufferSource(), gain = c.createGain();
     src.buffer = buffers[list[i]]; gain.gain.value = VOLUME;
-    src.connect(gain); gain.connect(c.destination);
+    src.connect(gain); gain.connect(master);
     me.src = src;
     src.onended = () => next(i + 1);
     src.start();

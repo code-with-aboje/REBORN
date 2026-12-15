@@ -11,7 +11,7 @@
   move('musicVol', 'stSound');
   move('sfxVol',   'stSound');
   move('vibeBtn',  'stSound');
-  move('gfxBtn',   'stGraphics');
+  move('gfxSeg',   'stGraphics');
   move('logout',   'stAccount');
 
   // open / close

@@ -7,9 +7,12 @@
 //
 // Handshake rule: of two players, the one with the LOWER id sends the offer. No collisions.
 
+import { sfxMul, onAudioChange } from "./audiosettings.js";   // SOUND switch + EFFECTS slider from the settings screen
+
 export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = () => {} }) {
   let cfg = null;               // { range, maxPeers, iceServers } from the server
   let ctx = null;               // Web Audio context
+  let master = null;            // every voice goes through this, so the SOUND switch / EFFECTS slider can mute it
   let micStream = null, micTrack = null;
   let joined = false, joining = false, muted = false;
   let wanted = new Set();       // ids the server wants us connected to
@@ -125,6 +128,12 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
     }
   }
 
+  function getMaster() {
+    if (!master) { master = ctx.createGain(); master.gain.value = sfxMul(); master.connect(ctx.destination); }
+    return master;
+  }
+  onAudioChange(() => { if (master) master.gain.value = sfxMul(); });
+
   // ---- playing a voice: stream -> pan (left/right) -> volume -> speakers ----
   function playRemote(peer, stream) {
     if (peer.nodes) return;
@@ -140,7 +149,7 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
     panner.rolloffFactor = 0;                                  // the panner only does direction. Distance volume is fade()
     const gain = ctx.createGain();
     gain.gain.value = 0;                                       // silent until we know where he is
-    src.connect(panner); panner.connect(gain); gain.connect(ctx.destination);
+    src.connect(panner); panner.connect(gain); gain.connect(getMaster());
     peer.el = el;
     peer.nodes = { src, panner, gain };
   }

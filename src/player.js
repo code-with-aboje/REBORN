@@ -10,7 +10,7 @@ import {
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";
 // import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME } from "./config.js";
-import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME, GUN_URL, GUN_SCALE } from "./config.js";
+import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME, GUN_SCALE } from "./config.js";
 
 // GUN PLACEMENT: null = use the file's own placement.
 // Press T in the game, adjust the sliders, press COPY, then paste the result over this line.
@@ -171,6 +171,9 @@ export class Character {
     this.loaded = false;
     this.disposed = false;
     this.gunInHand = false;   // false = gun on the back (default), true = gun in the right hand
+    this.weaponUrl = "";      // model of the equipped weapon. "" = nothing equipped, so no gun at all
+    this.gunToken = 0;        // bumps on every equip / unequip so a slow download can't bring back an old gun
+    this.gunSkeletons = null;
 
     this.baseY = 0; this.fixY = 0; this.clipLow = sharedClipLow; this.clipSeen = sharedClipSeen; this.groundClip = null; this.groundT = 0;
     this.airTime = 0; this.minVy = 0; this.wasGrounded = true; this.landTimer = 0; this.inJump = false;
@@ -345,7 +348,7 @@ export class Character {
     }
     model.setEnabled(true);
     this.loaded = true;
-    this.loadGun(); 
+    if (this.weaponUrl) this.loadGun();   // nobody starts with a gun: only if a weapon was equipped before the character finished loading
     this.loadRest(announce);
   }
 
@@ -359,23 +362,31 @@ export class Character {
     // attaches the gun to the right hand bone
   async loadGun() {
     const hand = this.charNodes["righthand"];
-    if (!hand || this.disposed) return;
+    const url = this.weaponUrl;
+    if (!hand || this.disposed || !url) return;
+    const token = ++this.gunToken;
 
     let res;
     try {
-      const [dir, file] = splitUrl(GUN_URL);
+      const [dir, file] = splitUrl(url);
       res = await loadContainer(this.scene, dir, file);
     } catch (err) {
-      console.warn("Gun failed to load:", err);
+      console.warn("Weapon failed to load:", url, err);
       return;
     }
-    if (this.disposed) return;
+    if (this.disposed || token !== this.gunToken) return;   // unequipped or swapped while it was downloading
     res = copyModel(res);
+    this.gunSkeletons = res.skeletons.slice();
     this.skeletons.push(...res.skeletons);
     res.animationGroups.forEach(g => g.dispose());
 
-    const gun = res.transformNodes.find(n => n.name === "Scorpion_Root");
-    if (!gun) { console.warn("Scorpion_Root not found in the gun file"); res.rootNodes.forEach(n => n.dispose()); return; }
+    let gun = res.transformNodes.find(n => n.name === "Scorpion_Root");
+    if (!gun) {   // any other weapon file: hold everything in it under one node
+      const holder = new TransformNode("weaponRoot", this.scene);
+      const top = res.rootNodes.find(n => n.name === "__root__");
+      (top ? top.getChildren() : res.rootNodes).slice().forEach(n => { n.parent = holder; });
+      gun = holder;
+    }
 
     // the character is rescaled and its bones may carry their own scale, so measure the hand
     hand.computeWorldMatrix(true);
@@ -419,6 +430,30 @@ export class Character {
 
     // throw away the empty skeleton copy that came inside the gun file
     res.rootNodes.forEach(n => { if (n.name === "__root__") n.dispose(); });
+  }
+
+  // equip a weapon by its model URL, or pass "" / null to unequip (the gun is gone from the character)
+  setWeapon(url) {
+    url = url || "";
+    if (url === this.weaponUrl && (this.gun || !url)) return;
+    const inHand = this.gunInHand;
+    this.removeGun();
+    this.weaponUrl = url;
+    this.gunInHand = inHand && !!url;          // swapping one gun for another keeps it in the hand
+    if (url && this.loaded) this.loadGun();
+  }
+
+  removeGun() {
+    this.gunToken++;                           // cancels a gun that is still downloading
+    this.weaponUrl = "";
+    if (this.gun) { this.gun.dispose(false, false); }
+    if (this.gunSkeletons) {
+      this.gunSkeletons.forEach(sk => sk.dispose());
+      this.skeletons = this.skeletons.filter(sk => !this.gunSkeletons.includes(sk));
+    }
+    this.gun = null; this.gunPoses = null; this.gunSkeletons = null;
+    this.gunHandBone = this.gunBackBone = null;
+    this.gunInHand = false;
   }
 
   // true = gun in the right hand, false = gun on the back
@@ -721,3 +756,4 @@ export function slideVelocity() { return local ? local.slideVelocity() : null; }
 export function isSliding() { return local ? local.isSliding() : false; }
 export function update(dt, s) { local?.update(dt, s); }
 export function getLocal() { return local; }
+export function setWeapon(url) { local?.setWeapon(url); }

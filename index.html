@@ -283,17 +283,12 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
       <div class="h-panel" id="playerCard">
         <div id="cardTop">
           <span id="playerName">PLAYER</span>
-          <span id="playerLevel">LV 1</span>
+          <span id="playerLevel">LV 1 &middot; BRONZE 1</span>
         </div>
         <div class="h-bar-row">
           <span class="h-bar-label">HP</span>
           <div class="h-segbar" id="healthBar"></div>
           <span class="h-bar-num" id="healthNum">0</span>
-        </div>
-        <div class="h-bar-row">
-          <span class="h-bar-label">EN</span>
-          <div class="h-segbar" id="energyBar"></div>
-          <span class="h-bar-num" id="energyNum">0</span>
         </div>
       </div>
 
@@ -560,7 +555,7 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
           <div class="h-pane h-show" id="characterPane">
             <div id="charTitle">NAME</div>
             <div class="h-xp-box">
-              <div class="h-xp-top"><span>LEVEL</span><span id="xpLevel">1</span><span id="xpNum">0 / 100 XP</span></div>
+              <div class="h-xp-top"><span id="xpTag">LV 1</span><span id="xpLevel">BRONZE 1</span><span id="xpNum">0 / 0 RP</span></div>
               <div class="h-xp-bar" id="xpBar"></div>
               <div id="xpNext"></div>
             </div>
@@ -575,7 +570,19 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
             <div class="h-setting-row" id="musicRow"><span>MUSIC</span><div class="h-slider-wrap"><input type="range" id="musicVol" min="0" max="100" value="70"><b id="musicVal">70</b></div></div>
             <div class="h-setting-row" id="sfxRow"><span>EFFECTS</span><div class="h-slider-wrap"><input type="range" id="sfxVol" min="0" max="100" value="80"><b id="sfxVal">80</b></div></div>
             <div class="h-setting-row"><span>VIBRATION</span><button class="h-action-btn" id="vibeBtn">ON</button></div>
-            <div class="h-setting-row"><span>GRAPHICS</span><button class="h-action-btn" id="gfxBtn">MEDIUM</button></div>
+            <div class="h-setting-row"><span>GRAPHICS</span>
+              <div class="h-seg" id="gfxSeg">
+                <button type="button" data-q="LOW">LOW</button>
+                <button type="button" data-q="MEDIUM" class="h-sel">MEDIUM</button>
+                <button type="button" data-q="HIGH">HIGH</button>
+              </div>
+            </div>
+            <style>
+              .h-seg{display:flex;gap:6px}
+              .h-seg button{font:700 12px Orbitron,system-ui,sans-serif;letter-spacing:1px;padding:9px 14px;color:#9fb4c2;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);border-radius:4px;cursor:pointer;transition:filter .15s}
+              .h-seg button:hover{filter:brightness(1.25)}
+              .h-seg button.h-sel{color:#000;background:linear-gradient(180deg,#ffc14d,#f5a623);border-color:#f5a623}
+            </style>
             <div class="h-setting-row"><span>ACCOUNT</span><button class="h-action-btn" id="logout">LOG OUT</button></div>
           </div>
         </div>

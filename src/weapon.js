@@ -4,7 +4,13 @@ var SOUNDS = {
   secondary: "/sounds/combat/smg.wav"
 };
 
+import { sfxMul, onAudioChange } from "./audiosettings.js";   // SOUND on/off + EFFECTS slider from the settings screen
+
 var ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+var master = ctx.createGain();   // gun / run / slide / reload all go through this, so the settings can mute them
+master.gain.value = sfxMul();
+master.connect(ctx.destination);
+onAudioChange(function () { master.gain.value = sfxMul(); });
 
 // Browsers keep audio switched off until the player touches the screen, and phones only allow it to start
 // from inside the touch itself. The game starts sounds later (from its frame loop), so the FIRST shot had to wait
@@ -49,7 +55,7 @@ function playOnce(name) {
   if (!buffers[name]) return null;
   var src = ctx.createBufferSource();
   src.buffer = buffers[name];
-  src.connect(ctx.destination);
+  src.connect(master);
   src.start();
   return src;
 }
@@ -84,7 +90,7 @@ export function shootLoop(on) {
     shootSource = ctx.createBufferSource();
     shootSource.buffer = buffers[currentGun];
     shootSource.loop = true;
-    shootSource.connect(ctx.destination);
+    shootSource.connect(master);
     shootSource.start();
   } else if (shootSource) {
     shootSource.stop();
@@ -111,7 +117,7 @@ export function runLoop(on) {
     runSource.loop = true;
     runSource.loopStart = RUN_LOOP_START;
     runSource.loopEnd = buffers["run"].duration - RUN_LOOP_END;
-    runSource.connect(ctx.destination);
+    runSource.connect(master);
     runSource.start(0, RUN_LOOP_START);
   } else if (runSource) {
     runSource.stop();

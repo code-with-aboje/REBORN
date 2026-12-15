@@ -444,6 +444,7 @@ function formHTML(cat) {
     : `<div class="two">${fld("price", "Price (T)", priceAttrs)}${fld("price_dc", "Price (DC)", 'type="number" min="0" step="1" placeholder="Empty = no DC price"')}</div>${fld("color", "Accent color", 'type="color"')}`;
   if (pack) h += `<div class="group"><h4>Tokens</h4><div class="two">${fld("tok", "Tokens", 'type="number" min="1" step="1" required')}${fld("bonus", "Bonus tokens", 'type="number" min="0" step="1"')}</div></div>`;
   if (cat === "emotes") h += fld("model", "Animation GLB path on R2", 'placeholder="emotes/wave.glb"');
+  if (cat === "weapons") h += fld("model", "Weapon model path on R2 (.glb)", 'placeholder="weapons/ak47.glb"');
   h += fld("img", "Image path or URL", 'placeholder="images/outfits/gold.png"');
   h += `<div class="two">${fld("sort", "Sort order", 'type="number" step="1"')}<label>Visibility<span style="display:block;margin-top:12px;color:#fff"><input id="f_active" type="checkbox">Show in shop</span></label></div>`;
   if (cat === "weapons") h += `<div class="group"><h4>Weapon</h4><label>Type<select id="f_kind">${WEAPON_KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
@@ -498,7 +499,7 @@ async function saveItem() {
     item.kind = v("kind"); item.stats = { q: n("qty") || 1, hp: n("hp") };
     if (!item.price && !item.price_dc) return say("Set a Token price, a DC price, or both.", true);   // packs are never free
   }
-  if (tab === "emotes") item.model_url = v("model").replace(/\s+/g, "").replace(/^\/+/, "") || null;
+  if (tab === "emotes" || tab === "weapons") item.model_url = v("model").replace(/\s+/g, "").replace(/^\/+/, "") || null;
   try {
     busy(true);
     const before = editing;

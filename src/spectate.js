@@ -10,7 +10,8 @@ let targetId = null;
 let aimed = false;       // has the camera jumped to this target's view yet?
 let yaw = 0, pitch = 0.1; // the watched player's camera angle, smoothed
 let reviveTimer = null;
-let ui = null, nameEl, prevBtn, nextBtn, reviveBtn;
+let ui = null, nameEl, prevBtn, nextBtn, reviveBtn, cross = null, blood = null;
+let bloodHp = 1;          // health (0..1) of the player I watch, from his last "hit" message
 
 const hold = new Vector3();   // the point the camera looks around (stays put if the target vanishes)
 const head = new Vector3(), dir = new Vector3();
@@ -37,7 +38,8 @@ export function onSpectate(msg, canvas, myPos) {
     ui.hidden = false;
     reviveBtn.disabled = false;
   }
-  if (msg.target !== targetId) { targetId = msg.target; aimed = false; }
+  cross.hidden = msg.target === null;   // nobody to watch: no crosshair
+  if (msg.target !== targetId) { targetId = msg.target; aimed = false; bloodHp = 1; showBlood(false); }   // new target: clear the blood
   nameEl.textContent = msg.target === null ? "No one to watch" : msg.name;
   prevBtn.disabled = nextBtn.disabled = msg.count < 2;
 }
@@ -49,6 +51,9 @@ export function stopSpectate() {
   clearTimeout(reviveTimer);
   document.body.classList.remove("spectating");
   ui.hidden = true;
+  if (cross) cross.hidden = true;
+  bloodHp = 1;
+  if (blood) blood.style.opacity = 0;
 }
 
 // replaces the normal camera while spectating: it copies the watched player's camera, dragging does nothing
@@ -85,14 +90,43 @@ export function updateSpectateCamera(camera, dt) {
   camera.setTarget(head);
 }
 
+// BLOOD SCREEN: game.js calls this when the player I watch is hit. frac = his health left (0..1).
+// A red flash on every hit, and a red glow around the screen that grows as his health drops under 30%.
+export function spectateBloodHit(frac) {
+  if (!active || !blood) return;
+  bloodHp = frac;
+  showBlood(true);
+}
+function showBlood(flash) {
+  if (!blood) return;
+  const glow = bloodHp > 0 && bloodHp < 0.3 ? 0.25 + 0.55 * (0.3 - bloodHp) / 0.3 : 0;   // the low-health glow that stays
+  if (flash) blood.animate([{ opacity: 1 }, { opacity: glow }], { duration: 450, easing: "ease-out" });
+  blood.style.opacity = glow;
+}
+
+// the crosshair dot turns red while the crosshair is on an enemy (game.js works that out, see updateAimLock)
+export function setSpectateLock(on) { if (cross) cross.classList.toggle("locked", on); }
+
+// the crosshair ring pulses wider for a moment: game.js calls this while the watched player shoots
+let crossAnim = null;
+export function pulseSpectateCrosshair() {
+  if (!active || !cross || cross.hidden) return;
+  crossAnim?.cancel();
+  crossAnim = cross.firstElementChild.animate(
+    [{ transform: "translate(-50%,-50%) scale(1.55)" }, { transform: "translate(-50%,-50%) scale(1)" }],
+    { duration: 170, easing: "ease-out" });
+}
+
 function buildUi() {
   if (ui) return;
   const style = document.createElement("style");
   style.textContent = `
     /* hide the whole HUD, keep only the game picture, this card and the reconnect spinner */
-    body.spectating * { visibility: hidden !important; }
+    body.spectating *:not(.spec-fx) { visibility: hidden !important; }   /* .spec-fx = hit markers and damage numbers: they show and hide themselves */
     body.spectating canvas.spectate-keep,
+    body.spectating #specCross, body.spectating #specCross *,   /* our own crosshair, see buildUi */
     body.spectating #spectateUI, body.spectating #spectateUI *,
+    body.spectating #specBlood, body.spectating #killBanner, body.spectating #killBanner *,   /* blood screen + kill banner */
     body.spectating #rcBox, body.spectating #rcBox * { visibility: visible !important; }
 
     #spectateUI { position: fixed; left: 50%; transform: translateX(-50%);
@@ -120,6 +154,31 @@ function buildUi() {
     #spectateUI .spec-revive:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #a88600; }
   `;
   document.head.appendChild(style);
+
+  // our own crosshair (a ring and a dot in the middle of the screen). The game's #crosshair belongs to the normal HUD
+  // and is hidden by it while you are dead, so spectating gets a separate one that nothing else touches.
+  const cs = document.createElement("style");
+  cs.textContent = `
+    #specCross { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 59; pointer-events: none; }
+    #specCross[hidden] { display: none; }
+    #specCross .ring { position: absolute; left: 0; top: 0; width: 34px; height: 34px; box-sizing: border-box;
+      border: 2px solid rgba(255,255,255,.9); border-radius: 50%; transform: translate(-50%,-50%);
+      box-shadow: 0 0 0 1px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.3); }
+    #specCross .dot { position: absolute; left: 0; top: 0; width: 5px; height: 5px; border-radius: 50%;
+      background: #fff; transform: translate(-50%,-50%); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+    #specCross.locked .ring { border-color: #ff3b30; }   /* the circle turns red on an enemy */
+    #specCross.locked .dot { background: #ff3b30; }
+    #specBlood { position: fixed; inset: 0; z-index: 58; pointer-events: none; opacity: 0;
+      background: radial-gradient(ellipse at center, rgba(120,0,0,0) 40%, rgba(150,0,0,.55) 75%, rgba(110,0,0,.9) 100%); }`;
+  document.head.appendChild(cs);
+  cross = document.createElement("div");
+  cross.id = "specCross";
+  cross.hidden = true;
+  cross.innerHTML = '<div class="ring"></div><div class="dot"></div>';
+  document.body.appendChild(cross);
+  blood = document.createElement("div");
+  blood.id = "specBlood";
+  document.body.appendChild(blood);
 
   ui = document.createElement("div");
   ui.id = "spectateUI";
