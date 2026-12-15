@@ -312,6 +312,11 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
   <svg viewBox="0 0 24 24"><path d="M2 3h3l3 12h11l2-8H6"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>
 </button>
 
+<!-- RECORD: starts/stops a video of the game picture (logic in js/record.js; HUD is not recorded) -->
+<button id="recBtn" aria-label="Record gameplay" title="Record gameplay" aria-pressed="false">
+  <span class="rec-dot"></span><span class="rec-time"></span>
+</button>
+
 <button id="bankBtn" aria-label="bank">$</button>
 
 <!-- TEAM UP: button in the top-left row. The dropdown opens under it (logic in js/team.js) -->

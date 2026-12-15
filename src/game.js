@@ -15,6 +15,7 @@ import * as Player from "./player.js";
 import { Character } from "./player.js";
 import { initBuild, leaveBuild, updateBuildColliders, netLoadAll, netSet, netDel, netPaintAll, netPaint } from "./build.js";
 import * as Sfx from "./weapon.js";
+import { initRecorder } from "./record.js";
 // import { placeHouses } from "./zone.js";
 // INTARACTABLES
 import * as zones from "./zones.js";
@@ -2569,6 +2570,7 @@ function createWorld() {
   document.addEventListener("fullscreenchange", () => setTimeout(resize, 300));
 
   setupInput(canvas);
+  initRecorder(canvas);   // record button (record.js)
 
   // load map + character + physics
   loadWorld().catch(err => {
