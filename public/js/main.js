@@ -166,7 +166,7 @@ document.getElementById("accountForm").onsubmit = function (e) {
 // ---------- step 2: your character ----------
 // There is only one character. Stats go from 0 to 100 (server.js CHARACTERS, stat 5 = 50 here = normal).
 const characters = [
-  { id: "manikinn", name: "MANIKINN", image: "images/characters/manikinn.png",
+  { id: "manikinn", name: "MANIKINN", image: "images/characters/male/manikinn.png",
     strength: 50, speed: 50, defense: 50 },
 ];
 

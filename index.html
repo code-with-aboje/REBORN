@@ -212,7 +212,7 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
           <!-- left: the character image -->
           <div id="charStage">
             <div id="charFrame">
-              <img id="charImage" src="" alt="">
+              <img id="charImage" src="images/characters/male/manikinn.png" alt="">
             </div>
           </div>
 
@@ -960,6 +960,29 @@ font: 900 min(7.2vw, 16vh) / 1 "RebornTitle", Montserrat, system-ui, sans-serif;
 
   setTimeout(check, 3000);
   setInterval(check, 30000);
+})();
+</script>
+<script>
+// the + next to the token/DC balance opens the shop on TOP UP
+(function () {
+  var plus = document.getElementById("addMoneyBtn");
+  if (!plus) return;
+  plus.addEventListener("click", function (e) {
+    e.stopPropagation();
+    document.getElementById("shopBtn").click();   // shop.js opens the shop
+
+    var timer = setInterval(function () {
+      var frame = document.querySelector("#shopFrame iframe");
+      if (!frame) return;
+      clearInterval(timer);
+      var send = function () {
+        frame.contentWindow.postMessage({ type: "open-topup" }, "*");
+      };
+      send();                       // in case it has already loaded
+      frame.addEventListener("load", send);
+    }, 100);
+    setTimeout(function () { clearInterval(timer); }, 8000);
+  });
 })();
 </script>
 </body>

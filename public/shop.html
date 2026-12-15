@@ -1518,5 +1518,11 @@ var IDLE_URL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/animations/i
   }, true);
 })();
 </script>
+<script>
+// the game asks the shop to open its TOP UP view
+window.addEventListener("message", function (e) {
+  if (e.data && e.data.type === "open-topup") location.hash = "topup";
+});
+</script>
 </body>
 </html>
