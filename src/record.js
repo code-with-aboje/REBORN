@@ -1,13 +1,66 @@
 // record.js
 // Records the 3D game picture to a video file and downloads it when you stop.
-// Only the game canvas is captured, so the HTML HUD (health, buttons, minimap...) is NOT in the video.
+// Only the game canvas and the game sound are captured, so the HTML HUD (health, buttons, minimap...) is NOT in the video.
 //
 // To keep the game smooth, each recorded frame is copied into a smaller 720p canvas right after the
 // scene draws it, and only that small canvas is encoded. The copy runs at 30 fps, not every render frame.
 
+// ---- sound ----
+// Game sound goes through the Web Audio API. Every connection to the speakers is also copied to a silent
+// "tap" node per AudioContext, which feeds the recording. Playback is not changed.
+const taps = new Map();          // AudioContext -> MediaStreamAudioDestinationNode
+let BaseAC = null;               // the real AudioContext class, used for the recording mixer
+(function installAudioTap() {
+  const Base = window.AudioContext || window.webkitAudioContext;
+  if (!Base || window.__recAudioTap) return;
+  BaseAC = Base;
+  window.__recAudioTap = true;
+  const Tapped = class extends Base {
+    constructor(...args) {
+      super(...args);
+      try { taps.set(this, this.createMediaStreamDestination()); } catch (e) {}
+    }
+  };
+  window.AudioContext = Tapped;
+  if (window.webkitAudioContext) window.webkitAudioContext = Tapped;
+  const origConnect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dest, ...rest) {
+    const res = origConnect.call(this, dest, ...rest);
+    const tap = taps.get(this.context);
+    if (tap && dest instanceof AudioDestinationNode && dest.context === this.context) {
+      try { origConnect.call(this, tap); } catch (e) {}
+    }
+    return res;
+  };
+})();
+
+// Each AudioContext has its own tap. The game can have more than one (weapons, announcer...), so all taps
+// are mixed into one track here. Contexts created after recording starts are not included.
+let mixCtx = null;
+function startSoundMix() {
+  if (!BaseAC) return null;
+  try {
+    mixCtx = new BaseAC();
+    const dest = mixCtx.createMediaStreamDestination();
+    for (const tap of taps.values()) {
+      const src = mixCtx.createMediaStreamSource(tap.stream);
+      src.connect(dest);
+    }
+    const t = dest.stream.getAudioTracks()[0] || null;
+    if (mixCtx.state === "suspended") mixCtx.resume().catch(() => {});
+    return t;
+  } catch (e) {
+    console.warn("record: could not mix game sound", e);
+    return null;
+  }
+}
+function stopSoundMix() {
+  if (mixCtx) { mixCtx.close().catch(() => {}); mixCtx = null; }
+}
+
 const MAX_MINUTES = 15;          // auto-stop so a long recording can't run out of memory
-const REC_HEIGHT = 720;          // recorded video height (width follows the game's aspect ratio)
-const REC_FPS = 30;
+const REC_HEIGHT = 540;          // recorded video height (width follows the game's aspect ratio)
+const REC_FPS = 24;
 const VIDEO_BITS = 2500000;      // ~2.5 Mbps, enough for 720p gameplay
 
 let rec = null;                  // the active MediaRecorder
@@ -24,7 +77,7 @@ let btnEl = null;
 function pickMime() {
   if (!window.MediaRecorder) return "";
   // MP4 (H.264) first: phones and many PCs can encode it in hardware, which costs far fewer frames
-  const list = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const list = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
   for (const m of list) if (MediaRecorder.isTypeSupported(m)) return m;
   return "";
 }
@@ -95,6 +148,10 @@ function start(canvas, scene) {
 
   const mime = pickMime();
   stream = copyCanvas.captureStream(REC_FPS);
+  const at = startSoundMix();
+  if (at) stream.addTrack(at);   // game sound, all contexts mixed
+  console.log("record: video tracks", stream.getVideoTracks().length, "audio tracks", stream.getAudioTracks().length, "taps", taps.size);
+  if (!at) console.warn("record: no game sound track, the video will be silent");
   const opts = { videoBitsPerSecond: VIDEO_BITS };
   if (mime) opts.mimeType = mime;
 
@@ -106,8 +163,9 @@ function start(canvas, scene) {
     const type = r.mimeType || mime || "video/webm";
     const blob = new Blob(chunks, { type });
     chunks = [];
-    stream.getTracks().forEach(t => t.stop());
+    stream.getVideoTracks().forEach(t => t.stop());   // audio track stays on: it belongs to the game
     copyCanvas = copyCtx = null;
+    stopSoundMix();
     if (blob.size) saveBlob(blob, type);
   };
   r.start(1000);            // hand over data every second, so memory stays flat
