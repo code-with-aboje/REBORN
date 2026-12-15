@@ -12,6 +12,9 @@ import "@babylonjs/loaders/glTF";
 // import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME } from "./config.js";
 import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME, GUN_SCALE } from "./config.js";
 
+// remote players send the weapon as a short path; it is loaded from this R2 address only
+const WEAPON_BASE = (window.ASSET_BASE || "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/").replace(/\/+$/, "") + "/";
+
 // GUN PLACEMENT: null = use the file's own placement.
 // Press T in the game, adjust the sliders, press COPY, then paste the result over this line.
 const GUN_FIX = { pos: [3.004, 10.99, 0.83441], rot: [1.5359, 2.9925, 1.705], scale: 100 };   // example: { pos: [0.001, 0.002, 0.000], rot: [0.1, 1.5, 0.0], scale: 0.01 }
@@ -435,7 +438,7 @@ export class Character {
   // equip a weapon by its model URL, or pass "" / null to unequip (the gun is gone from the character)
   setWeapon(url) {
     url = url || "";
-    if (url === this.weaponUrl && (this.gun || !url)) return;
+    if (url === this.weaponUrl) return;
     const inHand = this.gunInHand;
     this.removeGun();
     this.weaponUrl = url;
@@ -666,6 +669,13 @@ export class Character {
     if (!this.snaps) this.snaps = [];
     this.snaps.push({ t: performance.now(), x: msg.x, y: msg.y, z: msg.z, f: msg.facing || 0 });
     if (this.snaps.length > SNAP_KEEP) this.snaps.shift();
+
+    // which weapon this player has equipped (a path on R2, "" = none). Only files from our own R2 bucket are accepted.
+    if (typeof msg.weapon === "string") {
+      const p = msg.weapon.replace(/^\/+/, "");
+      const ok = p && !p.includes("..") && /\.(glb|gltf)$/i.test(p);
+      this.setWeapon(ok ? WEAPON_BASE + p : "");
+    }
 
     // gun in hand / on back
     if (typeof msg.gunHand === "boolean" && msg.gunHand !== this.gunInHand) this.setGunInHand(msg.gunHand);

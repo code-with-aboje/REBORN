@@ -560,6 +560,7 @@
     if (name === "hud:equip" && detail && detail.slot === "weapon") {
       detail.weapon = detail.code ? findIn(weapons, detail.code) : null;
       saveEquippedWeapon(detail.code);
+      if (window.setWeaponEquipped) window.setWeaponEquipped(!!(detail.weapon && detail.weapon.model));   // GUN button: normal when equipped, greyed out when not
     }
     document.dispatchEvent(new CustomEvent(name, { detail: detail }));
   }
@@ -732,6 +733,7 @@
   tabs.forEach(t => t.addEventListener('pointerdown', e => {
     if (editing()) return;
     e.stopPropagation();
+    if (t.classList.contains('empty')) return;        // no weapon equipped: the GUN button does nothing
     window.dispatchEvent(new CustomEvent('weapon-select', { detail: t.dataset.slot }));
   }));
   document.querySelectorAll('.itab').forEach(t => t.addEventListener('pointerdown', e => {
@@ -739,6 +741,14 @@
     e.stopPropagation();
     window.dispatchEvent(new CustomEvent('item-use', { detail: t.dataset.item }));
   }));
+
+  // GUN button greyed out (like HEAL / GRENADE at 0) while no weapon is equipped; nothing happens when it is tapped
+  const gunTab = document.querySelector('.wtab[data-slot="primary"]');
+  const st = document.createElement('style');
+  st.textContent = '.wtab.empty[data-slot="primary"]{opacity:.35;filter:grayscale(1);}';
+  document.head.appendChild(st);
+  window.setWeaponEquipped = function (on) { if (gunTab) gunTab.classList.toggle('empty', !on); };
+  window.setWeaponEquipped(false);                    // nobody starts with a gun
 
   window.setWeaponTab = function (slot) {
     tabs.forEach(x => x.classList.toggle('on', x.dataset.slot === slot));

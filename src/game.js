@@ -1474,6 +1474,10 @@ function toggleGun() { setGunHand(!gunInHand()); }
 // ===== WEAPON EQUIP: nobody carries a gun until one is claimed in the shop and equipped in the HUD =====
 // hud.js sends "hud:equip" with the weapon (model path on R2). Unequip sends code null and the gun disappears.
 let wantedWeapon = "";
+function weaponPath() {
+  const base = (window.ASSET_BASE || "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/").replace(/\/+$/, "") + "/";
+  return wantedWeapon && wantedWeapon.startsWith(base) ? wantedWeapon.slice(base.length) : "";
+}
 function applyWeapon() {
   const me = Player.getLocal();
   if (!me) return;                               // character not made yet: "game-ready" below applies it
@@ -2390,6 +2394,7 @@ netState = {
   grenade: grenadeThrow ? grenadeThrow.clip : "",
   reload: reloadT > 0 ? GUNS[gunSlot].reloadTime : 0,
   gunHand: gunInHand(),
+  weapon: weaponPath(),                        // equipped weapon (short R2 path) so others see the gun too
   camYaw: Math.round(yaw * 1000) / 1000,       // where my camera looks, so a spectator sees the same view
   camPitch: Math.round(pitch * 1000) / 1000,
   head: myHead()        // for headshots
