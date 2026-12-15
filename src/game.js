@@ -2570,7 +2570,7 @@ function createWorld() {
   document.addEventListener("fullscreenchange", () => setTimeout(resize, 300));
 
   setupInput(canvas);
-  initRecorder(canvas);   // record button (record.js)
+  initRecorder(canvas, scene);   // record button (record.js)
 
   // load map + character + physics
   loadWorld().catch(err => {

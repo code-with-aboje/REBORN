@@ -1,12 +1,20 @@
 // record.js
 // Records the 3D game picture to a video file and downloads it when you stop.
 // Only the game canvas is captured, so the HTML HUD (health, buttons, minimap...) is NOT in the video.
+//
+// To keep the game smooth, each recorded frame is copied into a smaller 720p canvas right after the
+// scene draws it, and only that small canvas is encoded. The copy runs at 30 fps, not every render frame.
 
 const MAX_MINUTES = 15;          // auto-stop so a long recording can't run out of memory
-const VIDEO_BITS = 6000000;      // ~6 Mbps, good quality
+const REC_HEIGHT = 720;          // recorded video height (width follows the game's aspect ratio)
+const REC_FPS = 30;
+const VIDEO_BITS = 2500000;      // ~2.5 Mbps, enough for 720p gameplay
 
 let rec = null;                  // the active MediaRecorder
-let stream = null;               // the canvas stream it records
+let stream = null;               // the stream it records
+let copyCanvas = null, copyCtx = null;
+let sceneRef = null, copyHook = null;
+let lastCopy = 0;
 let chunks = [];
 let startedAt = 0;
 let tick = null;
@@ -15,7 +23,8 @@ let btnEl = null;
 
 function pickMime() {
   if (!window.MediaRecorder) return "";
-  const list = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+  // MP4 (H.264) first: phones and many PCs can encode it in hardware, which costs far fewer frames
+  const list = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
   for (const m of list) if (MediaRecorder.isTypeSupported(m)) return m;
   return "";
 }
@@ -36,7 +45,8 @@ function setButton(on) {
   btnEl.setAttribute("aria-pressed", String(on));
   btnEl.setAttribute("aria-label", on ? "Stop recording" : "Record gameplay");
   btnEl.title = on ? "Stop recording" : "Record gameplay";
-  if (!on) btnEl.querySelector(".rec-time") && (btnEl.querySelector(".rec-time").textContent = "");
+  const t = btnEl.querySelector(".rec-time");
+  if (t && !on) t.textContent = "";
 }
 
 function saveBlob(blob, type) {
@@ -51,13 +61,40 @@ function saveBlob(blob, type) {
   setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
-function start(canvas) {
-  if (!window.MediaRecorder || typeof canvas.captureStream !== "function") {
-    alert("Recording is not supported in this browser.");
+// size of the 720p copy, same aspect ratio as the game, even numbers for the encoder
+function copySize(src) {
+  const h = Math.min(REC_HEIGHT, src.height) & ~1;
+  const w = Math.round(h * (src.width / src.height)) & ~1;
+  return { w, h };
+}
+
+function start(canvas, scene) {
+  if (!window.MediaRecorder || typeof HTMLCanvasElement.prototype.captureStream !== "function") {
+    console.warn("Recording is not supported in this browser.");
+    setButton(false);
+    if (btnEl) btnEl.disabled = true;
     return;
   }
+
+  // 720p copy canvas, filled from the game picture after each scene render
+  const size = copySize(canvas);
+  copyCanvas = document.createElement("canvas");
+  copyCanvas.width = size.w;
+  copyCanvas.height = size.h;
+  copyCtx = copyCanvas.getContext("2d", { alpha: false });
+  lastCopy = 0;
+
+  // onAfterRender runs in the same frame the game was just drawn, so the picture is still there
+  copyHook = scene.onAfterRenderObservable.add(() => {
+    const now = performance.now();
+    if (now - lastCopy < 1000 / REC_FPS) return;
+    lastCopy = now;
+    copyCtx.drawImage(canvas, 0, 0, copyCanvas.width, copyCanvas.height);
+  });
+  sceneRef = scene;
+
   const mime = pickMime();
-  stream = canvas.captureStream(30);
+  stream = copyCanvas.captureStream(REC_FPS);
   const opts = { videoBitsPerSecond: VIDEO_BITS };
   if (mime) opts.mimeType = mime;
 
@@ -70,6 +107,7 @@ function start(canvas) {
     const blob = new Blob(chunks, { type });
     chunks = [];
     stream.getTracks().forEach(t => t.stop());
+    copyCanvas = copyCtx = null;
     if (blob.size) saveBlob(blob, type);
   };
   r.start(1000);            // hand over data every second, so memory stays flat
@@ -87,21 +125,23 @@ function stop() {
   clearInterval(tick);
   clearTimeout(autoStop);
   tick = autoStop = null;
+  if (copyHook && sceneRef) sceneRef.onAfterRenderObservable.remove(copyHook);
+  copyHook = sceneRef = null;
   setButton(false);
   if (rec && rec.state !== "inactive") rec.stop();
   rec = null;
 }
 
-export function initRecorder(canvas) {
+export function initRecorder(canvas, scene) {
   btnEl = document.getElementById("recBtn");
-  if (!btnEl || !canvas) return;
+  if (!btnEl || !canvas || !scene) return;
 
   // the record button sits over the game: keep its taps from also shooting or moving
   btnEl.addEventListener("pointerdown", e => e.stopPropagation());
   btnEl.addEventListener("click", e => {
     e.stopPropagation();
     if (rec && rec.state !== "inactive") stop();
-    else start(canvas);
+    else start(canvas, scene);
   });
 
   // if the page is closed or hidden while recording, still save what was captured
