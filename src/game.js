@@ -1590,6 +1590,18 @@ function tickHits(dt) {
     if (h.t > 0 && (h.t -= dt) <= 0) h.m.setEnabled(false);
   }
 }
+// FF-style hit claim: who is under MY crosshair right now (same check as the red dot, on the exact ray being fired).
+// Sent with the shot so the server counts what I saw. Returns { id, zone } or null.
+function lockClaim(reach) {
+  for (const id in others) {
+    const ch = others[id];
+    if (!ch.group || !ch.group.isEnabled()) continue;
+    if (teamSids.has(Number(id))) continue;
+    const zone = aimZone(fireOrigin, fireDir, reach, ch.group.position, otherNet[id]);
+    if (zone) return { id: Number(id), zone };
+  }
+  return null;
+}
 function shoot() {
   if (dead || gliding) return;   // no shooting during the sky drop
   const g = GUNS[gunSlot];
@@ -1611,7 +1623,8 @@ function shoot() {
     type: "shoot",
     ox: fireOrigin.x, oy: fireOrigin.y, oz: fireOrigin.z,
     dx: fireDir.x, dy: fireDir.y, dz: fireDir.z,
-    dist: d >= 0 ? d : 300     // a wall in the way shortens the shot
+    dist: d >= 0 ? d : 300,    // a wall in the way shortens the shot
+    lock: lockClaim(d >= 0 ? d : 300)   // who my red crosshair was on (or null)
   }));
 }
   if (d >= 0) spawnHit(hitPos.copyFrom(fireDir).scaleInPlace(d).addInPlace(fireOrigin));

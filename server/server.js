@@ -962,9 +962,9 @@ const ZONE_MULT = { head: 2.0, chest: 1.0, legs: 0.6 };   // x damage. head = hi
 const ZONE_HEAD = 0.86;    // the top 14% of the body is the head
 const ZONE_CHEST = 0.50;   // from the hips up to the head is the chest, below the hips is the legs
 // body size per stance (metres). len = feet to top of head, r = how thick the hit shape is (bigger = easier to hit)
-const BODY_STAND = { len: 1.8, r: 0.38 };
-const BODY_CROUCH = { len: 1.2, r: 0.38 };   // also used while sliding
-const BODY_LAY = { len: 2.0, r: 0.4, y: 0.3 };   // lying down: flat along the way he faces, centred on his position, always counts as chest
+const BODY_STAND = { len: 2.6, r: 0.38 };   // = PLAYER_HEIGHT in config.js (was 1.8, shorter than the model)
+const BODY_CROUCH = { len: 1.6, r: 0.38 };   // also used while sliding
+const BODY_LAY = { len: 2.6, r: 0.4, y: 0.3 };   // lying down: flat along the way he faces, centred on his position, always counts as chest
 
 // ray (o, d) against a capsule from A to B with radius r. returns the distance to the hit, or -1 for a miss
 function rayCapsule(o, d, A, B, r) {
@@ -1006,7 +1006,7 @@ const NECK_DROP = 0.15;   // the neck is this far (m) below his head bone. Body 
 // distance along the ray (o, d) to his head, or -1. null = his game sent no head position
 function headHit(c, o, d) {
   const h = c.lastState && c.lastState.head;
-  if (!Array.isArray(h) || h.length !== 3 || !h.every(num) || h.some(v => Math.abs(v) > 2.5)) return null;
+  if (!Array.isArray(h) || h.length !== 3 || !h.every(num) || h.some(v => Math.abs(v) > 3.5)) return null;
   const px = o.x - (c.pos.x + h[0]), py = o.y - (c.pos.y + h[1] + HEAD_UP), pz = o.z - (c.pos.z + h[2]);
   const b = d.x * px + d.y * py + d.z * pz;
   const k = b * b - (px * px + py * py + pz * pz - HEAD_R * HEAD_R);
@@ -1501,8 +1501,35 @@ const BOT_DAMAGE_SCALE = 0.6;      // bot bullets do this much of a player bulle
 const BOT_KILLS_COUNT = false;     // false = killing a bot gives NO score, rank points, kills or Doom Credits (stops farming)
 const botGround = { w: 0, h: 0 };
 
+// FF-STYLE HIT CLAIM: the shooter's game says "my crosshair was red on player X (zone Z) when I fired".
+// The shooter sees other players ~120 ms + ping in the past, so the strict test above can miss what he saw.
+// We accept the claim when the ray still passes near the target's body. How near depends on how fast the target moves.
+const CLAIM_BASE = 0.6;     // metres of extra room around the body for a standing target
+const CLAIM_PER_SPEED = 0.3; // extra metres per m/s the target moves (about the lag in seconds)
+const CLAIM_MAX = 2.5;      // never more than this extra room
+function claimedTarget(shooter, o, d, dist, claim) {
+  if (!claim || !num(claim.id) || !ZONE_MULT[claim.zone]) return null;
+  const c = byId.get(claim.id);
+  if (!c || c === shooter || c.readyState !== 1 || !c.pos || c.hp <= 0 || c.corpse) return null;
+  if (c.world !== shooter.world || sameTeam(c, shooter)) return null;
+  const st = c.lastState || {}, p = c.pos;
+  const lay = st.stance === "lay" && !st.sliding;
+  const body = lay ? BODY_LAY : (st.stance === "crouch" || st.sliding) ? BODY_CROUCH : BODY_STAND;
+  const f = typeof st.facing === "number" ? st.facing : 0;
+  const ax = lay ? Math.sin(f) : 0, ay = lay ? 0 : 1, az = lay ? Math.cos(f) : 0;
+  const sx = p.x - (lay ? ax * body.len / 2 : 0), sy = p.y + (lay ? body.y : 0), sz = p.z - (lay ? az * body.len / 2 : 0);
+  const r = body.r, e = body.len - r;
+  const slack = Math.min(CLAIM_MAX, CLAIM_BASE + (num(st.speed) ? Math.abs(st.speed) : 0) * CLAIM_PER_SPEED);
+  const t = rayCapsule(o, d,
+    { x: sx + ax * r, y: sy + ay * r, z: sz + az * r },
+    { x: sx + ax * e, y: sy + ay * e, z: sz + az * e }, r + slack);
+  if (t < 0 || t > dist + 1) return null;   // a wall in the way (dist already includes it) still stops the shot
+  return { c, zone: claim.zone };
+}
+
 // one bullet from `shooter` along ray (o, d): finds who it hits and calls damage(). Players and bots both use this.
-function shootFrom(shooter, o, d, dist) {
+// claim = optional { id, zone } from the shooter's game (see claimedTarget)
+function shootFrom(shooter, o, d, dist, claim = null) {
   bulletContacts(shooter, o, d, dist);                                 // anyone it hits or passes close to hears "contact with enemy"
   let best = null, bestT = Infinity, bestZone = "chest";
   for (const c of wss.clients) {
@@ -1511,6 +1538,10 @@ function shootFrom(shooter, o, d, dist) {
     if (sameTeam(c, shooter)) continue;        // no friendly fire: the bullet passes through teammates
     const h = bodyHit(c, o, d, dist);
     if (h && h.t < bestT) { best = c; bestT = h.t; bestZone = h.zone; }
+  }
+  if (!best && claim) {                        // strict test missed: trust what the shooter saw (within limits)
+    const v = claimedTarget(shooter, o, d, dist, claim);
+    if (v) { best = v.c; bestZone = v.zone; }
   }
   if (best) {
     // zone (head / chest / legs), strength of the shooter and defense of the victim change the damage
@@ -1775,7 +1806,7 @@ wss.on("connection", (socket) => {
       const o = { x: msg.ox, y: msg.oy, z: msg.oz };
       const d = { x: msg.dx, y: msg.dy, z: msg.dz };
       let dist = Math.min(msg.dist, 300);
-      shootFrom(socket, o, d, dist);
+      shootFrom(socket, o, d, dist, msg.lock);
     }
   });
 

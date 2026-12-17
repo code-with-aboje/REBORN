@@ -1,9 +1,9 @@
 // AIM LOCK: is the crosshair on an enemy's body right now? (the crosshair dot turns red only then)
 // It uses the SAME body shape the server uses to count a hit (server.js: BODY_STAND / BODY_CROUCH / BODY_LAY),
 // so red means "a shot fired now would hit". If you change those numbers in server.js, change them here too.
-const BODY_STAND = { len: 1.8, r: 0.38 };
-const BODY_CROUCH = { len: 1.2, r: 0.38 };            // also used while sliding
-const BODY_LAY = { len: 2.0, r: 0.4, y: 0.3 };        // lying down: flat along the way he faces, centred on his position
+const BODY_STAND = { len: 2.6, r: 0.38 };
+const BODY_CROUCH = { len: 1.6, r: 0.38 };            // also used while sliding
+const BODY_LAY = { len: 2.6, r: 0.4, y: 0.3 };        // lying down: flat along the way he faces, centred on his position
 
 // ray (o, d) against a capsule from A to B with radius r. returns the distance to the hit, or -1 for a miss
 function rayCapsule(o, d, A, B, r) {
