@@ -694,7 +694,8 @@ function cleanPiece(p) {
   if (typeof p.id !== "string" || p.id.length > 40) return null;
   if (!Array.isArray(p.q) || p.q.length !== 4 || !p.q.every(num)) return null;
   if (![p.x, p.y, p.z, p.sx, p.sy, p.sz].every(num)) return null;
-  return { uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z, q: p.q, sx: p.sx, sy: p.sy, sz: p.sz };
+  return { uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z, q: p.q, sx: p.sx, sy: p.sy, sz: p.sz,
+           locked: p.locked === true };   // only ever turns a piece on (submit), never off
 }
 
 // ---------------------------------------------------------------
@@ -1693,6 +1694,8 @@ wss.on("connection", (socket) => {
     // building works even when dead, so it sits above the "dead players can't shoot" line
     if (msg.type === "build_set") {
       const p = cleanPiece(msg.piece);
+      const cur = p && builds.get(p.uid);
+      if (cur && cur.locked) { send(socket, { type: "build_set", piece: cur }); return; }   // submitted: can't change, send the real one back
       if (p && (builds.has(p.uid) || builds.size < MAX_PIECES)) {
         builds.set(p.uid, p);
         buildCache = null;
@@ -1702,7 +1705,9 @@ wss.on("connection", (socket) => {
     }
     if (msg.type === "paint") onPaint(socket, msg);   // grass and mud strokes (works when dead, like building)
     if (msg.type === "build_del" && typeof msg.uid === "string") {
-      if (builds.delete(msg.uid)) {
+      const cur = builds.get(msg.uid);
+      if (cur && cur.locked) send(socket, { type: "build_set", piece: cur });   // submitted: can't be deleted
+      else if (builds.delete(msg.uid)) {
         buildCache = null;
         saveBuilds();
         broadcast({ type: "build_del", uid: msg.uid }, socket);

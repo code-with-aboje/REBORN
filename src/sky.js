@@ -9,8 +9,10 @@ import {
 const USE_SUN = true;     // move the "sun" light to match the sun / moon in the sky
 const USE_FOG = false;    // fog on the ground
 const SHOW_NAME = true;   // cloud name with a Christmas hat
+const REAL_SKY = false;   // true = real Abuja time + real Abuja weather. false = always a normal sunny day (DEFAULT_HOUR, no weather request)
 // ---- numbers you can change ----
 const TEST_HOUR = null;   // set to 2, 7, 12, 18 to test a time. null = real time
+const DEFAULT_HOUR = 12;  // the hour of the sunny day used when REAL_SKY is false (12 = noon)
 const LAT = 9.0765, LON = 7.3986;   // Abuja (weather comes from here)
 const COVERAGE = 0.47;    // start cloud amount (LOWER = MORE clouds), weather changes it
 const WIND = 1;           // cloud speed
@@ -24,9 +26,19 @@ const NAME_ELEVATION = 30; // degrees above the horizon
 const NAME_WIDTH = 360;    // size (bigger = larger name)
 // --------------------------------
 
+// the switch: can also be flipped while the game runs, see setRealSky() below
+let realSky = REAL_SKY;
+export function setRealSky(on) {
+  realSky = !!on;
+  window.dispatchEvent(new Event("sky-mode"));   // initSky listens and updates the sky at once
+}
+window.setRealSky = setRealSky;   // in the console: setRealSky(true) / setRealSky(false)
+
 // hour of the day in Nigeria (UTC+1), for example 14.5 = 2:30 pm
+// (when the switch is off this always returns DEFAULT_HOUR)
 export function getNigeriaHour() {
   if (TEST_HOUR !== null) return TEST_HOUR;
+  if (!realSky) return DEFAULT_HOUR;
   const d = new Date();
   return (d.getUTCHours() + 1) % 24 + d.getUTCMinutes() / 60;
 }
@@ -203,6 +215,7 @@ export function initSky(scene) {
   let coverage = COVERAGE, gloom = 0;
   let targetCoverage = COVERAGE, targetGloom = 0;
   async function updateWeather() {
+    if (!realSky) { targetCoverage = COVERAGE; targetGloom = 0; return; }   // normal sunny day, no request
     try {
       const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + LAT +
         "&longitude=" + LON + "&current=cloud_cover,weather_code");
@@ -218,6 +231,7 @@ export function initSky(scene) {
   updateWeather();
   setInterval(updateTime, 60000);        // every minute
   setInterval(updateWeather, 900000);    // every 15 minutes
+  window.addEventListener("sky-mode", () => { updateTime(); updateWeather(); });   // the switch was flipped
 
   // move the clouds; each layer wraps at 256 so numbers never grow large
   const drift = new Array(8).fill(0);

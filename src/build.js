@@ -41,16 +41,29 @@ const DRAW_EVERY = 0.1;      // seconds between redraws while she moves
 const DRAW_MOVE_MIN = 0.3;   // metres she must move before pieces are sorted again
 // --------------------------------
 
+// every piece is drawn this many times its listed size. Raise it to make beds, chairs, walls and the rest bigger.
+const PIECE_SCALE = 1.5;
+
 // pieces she owns. size = [width, height, depth] in metres. Real models replace these later.
 // cat = the material group it is listed under in the menu.
+// files(folder, name): the model and its picture share one file name, so they always match:
+//   models/BUILDS/models/<folder>/<name>.glb   and   models/BUILDS/images/<folder>/<name>.png
+const BUILDS = ASSET_BASE + "models/BUILDS/";
+function files(folder, name) {
+  return {
+    model: BUILDS + "models/" + folder + "/" + name + ".glb",
+    thumb: BUILDS + "images/" + folder + "/" + name + ".png"
+  };
+}
+
 const CATALOG = [
-  { id: "floor",  cat: "FLOORS",    name: "FLOOR",  pack: "Sci-fi pack", size: [2, 0.2, 2],      color: [0.55, 0.6, 0.7],   model: ASSET_BASE + "models/BUILDS/models/tiles/white_tile.glb",     thumb: ASSET_BASE + "models/BUILDS/images/tiles/white_tile.png" },
+  { id: "floor",  cat: "FLOORS",    name: "FLOOR",  pack: "Sci-fi pack", size: [2, 0.2, 2],      color: [0.55, 0.6, 0.7],   ...files("tiles", "white_tile") },
 
-  { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6],   model: ASSET_BASE + "models/BUILDS/models/walls/brick_wall.glb",     thumb: ASSET_BASE + "models/BUILDS/images/walls/brick_wall.png" },
-  { id: "wall2",  cat: "WALLS",     name: "WALL 2", pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.35, 0.25, 0.18], model: ASSET_BASE + "models/BUILDS/models/walls/brick_wall_2.glb",   thumb: ASSET_BASE + "models/BUILDS/images/walls/brick_wall_2.png" },
-  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95] ,  model: ASSET_BASE + "models/BUILDS/models/windows/window.glb",      thumb: ASSET_BASE + "models/BUILDS/images/windows/window.png" },
+  { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6],   ...files("walls", "brick_wall") },
+  { id: "wall2",  cat: "WALLS",     name: "WALL 2", pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.35, 0.25, 0.18], ...files("walls", "brick_wall_2") },
+  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95],   ...files("windows", "window") },
 
-  { id: "door",   cat: "DOORS",     name: "DOOR",   pack: "Neon set",    size: [1.6, 2.4, 0.15], color: [0.35, 0.25, 0.18], model: ASSET_BASE + "models/BUILDS/models/doors/wood_door.glb",      thumb: ASSET_BASE + "models/BUILDS/images/doors/wood_door.png" },
+  // DOORS: not included yet
 
   { id: "roof",   cat: "ROOFS",     name: "ROOF",   pack: "Roof pack",   size: [2, 0.2, 2],      color: [0.25, 0.27, 0.3] },
 
@@ -60,8 +73,36 @@ const CATALOG = [
   { id: "crate",  cat: "PROPS",     name: "CRATE",  pack: "Free",        size: [1, 1, 1],        color: [0.55, 0.4, 0.25] },
   { id: "bench",  cat: "PROPS",     name: "BENCH",  pack: "Free",        size: [2, 0.5, 0.6],    color: [0.5, 0.35, 0.2] },
 
-  { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7] }
-];
+  { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7] },
+  { id: "lamp_side",    cat: "LAMPS", name: "SIDE LAMP",    pack: "Home set", size: [0.5, 0.7, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "bed_side_table_with_lamp_tiny") },
+  { id: "lamp_ceiling", cat: "LAMPS", name: "CEILING LAMP", pack: "Home set", size: [0.6, 0.5, 0.6], color: [0.9, 0.9, 0.8],  ...files("lamps", "ceilling_lamp_tiny") },
+  { id: "lamp_living",  cat: "LAMPS", name: "FLOOR LAMP",   pack: "Home set", size: [0.5, 1.6, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "living_room_lamps_tiny") },
+  { id: "lamp_modern",  cat: "LAMPS", name: "MODERN LAMP",  pack: "Home set", size: [0.4, 1.5, 0.4], color: [0.85, 0.85, 0.85], ...files("lamps", "modern_lamp_tiny") },
+  { id: "lamp_study",   cat: "LAMPS", name: "STUDY LAMP",   pack: "Home set", size: [0.4, 0.5, 0.3], color: [0.2, 0.2, 0.22], ...files("lamps", "study_lamp_tiny") },
+
+  { id: "bed_01",       cat: "BEDS",  name: "BED 01",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_01_tiny") },
+  { id: "bed_06",       cat: "BEDS",  name: "BED 06",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_06_tiny") },
+  { id: "bed",          cat: "BEDS",  name: "BED",          pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_tiny") },
+  { id: "bed_lamp",     cat: "BEDS",  name: "BED + LAMP",   pack: "Home set", size: [1.6, 1.2, 2.0],  color: [0.85, 0.85, 0.9], ...files("beds", "bed_with_lamp_tiny") },
+  { id: "bed_hospital", cat: "BEDS",  name: "HOSPITAL BED", pack: "Home set", size: [1.0, 1.0, 2.2],      color: [0.9, 0.95, 1.0],  ...files("beds", "hospital_bed_tiny") },
+
+  { id: "chair_blue",          cat: "CHAIRS", name: "BLUE CHAIR",          pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.4, 0.9],   ...files("chairs", "blue_chair_tiny") },
+  { id: "chair_blue_plastic",  cat: "CHAIRS", name: "BLUE PLASTIC CHAIR",  pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.4, 0.9],   ...files("chairs", "blue_plastic_chair_tiny") },
+  { id: "chair_brown",         cat: "CHAIRS", name: "BROWN CHAIR",         pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.4, 0.25, 0.15], ...files("chairs", "brown_chair_tiny") },
+  { id: "chair_green",         cat: "CHAIRS", name: "GREEN CHAIR",         pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.6, 0.25],  ...files("chairs", "green_chair_tiny") },
+  { id: "chair_green_plastic", cat: "CHAIRS", name: "GREEN PLASTIC CHAIR", pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.6, 0.25],  ...files("chairs", "green_plastic_chair_tiny") },
+  { id: "chair_red",           cat: "CHAIRS", name: "RED CHAIR",           pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.8, 0.15, 0.15], ...files("chairs", "red_chair_tiny") },
+  { id: "chair_red_plastic",   cat: "CHAIRS", name: "RED PLASTIC CHAIR",   pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.8, 0.15, 0.15], ...files("chairs", "red_plastic_chair_tiny") },
+  { id: "chair_white",         cat: "CHAIRS", name: "WHITE CHAIR",         pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.95, 0.95, 0.95], ...files("chairs", "white_chair_tiny") },
+  { id: "chair_yellow",        cat: "CHAIRS", name: "YELLOW CHAIR",        pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.95, 0.8, 0.2],  ...files("chairs", "yellow_chair_tiny") },
+
+  { id: "table_brown",  cat: "TABLES", name: "BROWN TABLE", pack: "Home set", size: [1.6, 0.75, 0.9], color: [0.4, 0.25, 0.15], ...files("tables", "brown_table_tiny") },
+
+  { id: "road_american",  cat: "ROADS", name: "AMERICAN ROAD",   pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "american_road_tiny") },
+  { id: "road_avenue",    cat: "ROADS", name: "AVENUE ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road__avenue__street_tiny") },
+  { id: "road_hd",        cat: "ROADS", name: "ROAD HD",         pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road_hd_tiny") },
+  { id: "road_street",    cat: "ROADS", name: "STREET ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "street_road_tiny") }
+].map(def => ({ ...def, size: def.size.map(v => v * PIECE_SCALE) }));
 
 // the material list in the menu, built from CATALOG: [{ name, defs: [...] }]
 const MATERIALS = [];
@@ -426,7 +467,8 @@ function updateColliders(dt, px, pz) {
 function pieceData(p) {
   return {
     uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z,
-    q: [p.q.x, p.q.y, p.q.z, p.q.w], sx: p.sx, sy: p.sy, sz: p.sz
+    q: [p.q.x, p.q.y, p.q.z, p.q.w], sx: p.sx, sy: p.sy, sz: p.sz,
+    locked: !!p.locked
   };
 }
 
@@ -434,7 +476,8 @@ function pieceFromData(d) {
   return {
     uid: d.uid, id: d.id, x: d.x, y: d.y, z: d.z,
     q: new Quaternion(d.q[0], d.q[1], d.q[2], d.q[3]),
-    sx: d.sx, sy: d.sy, sz: d.sz, col: null
+    sx: d.sx, sy: d.sy, sz: d.sz, col: null,
+    locked: !!d.locked
   };
 }
 
@@ -476,7 +519,8 @@ export function netSet(d) {
   if (!types[d.id]) return;
   const old = pieces.find(x => x.uid === d.uid);
   if (old) {
-    if (editing && editing.piece === old) return;   // she is editing this one right now, her version wins
+    if (old.locked) return;                            // submitted pieces can't change
+    if (editing && editing.piece === old) return;      // she is editing this one right now, her version wins
     removePiece(old);
   }
   const p = pieceFromData(d);
@@ -575,7 +619,7 @@ function startEdit(p, isNew) {
   refreshUi();
 }
 
-function finishEdit(commit) {
+function finishEdit(commit, lock = false) {
   if (!editing) return false;
   const { piece: p, isNew, proxy } = editing;
   if (commit) {
@@ -589,6 +633,7 @@ function finishEdit(commit) {
   gm.attachToMesh(null);
   if (commit) {
     readProxy(p, proxy);
+    if (lock) p.locked = true;                 // submitted: can't be edited again
     if (isNew) pieces.push(p);
   }
   removeProxy(proxy);
@@ -596,9 +641,42 @@ function finishEdit(commit) {
   window.cameraLocked = false;
   if (commit || !isNew) gridAdd(p);     // back in the grid; colliders come from updateColliders
   rebuild(p.id);
+  if (commit) pendingUids.add(p.uid);
   if (commit && send) send({ type: "build_set", piece: pieceData(p) });
   refreshUi();
   return true;
+}
+
+// SUBMIT asks first, because a submitted piece can't be changed
+// the pieces SUBMIT would lock: everything pending, plus the piece in hand (if any)
+function submitList() {
+  const uids = new Set(pendingUids);
+  if (editing) uids.add(editing.piece.uid);
+  return [...uids].map(uid => pieces.find(x => x.uid === uid)).filter(p => p && !p.locked);
+}
+
+function askSubmit() {
+  if (!confirmEl) return;
+  const n = submitList().length;
+  if (n === 0) { if (window.HUD) HUD.toast("NOTHING TO SUBMIT. PLACE A PIECE FIRST"); return; }
+  confirmTitleEl.textContent = n === 1 ? "SUBMIT THIS PIECE?" : "SUBMIT " + n + " PIECES?";
+  confirmEl.classList.add("on");
+}
+
+function hideConfirm() {
+  if (confirmEl) confirmEl.classList.remove("on");
+}
+
+// locks everything pending. A piece still in hand is finished first; if it is blocked, nothing is submitted
+function doSubmit() {
+  hideConfirm();
+  if (editing && !finishEdit(true)) return;
+  for (const p of submitList()) {
+    p.locked = true;
+    if (send) send({ type: "build_set", piece: pieceData(p) });
+  }
+  pendingUids.clear();
+  refreshUi();
 }
 
 function deleteEdit() {
@@ -753,11 +831,18 @@ function setupTapping() {
       if (pick.pickedMesh !== t.master) continue;
       const uid = t.order[pick.thinInstanceIndex];
       const p = pieces.find(x => x.uid === uid);
-      if (p) startEdit(p, false);
+      if (p) {
+        if (p.locked) {
+          if (window.HUD) HUD.toast("SUBMITTED. CAN'T BE CHANGED");
+          return;
+        }
+        startEdit(p, false);
+      }
       return;
     }
   });
 }
+
 // how far around her feet (in metres) grass is not allowed to start
 const NO_GRASS_RADIUS = 2.5;
 
@@ -998,11 +1083,22 @@ const CSS = `
 .bd-track.idle .bd-knob{opacity:.25;cursor:default}
 .bd-knob.drag{background:#2b86f0;cursor:grabbing}
 .bd-thumb{width:100%;height:70%;object-fit:contain;flex:none;pointer-events:none}
+.bd-thumb{transition:opacity .25s}
+.bd-tile.bd-skel{background:linear-gradient(90deg,rgba(31,111,208,.12) 25%,rgba(127,220,255,.3) 50%,rgba(31,111,208,.12) 75%);background-size:200% 100%;animation:bdShimmer 1.2s linear infinite}
+@keyframes bdShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+.bd-confirm{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);pointer-events:auto;z-index:30}
+.bd-confirm.on{display:flex}
+.bd-cbox{width:min(300px,86%);box-sizing:border-box;padding:16px;background:rgba(10,18,32,.97);border:1px solid #1fb6ef;display:flex;flex-direction:column;gap:12px;text-align:center}
+.bd-ctext{font-size:12px;letter-spacing:.12em;color:#7fdcff}
+.bd-csub{font-size:10px;color:#8fb7d6;line-height:1.5}
+.bd-crow{display:flex;gap:8px;justify-content:center}
 `;
 
 let root = null, openBtn = null, menuBtn = null, countEl = null;
 let matListEl = null, tgridEl = null, rhEl = null;
-let snapBtn = null, dupBtn = null, deleteBtn = null, cancelBtn = null, doneBtn = null;
+let snapBtn = null, dupBtn = null, deleteBtn = null, cancelBtn = null, doneBtn = null, submitBtn = null;
+let confirmEl = null, confirmTitleEl = null;
+let pendingUids = new Set();   // pieces she placed or changed since her last SUBMIT (locked together by SUBMIT)
 let paintBtn = null, eraseBtn = null;
 let scrollSync = null;
 const modeBtns = {};
@@ -1131,10 +1227,18 @@ function renderMenu() {
   m.defs.forEach(def => {
     const tile = el("div", "bd-tile");
   if (def.thumb) {
+    tile.classList.add("bd-skel");               // shimmer until the picture is ready
     const img = el("img", "bd-thumb");
-    img.crossOrigin = "anonymous";   // lets the service worker save the picture
-    img.src = def.thumb;
+    img.crossOrigin = "anonymous";               // lets the service worker save the picture
+    img.style.opacity = "0";
     img.alt = def.name;
+    img.onload = () => { img.style.opacity = "1"; tile.classList.remove("bd-skel"); };
+    img.onerror = () => {                        // picture missing: show the name instead of shimmering forever
+      img.remove();
+      tile.classList.remove("bd-skel");
+      tile.insertBefore(el("span", "", def.name), tile.firstChild);
+    };
+    img.src = def.thumb;
     tile.appendChild(img);
   } else {
     tile.appendChild(el("span", "", def.name));
@@ -1234,13 +1338,26 @@ function buildUi() {
   deleteBtn = tbtn("DELETE", "bd-tool red", () => deleteEdit());
   cancelBtn = tbtn("CANCEL", "bd-tool red", () => finishEdit(false));
   doneBtn = tbtn("DONE", "bd-tool green", () => finishEdit(true));
+  submitBtn = tbtn("SUBMIT", "bd-tool green", () => askSubmit());
   paintBtn = tbtn("PAINT GRASS", "bd-tool", () => setPaint("paint"));
   eraseBtn = tbtn("ERASE GRASS", "bd-tool", () => setPaint("erase"));
-  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, paintBtn, eraseBtn]
+  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, submitBtn, paintBtn, eraseBtn]
     .forEach(b => tools.appendChild(b));
   right.appendChild(tools);
   scrollSync = makeScrollKnob(right, tools);
 
+  // SUBMIT asks first, because a submitted piece can't be changed
+  confirmEl = el("div", "bd-confirm");
+  const cbox = el("div", "bd-cbox");
+  confirmTitleEl = el("div", "bd-ctext", "SUBMIT THIS PIECE?");
+  cbox.appendChild(confirmTitleEl);
+  cbox.appendChild(el("div", "bd-csub", "Once submitted it can't be moved, changed or deleted."));
+  const crow = el("div", "bd-crow");
+  crow.appendChild(btn("KEEP EDITING", "bd-tool", () => hideConfirm()));
+  crow.appendChild(btn("SUBMIT", "bd-tool green", () => doSubmit()));
+  cbox.appendChild(crow);
+  confirmEl.appendChild(cbox);
+  root.appendChild(confirmEl);
   root.appendChild(right);
   document.getElementById("game").appendChild(root);
 

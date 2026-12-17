@@ -239,6 +239,7 @@ async function createAccount() {
       options: { data: { username: usernameBox.value, character: choices.character } }
     });
     if (error) { setAuthBusy(false); alert(error.message); goToStep(0); return; }
+    try { localStorage.setItem("holoPending", "1"); } catch (e) {}   // new player: show the hologram when they land
     if (!data.session) {
       setAuthBusy(false);
       alert("Check your email to confirm your account, then log in.");

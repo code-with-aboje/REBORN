@@ -36,6 +36,7 @@ import * as Grenade from "./grenade.js";
 import { createGroundItem, renderPickupIcon } from "./pickups.js";   // dropped packs lying in the world + the grenade picture for the menu
 import { loadGameSfx, playSfx, loopSfx } from "./gamesfx.js";
 import * as Announcer from "./announcer.js";   // kill-feed voice lines (loaded from R2 while the game loads)
+import { buildHologram } from "./hologram3d.js";   // the talking hologram, a real 3D object in the world
 import { startTunnel, tunnelActive } from "./tunnel.js";   // wormhole ride while a planet loads
 import { initSpectate, onSpectate, stopSpectate, spectating, spectateFocus, spectateTarget, updateSpectateCamera, pulseSpectateCrosshair, spectateBloodHit, setSpectateLock } from "./spectate.js";
 
@@ -2946,6 +2947,37 @@ function disposeFloorPortal() {
 }
 
 // ---------------------------------------------------------------
+//  HOLOGRAM: stands on the ground HOLOGRAM_DIST metres ahead, where the CAMERA looks (same spot logic as the portal)
+// ---------------------------------------------------------------
+const HOLOGRAM_DIST = 5;   // metres in front of her (the portal uses PORTAL_DIST). Size: HOLO_SCALE in hologram3d.js
+let hologram = null;
+function spawnHologram() {
+  disposeHologram();
+  const p = Player.group.position;
+  const f = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));   // the direction the camera looks (flat on the ground)
+  const x = p.x + Math.sin(f) * HOLOGRAM_DIST;
+  const z = p.z + Math.cos(f) * HOLOGRAM_DIST;
+  const gy = Physics.groundBelow(x, p.y + 2, z);
+  const groundY = gy === null ? p.y : gy;
+  hologram = buildHologram(scene, x, groundY, z, {
+    target: p,                                              // the face keeps turning toward her
+    onDone: () => window.postMessage("holo-done", "*")      // same message hologram.html used to send
+  });
+}
+function disposeHologram() {
+  if (!hologram) return;
+  hologram.dispose();
+  hologram = null;
+}
+window.spawnHologram = spawnHologram;      // call from anywhere: window.spawnHologram()
+window.disposeHologram = disposeHologram;
+window.addEventListener("message", e => {
+  const m = e.data;
+  if (m === "hologram-show" || (m && m.type === "hologram-show")) spawnHologram();
+  if (m === "hologram-hide" || (m && m.type === "hologram-hide")) disposeHologram();
+});
+
+// ---------------------------------------------------------------
 //  ARRIVAL: she appears standing at her landing spot
 // ---------------------------------------------------------------
 // called right after she is placed in a new location: put her feet on the ground
@@ -2992,6 +3024,7 @@ function checkFloorPortal() {
   for (const id in hpBars) removeHpBar(id);
   for (const id in netTags) removeNetTag(id);
   for (const id in remotePortals) removeRemotePortal(id);
+  disposeHologram();   // it stays behind in the old world
   clearHitFx();
   lastMove = "";   // makes sure our position is sent again right away
   enterTunnel();   // covers the screen before zones.js starts loading
