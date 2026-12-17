@@ -74,12 +74,12 @@ const CATALOG = [
   { id: "crate",  cat: "PROPS",     name: "CRATE",  pack: "Free",        size: [1, 1, 1],        color: [0.55, 0.4, 0.25] },
   { id: "bench",  cat: "PROPS",     name: "BENCH",  pack: "Free",        size: [2, 0.5, 0.6],    color: [0.5, 0.35, 0.2] },
 
-  { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7] },
-  { id: "lamp_side",    cat: "LAMPS", name: "SIDE LAMP",    pack: "Home set", size: [0.5, 0.7, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "bed_side_table_with_lamp_tiny"), small: true },
-  { id: "lamp_ceiling", cat: "LAMPS", name: "CEILING LAMP", pack: "Home set", size: [0.6, 0.5, 0.6], color: [0.9, 0.9, 0.8],  ...files("lamps", "ceilling_lamp_tiny"), small: true },
-  { id: "lamp_living",  cat: "LAMPS", name: "FLOOR LAMP",   pack: "Home set", size: [0.5, 1.6, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "living_room_lamps_tiny"), small: true },
-  { id: "lamp_modern",  cat: "LAMPS", name: "MODERN LAMP",  pack: "Home set", size: [0.4, 1.5, 0.4], color: [0.85, 0.85, 0.85], ...files("lamps", "modern_lamp_tiny"), small: true },
-  { id: "lamp_study",   cat: "LAMPS", name: "STUDY LAMP",   pack: "Home set", size: [0.4, 0.5, 0.3], color: [0.2, 0.2, 0.22], ...files("lamps", "study_lamp_tiny"), small: true },
+  { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7], pass: true },
+  { id: "lamp_side",    cat: "LAMPS", name: "SIDE LAMP",    pack: "Home set", size: [0.5, 0.7, 0.5], color: [0.9, 0.85, 0.6], pass: true, ...files("lamps", "bed_side_table_with_lamp_tiny"), small: true },
+  { id: "lamp_ceiling", cat: "LAMPS", name: "CEILING LAMP", pack: "Home set", size: [0.6, 0.5, 0.6], color: [0.9, 0.9, 0.8],  pass: true, ...files("lamps", "ceilling_lamp_tiny"), small: true },
+  { id: "lamp_living",  cat: "LAMPS", name: "FLOOR LAMP",   pack: "Home set", size: [0.5, 1.6, 0.5], color: [0.9, 0.85, 0.6], pass: true, ...files("lamps", "living_room_lamps_tiny"), small: true },
+  { id: "lamp_modern",  cat: "LAMPS", name: "MODERN LAMP",  pack: "Home set", size: [0.4, 1.5, 0.4], color: [0.85, 0.85, 0.85], pass: true, ...files("lamps", "modern_lamp_tiny"), small: true },
+  { id: "lamp_study",   cat: "LAMPS", name: "STUDY LAMP",   pack: "Home set", size: [0.4, 0.5, 0.3], color: [0.2, 0.2, 0.22], pass: true, ...files("lamps", "study_lamp_tiny"), small: true },
 
   { id: "bed_01",       cat: "BEDS",  name: "BED 01",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_01_tiny") },
   { id: "bed_06",       cat: "BEDS",  name: "BED 06",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_06_tiny") },
@@ -104,9 +104,9 @@ const CATALOG = [
   { id: "road_hd",        cat: "ROADS", name: "ROAD HD",         pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road_hd_tiny") },
   { id: "road_street",    cat: "ROADS", name: "STREET ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "street_road_tiny") },
 
-  { id: "street_light", cat: "LAMPS",  name: "STREET LIGHT", pack: "City pack",  size: [0.5, 3, 0.5], color: [0.8, 0.8, 0.82],  ...files("street_light", "street_light_tiny", "light1"), small: true },
+  { id: "street_light", cat: "LAMPS",  name: "STREET LIGHT", pack: "City pack",  size: [0.5, 3, 0.5], color: [0.8, 0.8, 0.82],  pass: true, ...files("street_light", "street_light_tiny", "light1"), small: true },
 
-  { id: "tree_1",       cat: "TREES",  name: "TREE",         pack: "Nature set", size: [3, 6, 3],     color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.2, ...files("trees", "tree1_tiny", "tree1") },
+  { id: "tree_1",       cat: "TREES",  name: "TREE",         pack: "Nature set", size: [3, 6, 3],     color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree1_tiny", "tree1") },
 
   { id: "roof_1",       cat: "ROOFS",  name: "ROOF 1",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.6, 0.3, 0.2],   ...files("roofs", "roof1_tiny", "roof1") },
   { id: "roof_2",       cat: "ROOFS",  name: "ROOF 2",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.7, 0.35, 0.25], ...files("roofs", "roof2_tiny", "roof2") },
@@ -485,7 +485,7 @@ function pieceData(p) {
   return {
     uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z,
     q: [p.q.x, p.q.y, p.q.z, p.q.w], sx: p.sx, sy: p.sy, sz: p.sz,
-    locked: !!p.locked
+    locked: !!p.locked, grp: p.grp || null
   };
 }
 
@@ -494,7 +494,7 @@ function pieceFromData(d) {
     uid: d.uid, id: d.id, x: d.x, y: d.y, z: d.z,
     q: new Quaternion(d.q[0], d.q[1], d.q[2], d.q[3]),
     sx: d.sx, sy: d.sy, sz: d.sz, col: null,
-    locked: !!d.locked
+    locked: !!d.locked, grp: d.grp || null
   };
 }
 
@@ -537,7 +537,7 @@ export function netSet(d) {
   const old = pieces.find(x => x.uid === d.uid);
   if (old) {
     if (old.locked) return;                            // submitted pieces can't change
-    if (editing && editing.piece === old) return;      // she is editing this one right now, her version wins
+    if (editing && (editing.piece === old || editing.kids.some(k => k.piece === old))) return;      // she is editing this one right now, her version wins
     removePiece(old);
   }
   const p = pieceFromData(d);
@@ -551,6 +551,11 @@ export function netSet(d) {
 export function netDel(uid) {
   const p = pieces.find(x => x.uid === uid);
   if (!p) return;
+  if (editing && editing.kids.some(k => k.piece === p)) {   // a group member vanished: stop moving it
+    const k = editing.kids.find(x => x.piece === p);
+    removeProxy(k.proxy);
+    editing.kids = editing.kids.filter(x => x !== k);
+  }
   if (editing && editing.piece === p) {              // it vanished while she was editing it
     gm.attachToMesh(null);
     removeProxy(editing.proxy);
@@ -587,7 +592,24 @@ function uploadOldLocalSave() {
 // ---------------------------------------------------------------
 //  editing one piece: a see-through copy ("proxy") carries the gizmo
 // ---------------------------------------------------------------
+// a copy of a piece's real model, with its own geometry, so it can be moved, scaled and highlighted on its own
+function copyModelMesh(p, name) {
+  const tp = types[p.id];
+  if (!tp || !tp.master) return null;
+  const m = new Mesh(name, scene);
+  VertexData.ExtractFromMesh(tp.master).applyToMesh(m);
+  m.material = tp.master.material;     // shared material: never disposed with the copy
+  m.isPickable = false;
+  m.position.set(p.x, p.y, p.z);
+  m.rotationQuaternion = p.q.clone();
+  m.scaling.set(p.sx, p.sy, p.sz);
+  return m;
+}
+
+// the piece being moved: the real model. Only if the model has not loaded yet is a see-through box used
 function makeProxy(p) {
+  const real = copyModelMesh(p, "buildProxy");
+  if (real) return real;
   const def = types[p.id].def;
   const m = MeshBuilder.CreateBox("buildProxy",
     { width: def.size[0], height: def.size[1], depth: def.size[2] }, scene);
@@ -616,21 +638,94 @@ function readProxy(p, m) {
   p.sz = step(m.scaling.z);
 }
 
+function readProxyWorld(p, m) {
+  m.computeWorldMatrix(true);
+  const s = new Vector3(), q = new Quaternion(), tr = new Vector3();
+  m.getWorldMatrix().decompose(s, q, tr);
+  p._m = null;
+  p.x = tr.x; p.y = tr.y; p.z = tr.z;
+  p.q = q.normalize();
+  const step = v => Math.round(v / SCALE_STEP) * SCALE_STEP;
+  p.sx = step(s.x); p.sy = step(s.y); p.sz = step(s.z);
+}
+
 function removeProxy(m) {
-  if (m.material) m.material.dispose();
+  if (m.material && m.material.name === "buildProxyMat") m.material.dispose();
   m.dispose();
+}
+
+// ---------------------------------------------------------------
+//  highlight: every piece picked while parenting gets a glowing blue shell around its real model
+// ---------------------------------------------------------------
+const parentHi = new Map();   // uid -> highlight mesh
+let pickMat = null;
+
+function pickMaterial() {
+  if (!pickMat) {
+    pickMat = new StandardMaterial("buildPickMat", scene);
+    pickMat.emissiveColor = new Color3(0.1, 0.75, 1);
+    pickMat.disableLighting = true;
+    pickMat.alpha = 0.4;
+  }
+  return pickMat;
+}
+
+function syncHighlights() {
+  const want = new Set(parentMode ? parentSel : []);
+  for (const [uid, hi] of parentHi) {
+    if (!want.has(uid)) { hi.dispose(); parentHi.delete(uid); }
+  }
+  for (const uid of want) {
+    if (parentHi.has(uid)) continue;
+    const p = pieces.find(x => x.uid === uid);
+    if (!p) continue;
+    const hi = copyModelMesh(p, "buildPick");
+    if (!hi) continue;
+    hi.material = pickMaterial();
+    hi.scaling.scaleInPlace(1.04);      // a little bigger, so the shell sits around the model
+    parentHi.set(uid, hi);
+  }
+}
+
+function clearHighlights() {
+  for (const hi of parentHi.values()) hi.dispose();
+  parentHi.clear();
+}
+
+// ---------------------------------------------------------------
+//  parenting: pieces in the same group move together when one of them is edited.
+//  A group is just a shared id (p.grp). Tap PARENT, tap the pieces, tap JOIN.
+// ---------------------------------------------------------------
+let parentMode = false;
+const parentSel = new Set();      // uids picked while parenting
+let parentBtn = null, unparentBtn = null;
+
+// the pieces that move with p: its group, minus anything locked (locked pieces can't move)
+function groupMembers(p) {
+  if (!p.grp) return [p];
+  return pieces.filter(x => x.grp === p.grp && (x === p || !x.locked));
 }
 
 function startEdit(p, isNew) {
   if (editing) return;
+  const members = isNew ? [p] : groupMembers(p);
   if (!isNew) {
-    dropCollider(p);
-    activePieces.delete(p);
-    gridRemove(p);
-    rebuild(p.id, p.uid);
+    for (const m of members) {
+      dropCollider(m);
+      activePieces.delete(m);
+      gridRemove(m);          // hidden while it is edited
+    }
+    rebuild(p.id);
   }
   const proxy = makeProxy(p);
-  editing = { piece: p, isNew, proxy };
+  const kids = [];
+  for (const m of members) {
+    if (m === p) continue;
+    const kp = makeProxy(m);
+    kp.setParent(proxy);      // moves with the main piece
+    kids.push({ piece: m, proxy: kp });
+  }
+  editing = { piece: p, isNew, proxy, kids };
   gm.attachToMesh(proxy);
   setMode("move");
   refreshUi();
@@ -638,10 +733,11 @@ function startEdit(p, isNew) {
 
 function finishEdit(commit, lock = false) {
   if (!editing) return false;
-  const { piece: p, isNew, proxy } = editing;
+  const { piece: p, isNew, proxy, kids } = editing;
   if (commit) {
     // never place a piece on top of her or on top of the spawn point: she would get trapped inside it
-    const blocked = overlapsStandingAt(proxy, getPos()) || (getSpawn && overlapsStandingAt(proxy, getSpawn()));
+    const all = [proxy, ...kids.map(k => k.proxy)];
+    const blocked = all.some(m => overlapsStandingAt(m, getPos()) || (getSpawn && overlapsStandingAt(m, getSpawn())));
     if (blocked) {
       if (window.HUD) HUD.toast("TOO CLOSE TO YOU. MOVE IT AWAY");
       return false;
@@ -650,18 +746,70 @@ function finishEdit(commit, lock = false) {
   gm.attachToMesh(null);
   if (commit) {
     readProxy(p, proxy);
-    if (lock) p.locked = true;                 // submitted: can't be edited again
+    for (const k of kids) readProxyWorld(k.piece, k.proxy);
+    if (lock) { p.locked = true; for (const k of kids) k.piece.locked = true; }
     if (isNew) pieces.push(p);
   }
+  for (const k of kids) removeProxy(k.proxy);
   removeProxy(proxy);
   editing = null;
   window.cameraLocked = false;
-  if (commit || !isNew) gridAdd(p);     // back in the grid; colliders come from updateColliders
+  if (commit || !isNew) gridAdd(p);      // back in the grid; colliders come from updateColliders
+  if (!isNew) for (const k of kids) gridAdd(k.piece);
   rebuild(p.id);
-  if (commit) pendingUids.add(p.uid);
-  if (commit && send) send({ type: "build_set", piece: pieceData(p) });
+  if (commit) {
+    for (const x of [p, ...kids.map(k => k.piece)]) {
+      pendingUids.add(x.uid);
+      if (send) send({ type: "build_set", piece: pieceData(x) });
+    }
+  }
   refreshUi();
   return true;
+}
+
+// PARENT: first press starts picking, second press joins the picked pieces
+function parentPress() {
+  if (editing) return;
+  if (!parentMode) {
+    parentMode = true;
+    parentSel.clear();
+    if (parentBtn) parentBtn.textContent = "JOIN";
+    if (window.HUD) HUD.toast("TAP THE PIECES TO JOIN, THEN TAP JOIN");
+    return;
+  }
+  joinSelected();
+  parentMode = false;
+  parentSel.clear();
+  clearHighlights();
+  if (parentBtn) parentBtn.textContent = "PARENT";
+  refreshUi();
+}
+
+function joinSelected() {
+  const list = [...parentSel].map(uid => pieces.find(x => x.uid === uid)).filter(p => p && !p.locked);
+  if (list.length < 2) { if (window.HUD) HUD.toast("NOT JOINED. PICK 2 OR MORE PIECES"); return; }
+  const grp = newUid();
+  for (const p of list) {
+    p._m = null;
+    p.grp = grp;
+    pendingUids.add(p.uid);
+    if (send) send({ type: "build_set", piece: pieceData(p) });
+  }
+  if (window.HUD) HUD.toast("JOINED " + list.length + " PIECES");
+}
+
+// UNPARENT: the piece being edited leaves its group (the others stay together)
+function unparentEdit() {
+  if (!editing) { if (window.HUD) HUD.toast("TAP A PIECE FIRST"); return; }
+  const p = editing.piece;
+  if (!p.grp) { if (window.HUD) HUD.toast("THAT PIECE IS NOT JOINED"); return; }
+  finishEdit(false);        // no move: just leave the group
+  p._m = null;
+  p.grp = null;
+  pendingUids.add(p.uid);
+  if (send) send({ type: "build_set", piece: pieceData(p) });
+  if (window.HUD) HUD.toast("LEFT THE GROUP");
+  refreshUi();
 }
 
 // SUBMIT asks first, because a submitted piece can't be changed
@@ -698,8 +846,9 @@ function doSubmit() {
 
 function deleteEdit() {
   if (!editing) return;
-  const { piece: p, isNew, proxy } = editing;
+  const { piece: p, isNew, proxy, kids } = editing;
   gm.attachToMesh(null);
+  for (const k of kids) { removeProxy(k.proxy); gridAdd(k.piece); }   // the rest of the group stays where it was
   removeProxy(proxy);
   editing = null;
   window.cameraLocked = false;
@@ -851,6 +1000,12 @@ function setupTapping() {
       if (p) {
         if (p.locked) {
           if (window.HUD) HUD.toast("SUBMITTED. CAN'T BE CHANGED");
+          return;
+        }
+        if (parentMode) {
+          if (parentSel.has(uid)) parentSel.delete(uid); else parentSel.add(uid);
+          syncHighlights();
+          if (window.HUD) HUD.toast(parentSel.size + " SELECTED");
           return;
         }
         startEdit(p, false);
@@ -1414,9 +1569,11 @@ function buildUi() {
   cancelBtn = tbtn("CANCEL", "bd-tool red", () => finishEdit(false));
   doneBtn = tbtn("DONE", "bd-tool green", () => finishEdit(true));
   submitBtn = tbtn("SUBMIT", "bd-tool green", () => askSubmit());
+  parentBtn = tbtn("PARENT", "bd-tool", () => parentPress());
+  unparentBtn = tbtn("UNPARENT", "bd-tool red", () => unparentEdit());
   paintBtn = tbtn("PAINT GRASS", "bd-tool", () => setPaint("paint"));
   eraseBtn = tbtn("ERASE GRASS", "bd-tool", () => setPaint("erase"));
-  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, submitBtn, paintBtn, eraseBtn]
+  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, submitBtn, parentBtn, unparentBtn, paintBtn, eraseBtn]
     .forEach(b => tools.appendChild(b));
   right.appendChild(tools);
   scrollSync = makeScrollKnob(right, tools);

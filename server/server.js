@@ -695,7 +695,8 @@ function cleanPiece(p) {
   if (!Array.isArray(p.q) || p.q.length !== 4 || !p.q.every(num)) return null;
   if (![p.x, p.y, p.z, p.sx, p.sy, p.sz].every(num)) return null;
   return { uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z, q: p.q, sx: p.sx, sy: p.sy, sz: p.sz,
-           locked: p.locked === true };   // only ever turns a piece on (submit), never off
+           locked: p.locked === true,     // only ever turns a piece on (submit), never off
+           grp: typeof p.grp === "string" && p.grp.length <= 40 ? p.grp : null };   // group id: pieces with the same id move together
 }
 
 // ---------------------------------------------------------------
