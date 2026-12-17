@@ -9,7 +9,7 @@ import {
 const USE_SUN = true;     // move the "sun" light to match the sun / moon in the sky
 const USE_FOG = false;    // fog on the ground
 const SHOW_NAME = true;   // cloud name with a Christmas hat
-const REAL_SKY = false;   // true = real Abuja time + real Abuja weather. false = always a normal sunny day (DEFAULT_HOUR, no weather request)
+const REAL_SKY = true;   // true = real Abuja time + real Abuja weather. false = always a normal sunny day (DEFAULT_HOUR, no weather request)
 // ---- numbers you can change ----
 const TEST_HOUR = null;   // set to 2, 7, 12, 18 to test a time. null = real time
 const DEFAULT_HOUR = 12;  // the hour of the sunny day used when REAL_SKY is false (12 = noon)

@@ -42,7 +42,8 @@ const DRAW_MOVE_MIN = 0.3;   // metres she must move before pieces are sorted ag
 // --------------------------------
 
 // every piece is drawn this many times its listed size. Raise it to make beds, chairs, walls and the rest bigger.
-const PIECE_SCALE = 1.5;
+const PIECE_SCALE = 1.5;   // plain box pieces (walls, floors, crates...)
+const MODEL_SCALE = 2;     // real-world models are drawn this many times their file size
 
 // pieces she owns. size = [width, height, depth] in metres. Real models replace these later.
 // cat = the material group it is listed under in the menu.
@@ -61,7 +62,7 @@ const CATALOG = [
 
   { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6],   ...files("walls", "brick_wall") },
   { id: "wall2",  cat: "WALLS",     name: "WALL 2", pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.35, 0.25, 0.18], ...files("walls", "brick_wall_2") },
-  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95],   ...files("windows", "window") },
+  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95],   ...files("windows", "window"), small: true },
 
   // DOORS: not included yet
 
@@ -74,11 +75,11 @@ const CATALOG = [
   { id: "bench",  cat: "PROPS",     name: "BENCH",  pack: "Free",        size: [2, 0.5, 0.6],    color: [0.5, 0.35, 0.2] },
 
   { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7] },
-  { id: "lamp_side",    cat: "LAMPS", name: "SIDE LAMP",    pack: "Home set", size: [0.5, 0.7, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "bed_side_table_with_lamp_tiny") },
-  { id: "lamp_ceiling", cat: "LAMPS", name: "CEILING LAMP", pack: "Home set", size: [0.6, 0.5, 0.6], color: [0.9, 0.9, 0.8],  ...files("lamps", "ceilling_lamp_tiny") },
-  { id: "lamp_living",  cat: "LAMPS", name: "FLOOR LAMP",   pack: "Home set", size: [0.5, 1.6, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "living_room_lamps_tiny") },
-  { id: "lamp_modern",  cat: "LAMPS", name: "MODERN LAMP",  pack: "Home set", size: [0.4, 1.5, 0.4], color: [0.85, 0.85, 0.85], ...files("lamps", "modern_lamp_tiny") },
-  { id: "lamp_study",   cat: "LAMPS", name: "STUDY LAMP",   pack: "Home set", size: [0.4, 0.5, 0.3], color: [0.2, 0.2, 0.22], ...files("lamps", "study_lamp_tiny") },
+  { id: "lamp_side",    cat: "LAMPS", name: "SIDE LAMP",    pack: "Home set", size: [0.5, 0.7, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "bed_side_table_with_lamp_tiny"), small: true },
+  { id: "lamp_ceiling", cat: "LAMPS", name: "CEILING LAMP", pack: "Home set", size: [0.6, 0.5, 0.6], color: [0.9, 0.9, 0.8],  ...files("lamps", "ceilling_lamp_tiny"), small: true },
+  { id: "lamp_living",  cat: "LAMPS", name: "FLOOR LAMP",   pack: "Home set", size: [0.5, 1.6, 0.5], color: [0.9, 0.85, 0.6], ...files("lamps", "living_room_lamps_tiny"), small: true },
+  { id: "lamp_modern",  cat: "LAMPS", name: "MODERN LAMP",  pack: "Home set", size: [0.4, 1.5, 0.4], color: [0.85, 0.85, 0.85], ...files("lamps", "modern_lamp_tiny"), small: true },
+  { id: "lamp_study",   cat: "LAMPS", name: "STUDY LAMP",   pack: "Home set", size: [0.4, 0.5, 0.3], color: [0.2, 0.2, 0.22], ...files("lamps", "study_lamp_tiny"), small: true },
 
   { id: "bed_01",       cat: "BEDS",  name: "BED 01",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_01_tiny") },
   { id: "bed_06",       cat: "BEDS",  name: "BED 06",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_06_tiny") },
@@ -102,16 +103,15 @@ const CATALOG = [
   { id: "road_avenue",    cat: "ROADS", name: "AVENUE ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road__avenue__street_tiny") },
   { id: "road_hd",        cat: "ROADS", name: "ROAD HD",         pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road_hd_tiny") },
   { id: "road_street",    cat: "ROADS", name: "STREET ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "street_road_tiny") },
-  { id: "grass_1",      cat: "GRASS",  name: "GRASS",        pack: "Nature set", size: [2, 0.5, 2],   color: [0.3, 0.6, 0.2],   ...files("grass", "grass1_tiny", "grass1") },
 
-  { id: "street_light", cat: "LAMPS",  name: "STREET LIGHT", pack: "City pack",  size: [0.5, 5, 0.5], color: [0.8, 0.8, 0.82],  ...files("street_light", "street_light_tiny", "light1") },
+  { id: "street_light", cat: "LAMPS",  name: "STREET LIGHT", pack: "City pack",  size: [0.5, 3, 0.5], color: [0.8, 0.8, 0.82],  ...files("street_light", "street_light_tiny", "light1"), small: true },
 
-  { id: "tree_1",       cat: "TREES",  name: "TREE",         pack: "Nature set", size: [3, 6, 3],     color: [0.2, 0.5, 0.2],   ...files("trees", "tree1_tiny", "tree1") },
+  { id: "tree_1",       cat: "TREES",  name: "TREE",         pack: "Nature set", size: [3, 6, 3],     color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.2, ...files("trees", "tree1_tiny", "tree1") },
 
   { id: "roof_1",       cat: "ROOFS",  name: "ROOF 1",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.6, 0.3, 0.2],   ...files("roofs", "roof1_tiny", "roof1") },
   { id: "roof_2",       cat: "ROOFS",  name: "ROOF 2",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.7, 0.35, 0.25], ...files("roofs", "roof2_tiny", "roof2") },
   { id: "roof_3",       cat: "ROOFS",  name: "ROOF 3",       pack: "Roof pack",  size: [3, 0.3, 3],   color: [0.2, 0.25, 0.3],  ...files("roofs", "roof3_tiny", "roof3") }
-].map(def => ({ ...def, size: def.size.map(v => v * PIECE_SCALE) }));
+].map(def => def.model ? def : { ...def, size: def.size.map(v => v * PIECE_SCALE) });
 
 // the material list in the menu, built from CATALOG: [{ name, defs: [...] }]
 const MATERIALS = [];
@@ -251,15 +251,22 @@ async function loadModel(def) {
     res.meshes.forEach(m => { if (m !== master && !m.isDisposed()) m.dispose(); });
     res.transformNodes.forEach(n => n.dispose());
 
-    // scale to the CATALOG size, and move the centre to (0,0,0) like the box
+    // keep the model's own size and proportions (no stretching to the catalog box),
+    // and move its centre to (0,0,0)
     master.computeWorldMatrix(true);
     master.refreshBoundingInfo();
     const bb = master.getBoundingInfo().boundingBox;
     const ext = bb.extendSize.scale(2);
-    const s = new Vector3(def.size[0] / ext.x, def.size[1] / ext.y, def.size[2] / ext.z);
-    master.scaling = s;
-    master.position = bb.center.multiply(s).negate();
+    // small things (windows, lamps, lights) are fitted to their real height; everything else is MODEL_SCALE x its file size.
+    // One number for all three axes, so the shape is kept
+    const k = def.small ? def.size[1] / ext.y : MODEL_SCALE;
+    const ky = k * (def.stretchY || 1);     // extra height only (e.g. trees); width and depth stay the same
+    master.scaling = new Vector3(k, ky, k);
+    const lift = def.rootLift || 0;          // moves the model UP so its roots sit on the ground
+    master.position = bb.center.multiply(master.scaling).negate().add(new Vector3(0, lift, 0));
     master.bakeCurrentTransformIntoVertices();
+    // the piece is now this size, so placing and collisions use it
+    def.size = [ext.x * k, ext.y * ky, ext.z * k];
 
     setMaster(def, master);
     console.log("build: loaded", url);
@@ -390,6 +397,7 @@ function drawRefresh(dt, px, pz) {
 }
 
 function addCollider(p) {
+  if (types[p.id].def.pass) return;      // pass pieces (trees) never block her
   const d = types[p.id].def.size;
   p.col = Physics.addBox(p.x, p.y, p.z, d[0] * p.sx / 2, d[1] * p.sy / 2, d[2] * p.sz / 2,
     p.q.x, p.q.y, p.q.z, p.q.w);
@@ -1075,6 +1083,13 @@ const CSS = `
 .bd-head{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;flex:none}
 .bd-list{display:flex;flex-direction:row;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;overscroll-behavior-x:contain}
 .bd-list::-webkit-scrollbar{display:none}
+.bd-mrow{flex:1;min-height:0;display:flex;flex-direction:row}
+.bd-mlist{overflow-x:hidden}
+.bd-mlist>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-vtrack{position:relative;flex:none;width:22px;margin:8px 6px 8px 0;box-sizing:border-box;border:1px solid rgba(31,182,239,.5);background:rgba(31,111,208,.1);touch-action:none}
+.bd-vtrack.idle .bd-vknob{opacity:.25;cursor:default}
+.bd-vknob{position:absolute;left:0;right:0;top:0;height:36px;box-sizing:border-box;background:#1f6fd0;border:1px solid #5ec8ff;cursor:grab;touch-action:none}
+.bd-vknob.drag{background:#2b86f0;cursor:grabbing}
 .bd-list>:first-child{margin-left:auto}
 .bd-list>:last-child{margin-right:auto}
 .bd-tool,.bd-btn{box-sizing:border-box;border:1px solid rgba(31,182,239,.5);background:transparent;color:#cfeeff;font:inherit;font-size:10px;letter-spacing:.06em;cursor:pointer;touch-action:manipulation}
@@ -1110,6 +1125,7 @@ let confirmEl = null, confirmTitleEl = null;
 let pendingUids = new Set();   // pieces she placed or changed since her last SUBMIT (locked together by SUBMIT)
 let paintBtn = null, eraseBtn = null;
 let scrollSync = null;
+let lScrollSync = null;
 const modeBtns = {};
 const tileEls = {};
 let footName = null, footPos = null, footScl = null;
@@ -1159,6 +1175,53 @@ function avoidStick(bar) {
   }
   bar.style.left = left + "px";
   bar.style.right = left + "px";
+}
+
+// a vertical scroll bar beside the materials list: drag the knob (or tap the track) to scroll up and down.
+// Returns a function that re-measures it.
+function makeVScrollKnob(row, scroller) {
+  const track = el("div", "bd-vtrack");
+  const knob = el("div", "bd-vknob");
+  track.appendChild(knob);
+  row.appendChild(track);
+
+  const maxScroll = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  function sync() {
+    const th = track.clientHeight, sh = scroller.scrollHeight, ch = scroller.clientHeight;
+    if (!th || !sh) return;
+    const h = Math.min(th, Math.max(36, th * ch / sh));
+    const max = maxScroll();
+    track.classList.toggle("idle", max <= 0);
+    knob.style.height = h + "px";
+    knob.style.transform = "translateY(" + (max > 0 ? scroller.scrollTop / max * (th - h) : 0) + "px)";
+  }
+  function scrollToY(clientY, grab) {
+    const r = track.getBoundingClientRect(), h = knob.offsetHeight, range = r.height - h;
+    if (range <= 0) return;
+    const y = Math.min(range, Math.max(0, clientY - r.top - grab));
+    scroller.scrollTop = y / range * maxScroll();
+  }
+
+  let dragging = false, grab = 0;
+  knob.addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation();
+    dragging = true; grab = e.clientY - knob.getBoundingClientRect().top;
+    knob.setPointerCapture(e.pointerId); knob.classList.add("drag");
+  });
+  knob.addEventListener("pointermove", e => { if (dragging) scrollToY(e.clientY, grab); });
+  const stop = () => { dragging = false; knob.classList.remove("drag"); };
+  knob.addEventListener("pointerup", stop);
+  knob.addEventListener("pointercancel", stop);
+  track.addEventListener("pointerdown", e => {
+    if (e.target !== track) return;
+    e.preventDefault(); e.stopPropagation();
+    scrollToY(e.clientY, knob.offsetHeight / 2);
+  });
+
+  scroller.addEventListener("scroll", sync);
+  window.addEventListener("resize", sync);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(sync); ro.observe(scroller); ro.observe(track); }
+  return sync;
 }
 
 // a scroll bar under the tools: drag the knob (or tap the track) to slide the row left and right.
@@ -1301,7 +1364,10 @@ function buildUi() {
   const lcol = el("div", "bd-lcol");
   lcol.appendChild(el("div", "bd-h", "MATERIALS"));
   matListEl = el("div", "bd-mlist");
-  lcol.appendChild(matListEl);
+  const mrow = el("div", "bd-mrow");
+  mrow.appendChild(matListEl);
+  lScrollSync = makeVScrollKnob(mrow, matListEl);   // scroll bar on the left, like the one under the tools
+  lcol.appendChild(mrow);
   countEl = el("div", "bd-sub", "0 PLACED");
   lcol.appendChild(countEl);
   big.appendChild(lcol);
@@ -1407,6 +1473,7 @@ function refreshUi() {
   if (!editing) for (const k in tileEls) tileEls[k].classList.toggle("sel", false);
   updateFoot();
   if (scrollSync) scrollSync();
+  if (lScrollSync) lScrollSync();
 
   if (paintBtn) {
   paintBtn.classList.toggle("on", paintMode);

@@ -1,7 +1,7 @@
 // src/mud.js
 // Painted mud for build mode. Every touch adds a soft patch exactly where the brush hit the ground,
 // the same way grass blades are placed, so the mud always sits on the surface you touched.
-import { Matrix, Quaternion, Vector2, Vector3, Mesh, VertexData, Effect, ShaderMaterial } from "@babylonjs/core";
+import { Matrix, Quaternion, Vector2, Vector3, Mesh, VertexData, Effect, ShaderMaterial, Texture, DynamicTexture } from "@babylonjs/core";
 import { BRUSH_RADIUS } from "./grass.js";
 
 // ---- numbers you can change ----
@@ -16,6 +16,10 @@ const DRAW_DISTANCE = 50;
 const CULL_EVERY = 0.1;       // seconds between distance checks
 // --------------------------------
 
+// the look of the mud: the "cheap cracked ground" texture (one small tile, repeated across the world).
+// Each patch samples it by WORLD position, so neighbouring patches line up into one continuous cracked surface.
+const CRACK_TILE = 200 / 14;    // metres covered by one tile of the crack texture
+
 Effect.ShadersStore.mudPatchVertexShader = `
 precision highp float;
 attribute vec3 position;
@@ -28,13 +32,13 @@ uniform mat4 viewProjection;
 uniform vec3 fadeCenter;
 uniform vec2 fadeRange;       // x = fade start, y = draw distance
 varying vec2 vUV;
-varying float vSeed;
+varying vec2 vWorld;
 varying float vFade;
 void main(void) {
   mat4 wm = mat4(world0, world1, world2, world3);
   vec4 wp = wm * vec4(position, 1.0);
-  vSeed = fract(sin(dot(wm[3].xz, vec2(127.1, 311.7))) * 43758.5453);
   vUV = uv;
+  vWorld = wp.xz;
   vFade = 1.0 - smoothstep(fadeRange.x, fadeRange.y, distance(wm[3].xz, fadeCenter.xz));
   gl_Position = viewProjection * wp;
 }`;
@@ -42,41 +46,64 @@ void main(void) {
 Effect.ShadersStore.mudPatchFragmentShader = `
 precision highp float;
 varying vec2 vUV;
-varying float vSeed;
+varying vec2 vWorld;
 varying float vFade;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-
+uniform sampler2D groundTex;
 void main(void) {
   vec2 p = vUV * 2.0 - 1.0;
   float d = length(p);
   float edge = smoothstep(1.0, 0.55, d) * vFade;   // soft round edge, and see-through with distance
   if (edge < 0.01) discard;
-
-  vec2 q = (p + vSeed * 3.0) * 9.0;
-  float n = vnoise(q) * 0.6 + vnoise(q * 2.7) * 0.4;   // clumps of dirt
-  float grit = vnoise(q * 6.0);                        // small grit
-
-  vec3 dark = vec3(0.20, 0.13, 0.08);
-  vec3 mid = vec3(0.40, 0.28, 0.18);
-  vec3 light = vec3(0.58, 0.44, 0.31);
-  vec3 col = mix(dark, mid, n);
-  col = mix(col, light, smoothstep(0.6, 0.9, n) * 0.5);
-  col *= 0.8 + 0.35 * grit;
-
-  // dried cracks: thin dark lines where the noise crosses a narrow band
-  float crack = 1.0 - smoothstep(0.0, 0.035, abs(vnoise(q * 0.8 + 3.0) - 0.5));
-  col = mix(col, vec3(0.08, 0.05, 0.03), crack * 0.6);
-
+  vec3 col = texture2D(groundTex, vWorld / ${CRACK_TILE.toFixed(4)}).rgb;
   gl_FragColor = vec4(col, edge * 0.95);
 }`;
+
+// seeded random numbers: every screen builds the exact same cracks
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let x = Math.imul(a ^ a >>> 15, 1 | a);
+    x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
+    return ((x ^ x >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// builds the small cracked-ground texture once (the same method as the Cracked Ground demo)
+function makeCrackTexture(scene) {
+  const S = 256, N = 8;
+  const rnd = mulberry32(20260617);
+  const tex = new DynamicTexture("mudCrack", S, scene, true);
+  const ctx = tex.getContext();
+  const img = ctx.createImageData(S, S);
+  const pts = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++)
+    pts.push([(i + 0.15 + rnd() * 0.7) * S / N, (j + 0.15 + rnd() * 0.7) * S / N, rnd()]);
+  const wrap = d => (d > S / 2 ? S - d : d);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let d1 = 1e9, d2 = 1e9, c = 0;
+      for (const p of pts) {
+        const dx = wrap(Math.abs(x - p[0])), dy = wrap(Math.abs(y - p[1]));
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < d1) { d2 = d1; d1 = d; c = p[2]; } else if (d < d2) d2 = d;
+      }
+      const i = (y * S + x) * 4, e = d2 - d1;
+      if (e < 4) { img.data[i] = 70; img.data[i + 1] = 40; img.data[i + 2] = 20; }
+      else {
+        const k = Math.min(1, (e - 4) / 6), sh = 0.85 + 0.15 * k;
+        img.data[i] = (185 + c * 35) * sh;
+        img.data[i + 1] = (120 + c * 25) * sh;
+        img.data[i + 2] = (75 + c * 15) * sh;
+      }
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  tex.update();
+  tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.anisotropicFilteringLevel = 8;
+  return tex;
+}
 
 let scene = null;
 let mat = null;
@@ -171,9 +198,11 @@ export function initMud(sceneArg, sendFn) {
   mat = new ShaderMaterial("mudMat", scene, "mudPatch", {
     attributes: ["position", "uv", "world0", "world1", "world2", "world3"],
     uniforms: ["viewProjection", "fadeCenter", "fadeRange"],
+    samplers: ["groundTex"],
     defines: ["#define INSTANCES"],
     needAlphaBlending: true
   });
+  mat.setTexture("groundTex", makeCrackTexture(scene));
   mat.backFaceCulling = false;
   mat.setVector2("fadeRange", new Vector2(FADE_START, DRAW_DISTANCE));
   mat.setVector3("fadeCenter", Vector3.Zero());

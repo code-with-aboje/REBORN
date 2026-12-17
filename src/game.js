@@ -1111,6 +1111,20 @@ function updateOtherNet() {
   for (const key in otherNet) if (!others[key]) delete otherNet[key];
 }
 
+// SOUNDS OF OTHER PLAYERS (gun, running, slide, reload), louder when close. The listener is me, or the player I watch.
+function tickRemoteSfx() {
+  const at = spectating() ? spectateFocus() : (Player.group && Player.group.position);
+  if (!at || !camera) return;
+  const list = [];
+  for (const id in otherNet) {
+    const o = others[id], s = otherNet[id];
+    if (!o || o.dead || Number(id) === myId) continue;
+    list.push({ id, x: s.x, y: s.y + 1, z: s.z, shooting: !!s.shooting, moving: !!s.moving, sprint: !!s.sprint,
+                grounded: s.grounded !== false, sliding: !!s.sliding, reload: s.reload || 0 });
+  }
+  Sfx.tickRemote(list, { x: at.x, y: at.y + 1.5, z: at.z, fx: camFwd.x, fy: camFwd.y, fz: camFwd.z });
+}
+
 const lootCoins = new Map();   // id -> coin
 let coinBase = null;
 
@@ -2262,6 +2276,7 @@ function update(dt) {
   syncNetTags();
   tickRemotePortals();
   tickPortalSound();
+  tickRemoteSfx();
   if (!gliding && pitch < -0.5) pitch += (-0.5 - pitch) * Math.min(1, dt * 4);
   // free look release: ease the camera back to the angle she was running toward
   if (returning) {
@@ -2960,7 +2975,8 @@ function spawnHologram() {
   const gy = Physics.groundBelow(x, p.y + 2, z);
   const groundY = gy === null ? p.y : gy;
   hologram = buildHologram(scene, x, groundY, z, {
-    target: p,                                              // the face keeps turning toward her
+    target: p,                                              // the face keeps turning toward her, and it follows her (see FOLLOW in hologram3d.js)
+    groundAt: (gx, gz, py) => { const g = Physics.groundBelow(gx, py + 2, gz); return g === null ? py : g; },   // its feet stay on the ground while it follows
     onDone: () => window.postMessage("holo-done", "*")      // same message hologram.html used to send
   });
 }
