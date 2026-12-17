@@ -49,10 +49,10 @@ const PIECE_SCALE = 1.5;
 // files(folder, name): the model and its picture share one file name, so they always match:
 //   models/BUILDS/models/<folder>/<name>.glb   and   models/BUILDS/images/<folder>/<name>.png
 const BUILDS = ASSET_BASE + "models/BUILDS/";
-function files(folder, name) {
+function files(folder, name, thumbName) {
   return {
     model: BUILDS + "models/" + folder + "/" + name + ".glb",
-    thumb: BUILDS + "images/" + folder + "/" + name + ".png"
+    thumb: BUILDS + "images/" + folder + "/" + (thumbName || name) + ".png"
   };
 }
 
@@ -101,7 +101,16 @@ const CATALOG = [
   { id: "road_american",  cat: "ROADS", name: "AMERICAN ROAD",   pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "american_road_tiny") },
   { id: "road_avenue",    cat: "ROADS", name: "AVENUE ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road__avenue__street_tiny") },
   { id: "road_hd",        cat: "ROADS", name: "ROAD HD",         pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road_hd_tiny") },
-  { id: "road_street",    cat: "ROADS", name: "STREET ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "street_road_tiny") }
+  { id: "road_street",    cat: "ROADS", name: "STREET ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "street_road_tiny") },
+  { id: "grass_1",      cat: "GRASS",  name: "GRASS",        pack: "Nature set", size: [2, 0.5, 2],   color: [0.3, 0.6, 0.2],   ...files("grass", "grass1_tiny", "grass1") },
+
+  { id: "street_light", cat: "LAMPS",  name: "STREET LIGHT", pack: "City pack",  size: [0.5, 5, 0.5], color: [0.8, 0.8, 0.82],  ...files("street_light", "street_light_tiny", "light1") },
+
+  { id: "tree_1",       cat: "TREES",  name: "TREE",         pack: "Nature set", size: [3, 6, 3],     color: [0.2, 0.5, 0.2],   ...files("trees", "tree1_tiny", "tree1") },
+
+  { id: "roof_1",       cat: "ROOFS",  name: "ROOF 1",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.6, 0.3, 0.2],   ...files("roofs", "roof1_tiny", "roof1") },
+  { id: "roof_2",       cat: "ROOFS",  name: "ROOF 2",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.7, 0.35, 0.25], ...files("roofs", "roof2_tiny", "roof2") },
+  { id: "roof_3",       cat: "ROOFS",  name: "ROOF 3",       pack: "Roof pack",  size: [3, 0.3, 3],   color: [0.2, 0.25, 0.3],  ...files("roofs", "roof3_tiny", "roof3") }
 ].map(def => ({ ...def, size: def.size.map(v => v * PIECE_SCALE) }));
 
 // the material list in the menu, built from CATALOG: [{ name, defs: [...] }]
