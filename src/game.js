@@ -2349,7 +2349,7 @@ const baseTop = stance === "lay" ? 0
     hz = (mz / len) * moveSpeed * dt;
 
     // turn toward the walking direction (only on the ground: no turning in the air)
-    if (!airLocked) {
+    if (!airLocked && !(firing || grenadeAim || grenadeThrow)) {   // while firing she faces the aim, so strafe clips get the true angle
     const target = Math.atan2(mx, mz) + C.FACING_OFFSET;
     let diff = target - facing;
     while (diff > Math.PI) diff -= Math.PI * 2;
