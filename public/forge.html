@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Forge 3D Builder</title>
+<meta name="claude:search" content="A Blender-style 3D modeling editor built on Babylon.js. Add primitive shapes, move, rotate and scale them with gizmos, group and ungroup objects, and load image textures to apply to your models. Similar to a lightweight 3D scene editor or Blender-like sandbox.">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#eceef1;--panel:#fafafa;--line:#d4d8de;--text:#1c2026;--mut:#66707d;--acc:#e8711a;--hov:#e9ecf0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181c;--panel:#22252a;--line:#363a41;--text:#e5e8ec;--mut:#98a0ab;--hov:#2d3138}}
+:root[data-theme="dark"]{--bg:#16181c;--panel:#22252a;--line:#363a41;--text:#e5e8ec;--mut:#98a0ab;--hov:#2d3138}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+body{height:100%;margin:0;font:13px/1.3 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+#app{height:100%;display:grid;grid-template-columns:210px minmax(0,1fr) 250px;grid-template-rows:44px minmax(0,1fr)}
+#tb{grid-column:1/4;display:flex;gap:4px;align-items:center;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+#tb b{font-weight:700;margin-right:8px;letter-spacing:.02em}
+button{font:inherit;color:inherit;background:var(--hov);border:1px solid var(--line);border-radius:5px;padding:5px 9px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--acc)}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.sep{width:1px;height:22px;background:var(--line);margin:0 5px;flex:none}
+aside{background:var(--panel);overflow:auto;padding:8px;border-right:1px solid var(--line)}
+#R{border-left:1px solid var(--line);border-right:0}
+main{position:relative;min-width:0;min-height:0}
+canvas{width:100%;height:100%;display:block;outline:none;touch-action:none}
+#hint{position:absolute;left:10px;bottom:8px;font-size:11px;color:#b6bcc6;pointer-events:none;text-shadow:0 1px 2px #000}
+.tabs{display:flex;gap:4px;margin-bottom:8px}.tabs button{flex:1}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.sh{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:11px}
+.sh i{font-style:normal;font-size:21px;line-height:1}
+.th{aspect-ratio:1;background-size:cover;background-position:center;padding:0}
+h4{margin:12px 0 6px;font-size:12px;color:var(--mut);font-weight:600}
+#out{max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:5px;min-height:34px}
+.o{display:flex;align-items:center;gap:5px;padding:3px 6px;cursor:pointer;white-space:nowrap}
+.o:hover{background:var(--hov)}.o.s{background:var(--acc);color:#fff}
+.o span{flex:1;overflow:hidden;text-overflow:ellipsis}.o em{font-style:normal;opacity:.7}
+.r{display:flex;align-items:center;gap:4px;margin:5px 0}.r>span{width:46px;color:var(--mut);font-size:11px;flex:none}
+input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:3px 4px;min-width:0;width:100%}
+input[type=color]{padding:0;height:24px}input[type=range]{padding:0}input[type=checkbox]{width:auto}
+.note{color:var(--mut);font-size:11px;margin:8px 0}
+.lbl{display:block;text-align:center;border:1px dashed var(--line);border-radius:5px;padding:8px;cursor:pointer;margin-bottom:8px}.lbl:hover{border-color:var(--acc)}
+#toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#000d;color:#fff;padding:6px 12px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none}
+@media(max-width:760px){body{overflow:auto}#app{height:auto;min-height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:44px 55vh auto auto}#tb{grid-column:1}main{order:1}aside{border:0;order:2}}
+</style></head><body>
+<div id="app">
+<header id="tb"><b>Forge</b>
+<button id="bMove" class="on" title="Move (W)">Move</button><button id="bRot" title="Rotate (E)">Rotate</button><button id="bScale" title="Scale (R)">Scale</button><button id="bAxis" title="Lock to one axis">Axis: All</button><span class="sep"></span>
+<button id="bGroup" title="Ctrl+G">Group</button><button id="bUngroup" title="Ctrl+Shift+G">Ungroup</button><button id="bDup" title="Ctrl+D">Duplicate</button><button id="bDel" title="Delete">Delete</button><span class="sep"></span>
+<button id="bSnap">Snap</button><button id="bWire">Wireframe</button><button id="bFocus" title="F">Focus</button><span class="sep"></span><button id="bDone" class="on">Done</button><button id="bExit">Exit</button></header>
+<aside id="L"><div class="tabs"><button data-t="shapes" class="on">Shapes</button><button data-t="tex">Textures</button></div>
+<div id="shapes" class="grid"></div>
+<div id="tex" hidden>
+<label class="lbl" for="file">Load image texture</label><input id="file" type="file" accept="image/*" multiple hidden>
+<div id="lib" class="grid"></div>
+<div class="r"><span>Tile U</span><input type="range" id="tu" min=".25" max="10" step=".25" value="1"></div>
+<div class="r"><span>Tile V</span><input type="range" id="tv" min=".25" max="10" step=".25" value="1"></div>
+<div class="r"><span>URL</span><input id="turl" placeholder="https://your-r2-link.png"><button id="turlAdd">Add</button></div>
+<button id="rmTex" style="width:100%">Remove texture</button>
+<p class="note">Select an object or group, then click a texture to apply it.</p></div></aside>
+<main><canvas id="c"></canvas><div id="hint">Drag an object to move, rotate or scale it (W/E/R) · Axis button locks one axis · Drag empty space to orbit · Right-drag or two fingers to pan · Scroll or pinch to zoom · Tap a selected group again to pick inside it</div><div id="toast"></div></main>
+<aside id="R"><h4>Outliner</h4><div id="out"></div><h4>Properties</h4><div id="props"></div></aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@6.49.0/babylon.js"></script>
+<script>
+const B=BABYLON,V3=B.Vector3,C3=B.Color3,MB=B.MeshBuilder,$=id=>document.getElementById(id);
+const canvas=$('c'),engine=new B.Engine(canvas,true,{stencil:true,preserveDrawingBuffer:true});
+const scene=new B.Scene(engine);scene.clearColor=new B.Color4(.13,.14,.16,1);
+const cam=new B.ArcRotateCamera('cam',-Math.PI/4,1.1,14,new V3(0,1,0),scene);
+cam.inputs.clear();cam.wheelPrecision=25;cam.panningSensibility=90;cam.minZ=.05;cam.maxZ=2000;cam.lowerRadiusLimit=1;cam.upperRadiusLimit=300;
+new B.HemisphericLight('h',new V3(0,1,0),scene).intensity=.85;
+const dl=new B.DirectionalLight('d',new V3(-1,-2,-1),scene);dl.intensity=.55;
+const lines=[];for(let i=-20;i<=20;i++){lines.push([new V3(i,0,-20),new V3(i,0,20)],[new V3(-20,0,i),new V3(20,0,i)])}
+const grid=MB.CreateLineSystem('grid',{lines},scene);grid.color=new C3(.28,.3,.34);grid.isPickable=false;
+[[[-20,0,0],[20,0,0],[.85,.25,.25]],[[0,0,-20],[0,0,20],[.25,.45,.9]]].forEach(([a,b,c])=>{const l=MB.CreateLines('ax',{points:[new V3(...a),new V3(...b)]},scene);l.color=new C3(...c);l.isPickable=false});
+const hl=new B.HighlightLayer('hl',scene,{blurHorizontalSize:.6,blurVerticalSize:.6});
+const gm={attachToNode(){}};
+
+/* ---------- helpers ---------- */
+const isGroup=n=>n instanceof B.TransformNode&&!(n instanceof B.AbstractMesh);
+const tag=(n,shape)=>{n.metadata={obj:true,shape:shape||(n.metadata&&n.metadata.shape)}};
+const allNodes=n=>[n,...n.getDescendants(false)];
+const meshesOf=n=>[...(n instanceof B.AbstractMesh?[n]:[]),...n.getChildMeshes(false)].filter(m=>m instanceof B.Mesh);
+const roots=()=>scene.rootNodes.filter(n=>n.metadata&&n.metadata.obj);
+const getEul=n=>n.rotationQuaternion?n.rotationQuaternion.toEulerAngles():n.rotation.clone();
+const setEul=(n,e)=>{if(n.rotationQuaternion)n.rotationQuaternion=B.Quaternion.RotationYawPitchRoll(e.y,e.x,e.z);else n.rotation=e};
+let sel=[],hlList=[],count=0,snap=false;
+const primary=()=>sel[sel.length-1]||null;
+const topSel=()=>sel.filter(n=>!sel.some(o=>o!==n&&n.isDescendantOf(o)));
+const selMeshes=()=>sel.flatMap(meshesOf);
+function toast(t,ms){const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,ms||1800)}
+function bounds(list){const mn=new V3(1e9,1e9,1e9),mx=new V3(-1e9,-1e9,-1e9);
+ list.forEach(n=>meshesOf(n).forEach(m=>{m.computeWorldMatrix(true);const b=m.getBoundingInfo().boundingBox;mn.minimizeInPlace(b.minimumWorld);mx.maximizeInPlace(b.maximumWorld)}));
+ if(mn.x>1e8)return{c:list[0].getAbsolutePosition().clone(),size:2};
+ return{c:mn.add(mx).scale(.5),size:mx.subtract(mn).length()}}
+
+/* ---------- shapes ---------- */
+const SH={
+ Cube:['▣',()=>MB.CreateBox('Cube',{size:2})],
+ Sphere:['●',()=>MB.CreateSphere('Sphere',{diameter:2,segments:32})],
+ Cylinder:['▮',()=>MB.CreateCylinder('Cylinder',{height:2,diameter:2,tessellation:32})],
+ Cone:['▲',()=>MB.CreateCylinder('Cone',{height:2,diameterTop:0,diameterBottom:2,tessellation:32})],
+ Pyramid:['△',()=>MB.CreateCylinder('Pyramid',{height:2,diameterTop:0,diameterBottom:2.8,tessellation:4})],
+ Prism:['◭',()=>MB.CreateCylinder('Prism',{height:2,diameter:2,tessellation:3})],
+ Hexagon:['⬡',()=>MB.CreateCylinder('Hexagon',{height:1,diameter:2,tessellation:6})],
+ Torus:['◎',()=>MB.CreateTorus('Torus',{diameter:2,thickness:.6,tessellation:48})],
+ Capsule:['⬭',()=>MB.CreateCapsule('Capsule',{height:3,radius:.6})],
+ Dome:['◗',()=>MB.CreateSphere('Dome',{diameter:2,slice:.5,segments:32})],
+ Plane:['▭',()=>MB.CreateGround('Plane',{width:4,height:4})],
+ Disc:['◉',()=>MB.CreateDisc('Disc',{radius:1,tessellation:48})],
+ Icosphere:['⬢',()=>MB.CreateIcoSphere('Icosphere',{radius:1,subdivisions:3})],
+ Knot:['∞',()=>MB.CreateTorusKnot('Knot',{radius:1,tube:.3,radialSegments:128,tubularSegments:24})],
+ Stairs:['⊿',()=>{const p=[];for(let i=0;i<5;i++){const b=MB.CreateBox('s',{width:2,height:.4*(i+1),depth:.4});b.position.set(0,.2*(i+1),i*.4);p.push(b)}return B.Mesh.MergeMeshes(p,true)}]
+};
+$('shapes').innerHTML=Object.entries(SH).map(([k,[i]])=>`<button class="sh" data-s="${k}"><i>${i}</i>${k}</button>`).join('');
+$('shapes').onclick=e=>{const b=e.target.closest('[data-s]');if(b)add(b.dataset.s)};
+function newMat(name,color){const m=new B.StandardMaterial(name,scene);m.diffuseColor=B.Color3.FromHexString(color||'#c8ccd4');m.specularColor=new C3(.25,.25,.25);m.backFaceCulling=false;m.twoSidedLighting=true;return m}
+function add(k){const m=SH[k][1]();m.name=k+' '+(++count);tag(m);m.metadata.shape=k;m.material=newMat(m.name+'M');
+ m.computeWorldMatrix(true);m.position.y=-m.getBoundingInfo().boundingBox.minimum.y;select([m]);return m}
+
+/* ---------- selection ---------- */
+function select(list,add){
+ hlList.forEach(m=>{try{hl.removeMesh(m)}catch(e){}});hlList=[];
+ sel=add?[...sel.filter(n=>!list.includes(n)),...list]:list;
+ sel.forEach((n,i)=>meshesOf(n).forEach(m=>{hl.addMesh(m,i===sel.length-1?new C3(1,.6,.1):new C3(.3,.6,1));hlList.push(m)}));
+ gm.attachToNode(primary());refresh()}
+canvas.addEventListener('pointerdown',()=>{const a=document.activeElement;a&&a.blur&&a.blur()});
+
+/* ---------- group / ungroup / duplicate / delete ---------- */
+function group(){const items=topSel();if(items.length<2)return toast('Select two or more objects to group');
+ const g=new B.TransformNode('Group '+(++count),scene);tag(g);
+ g.parent=items[0].parent;g.computeWorldMatrix(true);g.setAbsolutePosition(bounds(items).c);g.computeWorldMatrix(true);
+ items.forEach(n=>n.setParent(g));select([g])}
+function ungroup(){const gs=topSel().filter(isGroup);if(!gs.length)return toast('Select a group to ungroup');
+ const out=[];gs.forEach(g=>g.getChildren(null,true).forEach(c=>{c.setParent(g.parent);out.push(c)}));
+ select([]);gs.forEach(g=>g.dispose(true));select(out)}
+function dup(){const t=topSel();if(!t.length)return;
+ const out=t.map(n=>{const c=n.clone(n.name+' copy',n.parent,false);
+  allNodes(c).forEach(x=>{tag(x);if(x instanceof B.Mesh&&x.material)x.material=x.material.clone(x.material.name+'c')});
+  c.position=c.position.add(new V3(1.5,0,0));return c});select(out)}
+function del(){const t=topSel();if(!t.length)return;select([]);t.forEach(n=>n.dispose(false,true));refresh()}
+
+/* ---------- gizmos ---------- */
+let mode='move';
+/* ---------- own input: camera, select, move/rotate/scale (plain DOM pointer events) ---------- */
+let axis='all';
+const cvXY=(x,y)=>{const r=canvas.getBoundingClientRect();return[(x-r.left)*engine.getRenderWidth()/r.width,(y-r.top)*engine.getRenderHeight()/r.height]};
+const pickAt=(x,y)=>scene.pick(...cvXY(x,y),m=>m.isPickable&&m.isEnabled()&&!!(m.metadata&&m.metadata.obj));
+const rayAt=(x,y)=>scene.createPickingRay(...cvXY(x,y),B.Matrix.Identity(),cam);
+const rootOf=n=>{while(n.parent)n=n.parent;return n};
+const camMat=()=>cam.getViewMatrix().clone().invert();
+const zoom=f=>{cam.radius=Math.min(300,Math.max(1,cam.radius*f))};
+const pan=(dx,dy)=>{const m=camMat(),k=cam.radius*.0016;cam.getTarget().addInPlace(V3.TransformNormal(B.Axis.X,m).scale(-dx*k)).addInPlace(V3.TransformNormal(B.Axis.Y,m).scale(dy*k))};
+const ptr=new Map();let gs=null;
+function beginX(g,e){const n=primary();g.n=n;g.p0=n.getAbsolutePosition().clone();
+ if(mode!=='move')return;
+ const f=cam.getForwardRay().direction,nrm=axis==='y'?new V3(f.x,0,f.z):new V3(0,1,0);if(nrm.lengthSquared()<1e-6)nrm.set(0,0,1);
+ g.plane=B.Plane.FromPositionAndNormal(g.p0,nrm.normalize());
+ const r=rayAt(e.clientX,e.clientY),d=r.intersectsPlane(g.plane);g.off=d==null?V3.Zero():g.p0.subtract(r.origin.add(r.direction.scale(d)))}
+function doX(g,e,dx,dy){const n=g.n;if(!n)return;
+ if(mode==='move'){const r=rayAt(e.clientX,e.clientY),d=r.intersectsPlane(g.plane);if(d==null)return;
+  const t=r.origin.add(r.direction.scale(d)).add(g.off),p=g.p0.clone(),q=v=>snap?Math.round(v*2)/2:v;
+  if(axis==='all'||axis==='x')p.x=q(t.x);if(axis==='all'||axis==='z')p.z=q(t.z);if(axis==='y')p.y=q(t.y);
+  n.setAbsolutePosition(p)}
+ else if(mode==='rot'){
+  const rot=(ax,amt,k)=>{if(!snap)return n.rotate(ax,amt,B.Space.WORLD);g[k]=(g[k]||0)+amt;const st=Math.PI/12,c=Math.trunc(g[k]/st);if(c){n.rotate(ax,c*st,B.Space.WORLD);g[k]-=c*st}};
+  if(axis==='all'){rot(B.Axis.Y,dx*.012,'ry');rot(V3.TransformNormal(B.Axis.X,camMat()).normalize(),dy*.012,'rx')}
+  else rot(B.Axis[axis.toUpperCase()],(dx-dy)*.012,'r'+axis)}
+ else{const f=Math.exp(-dy*.01);if(axis==='all')n.scaling.scaleInPlace(f);else n.scaling[axis]*=f;['x','y','z'].forEach(k=>n.scaling[k]=Math.max(.02,n.scaling[k]))}}
+function tapSelect(w){const h=w.hit;if(!h||!h.hit){if(!w.add)select([]);return}
+ const root=rootOf(h.pickedMesh);let n=root;
+ if(sel.length===1&&((sel[0]===root&&isGroup(root))||sel[0]===h.pickedMesh||(sel[0].parent&&h.pickedMesh.isDescendantOf(sel[0].parent))))n=h.pickedMesh;
+ if(w.add&&sel.includes(n))select(sel.filter(x=>x!==n));else select([n],w.add)}
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(1+Math.sign(e.deltaY)*.1)},{passive:false});
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptr.size===2){const[a,b]=[...ptr.values()];gs={t:'pinch',d:Math.hypot(a.x-b.x,a.y-b.y)||1,cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};return}
+ if(ptr.size>2)return;
+ const gh=gz.isEnabled()&&primary()&&e.button===0?scene.pick(...cvXY(e.clientX,e.clientY),m=>!!(m.metadata&&m.metadata.gizmo)&&m.isEnabled()):null;
+ if(gh&&gh.hit){gs={t:'xform',lx:e.clientX,ly:e.clientY,moved:0,hit:null,add:false,justSel:true,restore:axis};axis=gh.pickedMesh.metadata.gizmo;beginX(gs,e);return}
+ const hit=pickAt(e.clientX,e.clientY),add=e.shiftKey||e.ctrlKey,isSel=h=>h&&h.hit&&sel.some(n=>h.pickedMesh===n||h.pickedMesh.isDescendantOf(n));
+ let t='orbit',justSel=false;
+ if(e.button===1||e.button===2)t='pan';
+ else if(!e.altKey&&hit.hit){if(!isSel(hit)&&!add){select([rootOf(hit.pickedMesh)]);justSel=true}t=isSel(hit)?'xform':'orbit'}
+ gs={t,lx:e.clientX,ly:e.clientY,moved:0,hit,add,justSel};
+ if(t==='xform')beginX(gs,e)});
+canvas.addEventListener('pointermove',e=>{const q=ptr.get(e.pointerId);if(!q||!gs)return;
+ const dx=e.clientX-q.x,dy=e.clientY-q.y;q.x=e.clientX;q.y=e.clientY;
+ if(gs.t==='pinch'){const[a,b]=[...ptr.values()];if(!b)return;const d=Math.hypot(a.x-b.x,a.y-b.y)||1,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;zoom(gs.d/d);pan(cx-gs.cx,cy-gs.cy);gs.d=d;gs.cx=cx;gs.cy=cy;return}
+ gs.moved+=Math.abs(dx)+Math.abs(dy);
+ if(gs.t==='orbit'){cam.alpha-=dx*.008;cam.beta=Math.min(3.1,Math.max(.05,cam.beta-dy*.008))}
+ else if(gs.t==='pan')pan(dx,dy);
+ else if(gs.t==='xform'&&gs.moved>3)doX(gs,e,dx,dy)});
+const endPtr=e=>{const w=gs;ptr.delete(e.pointerId);if(w&&w.restore!==undefined&&ptr.size===0)axis=w.restore;
+ if(w&&w.t!=='pinch'&&w.t!=='pan'&&w.moved<=5&&ptr.size===0&&!w.justSel)tapSelect(w);
+ if(ptr.size===0||(w&&w.t==='pinch'))gs=null};
+canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);
+$('bAxis').onclick=e=>{axis={all:'x',x:'y',y:'z',z:'all'}[axis];e.currentTarget.textContent='Axis: '+(axis==='all'?'All':axis.toUpperCase())};
+
+/* ---------- gizmo handles: arrows (move), rings (rotate), cubes (scale), drawn on top of everything ---------- */
+scene.setRenderingAutoClearDepthStencil(1,true,true,false);
+const gz=new B.TransformNode('gizmo',scene);gz.setEnabled(false);
+const gzCol={x:new C3(1,.25,.25),y:new C3(.25,.9,.35),z:new C3(.3,.55,1)};
+const gzMats={};['x','y','z'].forEach(a=>{const m=new B.StandardMaterial('gz'+a,scene);m.emissiveColor=gzCol[a];m.diffuseColor=C3.Black();m.specularColor=C3.Black();m.disableLighting=true;gzMats[a]=m});
+function gzBuild(){gz.getChildren().forEach(c=>c.dispose());
+ ['x','y','z'].forEach(a=>{const h=new B.TransformNode('h'+a,scene);h.parent=gz;h.rotation=a==='x'?new V3(0,0,-Math.PI/2):a==='z'?new V3(Math.PI/2,0,0):V3.Zero();
+  const add=(m,y)=>{m.parent=h;m.material=gzMats[a];m.metadata={gizmo:a};m.renderingGroupId=1;m.position.y=y||0;return m};
+  if(mode==='rot')add(MB.CreateTorus('r',{diameter:2,thickness:.09,tessellation:48},scene));
+  else{add(MB.CreateCylinder('s',{height:1,diameter:.08},scene),.5);
+   if(mode==='move')add(MB.CreateCylinder('c',{height:.32,diameterTop:0,diameterBottom:.22,tessellation:16},scene),1.16);
+   else add(MB.CreateBox('b',{size:.22},scene),1.1)}})}
+scene.onBeforeRenderObservable.add(()=>{const n=primary();gz.setEnabled(!!n);if(!n)return;
+ gz.position.copyFrom(n.getAbsolutePosition());gz.scaling.setAll(V3.Distance(cam.position,gz.position)*.14)});
+
+function setMode(m){mode=m;[['bMove','move'],['bRot','rot'],['bScale','scale']].forEach(([i,k])=>$(i).classList.toggle('on',k===m));gzBuild()}
+function applySnap(){}
+
+/* ---------- outliner + properties ---------- */
+let OL=[];
+function outliner(){OL=[];const walk=(n,d)=>{OL.push([n,d]);n.getChildren(c=>c.metadata&&c.metadata.obj,true).forEach(c=>walk(c,d+1))};roots().forEach(n=>walk(n,0));
+ $('out').innerHTML=OL.length?OL.map(([n,d],i)=>`<div class="o${sel.includes(n)?' s':''}" style="padding-left:${6+d*14}px" data-i="${i}"><em>${isGroup(n)?'▾':'■'}</em><span>${n.name.replace(/</g,'&lt;')}</span><em data-eye>${n.isEnabled(false)?'◉':'○'}</em></div>`).join(''):'<div class="o"><span style="color:var(--mut)">Empty scene. Add a shape.</span></div>'}
+$('out').onclick=e=>{const r=e.target.closest('[data-i]');if(!r)return;const n=OL[+r.dataset.i][0];
+ if(e.target.dataset.eye!==undefined){n.setEnabled(!n.isEnabled(false));return refresh()}
+ select([n],e.shiftKey||e.ctrlKey)};
+$('props').innerHTML=`<div class="r"><span>Name</span><input id="nm"></div>`+[['Pos','p',.1],['Rot','r',5],['Scale','s',.1]].map(([l,k,s])=>`<div class="r"><span>${l}</span>${[0,1,2].map(i=>`<input type="number" step="${s}" data-k="${k}" data-i="${i}">`).join('')}</div>`).join('')+
+ `<div class="r"><span>Color</span><input type="color" id="col"></div><div class="r"><span>Opacity</span><input type="range" id="op" min=".1" max="1" step=".05" value="1"></div><div class="r"><span>Wire</span><input type="checkbox" id="wf"></div>`;
+const ins=k=>[...document.querySelectorAll(`[data-k=${k}]`)];
+document.querySelectorAll('[data-k]').forEach(i=>i.oninput=()=>{const n=primary();if(!n)return;const k=i.dataset.k;
+ if(k==='r')setEul(n,new V3(...ins('r').map(x=>(+x.value||0)*Math.PI/180)));
+ else{const v=ins(k).map(x=>+x.value||0);const t=k==='p'?n.position:n.scaling;t.set(...v)}});
+$('nm').oninput=e=>{const n=primary();if(n){n.name=e.target.value;outliner()}};
+const eachMat=f=>selMeshes().forEach(m=>m.material&&f(m.material));
+$('col').oninput=e=>eachMat(m=>m.diffuseColor=C3.FromHexString(e.target.value));
+$('op').oninput=e=>eachMat(m=>m.alpha=+e.target.value);
+$('wf').onchange=e=>eachMat(m=>m.wireframe=e.target.checked);
+function readProps(){const n=primary(),a=document.activeElement;if($('props').style.opacity=n?1:.4,!n||(a&&a.closest&&a.closest('#R')))return;
+ $('nm').value=n.name;const r=x=>+x.toFixed(2),e=getEul(n);
+ ins('p').forEach((x,i)=>x.value=r(n.position.asArray()[i]));ins('s').forEach((x,i)=>x.value=r(n.scaling.asArray()[i]));ins('r').forEach((x,i)=>x.value=r(e.asArray()[i]*180/Math.PI));
+ const m=selMeshes().map(x=>x.material)[0];if(m){$('col').value=m.diffuseColor.toHexString().slice(0,7);$('op').value=m.alpha;$('wf').checked=m.wireframe}}
+function refresh(){outliner();readProps()}
+
+/* ---------- textures ---------- */
+const lib=[];
+function addLib(name,url,proc){lib.push({name:name.replace(/"/g,''),url,proc});$('lib').innerHTML=lib.map((t,i)=>`<button class="th" data-i="${i}" title="${t.name}" style="background-image:url(${t.url})"></button>`).join('')}
+const mk=f=>{seed=1234;const c=document.createElement('canvas');c.width=c.height=256;f(c.getContext('2d'));return c.toDataURL()};
+let seed=1234;const rnd=()=>(seed=(seed*1664525+1013904223)>>>0)/4294967296;
+const PROC={
+ Checker:g=>{for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=(x+y)%2?'#26282c':'#eceff3';g.fillRect(x*32,y*32,32,32)}},
+ Bricks:g=>{g.fillStyle='#9a4130';g.fillRect(0,0,256,256);g.fillStyle='#d8cdbb';for(let y=0;y<8;y++){g.fillRect(0,y*32,256,4);for(let x=0;x<5;x++)g.fillRect(x*64+(y%2?32:0)-64+64,y*32,4,32)}},
+ Wood:g=>{for(let y=0;y<256;y+=3){g.fillStyle=`hsl(28,${45+rnd()*12}%,${30+rnd()*14}%)`;g.fillRect(0,y,256,3)}},
+ Grass:g=>{for(let i=0;i<5000;i++){g.fillStyle=`hsl(${95+rnd()*20},55%,${18+rnd()*30}%)`;g.fillRect(rnd()*256,rnd()*256,4,4)}},
+ Concrete:g=>{for(let i=0;i<6000;i++){const v=110+rnd()*70|0;g.fillStyle=`rgb(${v},${v},${v+4})`;g.fillRect(rnd()*256,rnd()*256,3,3)}},
+ Grid:g=>{g.fillStyle='#1c3c5a';g.fillRect(0,0,256,256);g.strokeStyle='#6fc3ff';g.lineWidth=2;for(let i=0;i<=256;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,256);g.moveTo(0,i);g.lineTo(256,i);g.stroke()}}
+};
+Object.entries(PROC).forEach(([k,f])=>addLib(k,mk(f),true));
+$('file').onchange=e=>{[...e.target.files].forEach(f=>{const r=new FileReader();r.onload=()=>addLib(f.name,r.result);r.readAsDataURL(f)});e.target.value=''};
+$('lib').onclick=e=>{const b=e.target.closest('.th');if(!b)return;if(!sel.length)return toast('Select an object first');
+ const L=lib[+b.dataset.i],url=L.url;
+ selMeshes().forEach(m=>{const mat=m.material;if(!mat)return;if(mat.diffuseTexture)mat.diffuseTexture.dispose();
+  const t=new B.Texture(url,scene);t.metadata={name:L.name,proc:!!L.proc};t.uScale=+$('tu').value;t.vScale=+$('tv').value;mat.diffuseTexture=t;mat.diffuseColor=new C3(1,1,1)});refresh()};
+$('tu').oninput=$('tv').oninput=()=>selMeshes().forEach(m=>{const t=m.material&&m.material.diffuseTexture;if(t){t.uScale=+$('tu').value;t.vScale=+$('tv').value}});
+$('rmTex').onclick=()=>{eachMat(m=>{if(m.diffuseTexture){m.diffuseTexture.dispose();m.diffuseTexture=null}})};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));$('shapes').hidden=b.dataset.t!=='shapes';$('tex').hidden=b.dataset.t!=='tex'});
+
+/* ---------- export to the game ---------- */
+const BASE={Cube:[2,2,2],Sphere:[2,2,2],Cylinder:[2,2,2],Cone:[2,2,2],Pyramid:[2.8,2,2.8],Capsule:[1.2,3,1.2],Torus:[2,0.6,2],Plane:[4,0.001,4],Prism:[2,2,2],Hexagon:[2,1,2],Dome:[2,1,2],Disc:[2,0.001,2],Icosphere:[2,2,2],Knot:[2,2,2],Stairs:[2,2,2]};
+function exportPieces(){
+  const out=[];let gid=0;
+  const emit=(m,grp)=>{
+    const shape=m.metadata&&m.metadata.shape;if(!shape||!(m instanceof B.Mesh))return;
+    m.computeWorldMatrix(true);const s=new V3(),q=new B.Quaternion(),t=new V3();m.getWorldMatrix().decompose(s,q,t);
+    const mt=m.material,tx=mt&&mt.diffuseTexture,url=tx&&(tx.url||tx.name);
+    out.push({shape,base:BASE[shape]||[2,2,2],pos:[t.x,t.y,t.z],q:[q.x,q.y,q.z,q.w],scale:[s.x,s.y,s.z],
+      color:mt?mt.diffuseColor.toHexString().slice(1).toLowerCase():'c8ccd4',opacity:mt?mt.alpha:1,
+      tex:tx&&tx.metadata&&tx.metadata.proc?'proc:'+tx.metadata.name:(url&&/^https?:/.test(url)?url:null),texLost:!!(tx&&!(tx.metadata&&tx.metadata.proc)&&!(url&&/^https?:/.test(url))),tu:tx?tx.uScale:1,tv:tx?tx.vScale:1,grp});
+  };
+  roots().forEach(n=>{if(isGroup(n)){const g='g'+(++gid);meshesOf(n).forEach(m=>emit(m,g))}else meshesOf(n).forEach(m=>emit(m,null))});
+  return out;
+}
+let warned=false;
+$('bDone').onclick=()=>{const pieces=exportPieces();const lost=pieces.filter(p=>p.texLost).length;
+ if(lost&&!warned){warned=true;return toast(lost+' piece(s) use an image from your device, which cannot be placed in the world. Use a built-in texture or paste a hosted link in the URL box. Press Done again to place them without it.',7000)}
+console.log('[FORGE] Done, sending',pieces.length,'pieces',window.parent===window?'(not inside the game)':'(inside the game)');window.parent.postMessage({type:'forge-done',pieces},'*')};
+$('bExit').onclick=()=>window.parent.postMessage({type:'forge-exit'},'*');
+$('turlAdd').onclick=()=>{const u=$('turl').value.trim();if(!/^https?:\/\//.test(u))return toast('Paste an https link');addLib(u.split('/').pop()||'Texture',u);$('turl').value=''};
+
+/* ---------- toolbar + keys ---------- */
+const focus=()=>{if(!sel.length)return;const b=bounds(sel);cam.setTarget(b.c);cam.radius=Math.max(3,b.size*1.8)};
+$('bMove').onclick=()=>setMode('move');$('bRot').onclick=()=>setMode('rot');$('bScale').onclick=()=>setMode('scale');
+$('bGroup').onclick=group;$('bUngroup').onclick=ungroup;$('bDup').onclick=dup;$('bDel').onclick=del;$('bFocus').onclick=focus;
+$('bSnap').onclick=e=>{snap=!snap;e.currentTarget.classList.toggle('on',snap);applySnap()};
+$('bWire').onclick=e=>{scene.forceWireframe=!scene.forceWireframe;e.currentTarget.classList.toggle('on',scene.forceWireframe)};
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
+ if(c&&k==='g'){e.preventDefault();e.shiftKey?ungroup():group()}
+ else if(c&&k==='d'){e.preventDefault();dup()}
+ else if(c&&k==='a'){e.preventDefault();select(roots())}
+ else if(k==='delete'||k==='backspace')del();
+ else if(!c&&k==='w')setMode('move');else if(!c&&k==='e')setMode('rot');else if(!c&&k==='r')setMode('scale');
+ else if(k==='f')focus();else if(k==='escape')select([])});
+
+setMode('move');add('Cube');
+let fr=0;engine.runRenderLoop(()=>{scene.render();if(++fr%8===0)readProps()});
+addEventListener('resize',()=>engine.resize());
+new ResizeObserver(()=>engine.resize()).observe($('c').parentElement);
+// the game shows the editor after it has loaded (or hidden): re-measure, so the camera and gizmos use the real size
+addEventListener('message',e=>{if(e.data&&e.data.type==='forge-show'){engine.resize();requestAnimationFrame(()=>engine.resize());console.log('[FORGE] shown, canvas',canvas.clientWidth,canvas.clientHeight)}});
+canvas.addEventListener('pointerdown',e=>console.log('[FORGE] pointerdown',e.clientX,e.clientY));
+console.log('[FORGE] ready, canvas',canvas.clientWidth,canvas.clientHeight,'in game:',window.parent!==window);
+</script></body></html>

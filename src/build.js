@@ -5,7 +5,7 @@
 // Placing and editing happens in the real world with gizmos.
 import {
   MeshBuilder, StandardMaterial, Color3, Matrix, Quaternion, Vector3,
-  GizmoManager, PointerEventTypes, DynamicTexture, SceneLoader, Mesh, VertexBuffer, VertexData
+  GizmoManager, PointerEventTypes, DynamicTexture, SceneLoader, Mesh, VertexBuffer, VertexData, Color4, Scene, ArcRotateCamera, Viewport, Texture
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";   // lets Babylon read .glb files
 import * as Physics from "./physics.js";
@@ -17,7 +17,7 @@ const ROT_STEP = Math.PI / 12;     // rotate in steps of 15 degrees
 const SCALE_MIN = 0.5;             // smallest size on any side
 const SCALE_MAX = 2;               // biggest size on any side
 const SCALE_STEP = 0.05;           // scale moves in steps of this much
-const GIZMO_SIZE = 1.5;            // bigger arrows are easier to grab with a finger
+const GIZMO_SIZE = 0.6;            // bigger arrows are easier to grab with a finger
 const PLACE_DISTANCE = 3;          // new pieces appear this far in front of her (meters)
 const SAVE_KEY = "reborn_build";
 const KEEP_CLEAR_RADIUS = 0.8;     // a piece can't be placed this close to her or the spawn point (meters)
@@ -58,59 +58,18 @@ function files(folder, name, thumbName) {
 }
 
 const CATALOG = [
-  { id: "floor",  cat: "FLOORS",    name: "FLOOR",  pack: "Sci-fi pack", size: [2, 0.2, 2],      color: [0.55, 0.6, 0.7],   ...files("tiles", "white_tile") },
+  // OTHERS: the one pre-built asset kept
+  { id: "tree_1", cat: "OTHERS", name: "TREE", pack: "Nature set", size: [3, 6, 3], color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree1_tiny", "tree1") },
 
-  { id: "wall",   cat: "WALLS",     name: "WALL",   pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.75, 0.7, 0.6],   ...files("walls", "brick_wall") },
-  { id: "wall2",  cat: "WALLS",     name: "WALL 2", pack: "Sci-fi pack", size: [2, 3, 0.2],      color: [0.35, 0.25, 0.18], ...files("walls", "brick_wall_2") },
-  { id: "window", cat: "WALLS",     name: "WINDOW", pack: "Neon set",    size: [1.4, 1.2, 0.15], color: [0.5, 0.8, 0.95],   ...files("windows", "window"), small: true },
-
-  // DOORS: not included yet
-
-  { id: "roof",   cat: "ROOFS",     name: "ROOF",   pack: "Roof pack",   size: [2, 0.2, 2],      color: [0.25, 0.27, 0.3] },
-
-  { id: "pillar", cat: "STRUCTURE", name: "PILLAR", pack: "Roof pack",   size: [0.5, 3, 0.5],    color: [0.8, 0.8, 0.82] },
-  { id: "stairs", cat: "STRUCTURE", name: "STAIRS", pack: "Stair kit",   size: [2, 3, 2],        color: [0.6, 0.6, 0.62] },
-
-  { id: "crate",  cat: "PROPS",     name: "CRATE",  pack: "Free",        size: [1, 1, 1],        color: [0.55, 0.4, 0.25] },
-  { id: "bench",  cat: "PROPS",     name: "BENCH",  pack: "Free",        size: [2, 0.5, 0.6],    color: [0.5, 0.35, 0.2] },
-
-  { id: "lamp",   cat: "LAMPS",     name: "LAMP",   pack: "City pack",   size: [0.3, 4, 0.3],    color: [0.9, 0.9, 0.7], pass: true },
-  { id: "lamp_side",    cat: "LAMPS", name: "SIDE LAMP",    pack: "Home set", size: [0.5, 0.7, 0.5], color: [0.9, 0.85, 0.6], pass: true, ...files("lamps", "bed_side_table_with_lamp_tiny"), small: true },
-  { id: "lamp_ceiling", cat: "LAMPS", name: "CEILING LAMP", pack: "Home set", size: [0.6, 0.5, 0.6], color: [0.9, 0.9, 0.8],  pass: true, ...files("lamps", "ceilling_lamp_tiny"), small: true },
-  { id: "lamp_living",  cat: "LAMPS", name: "FLOOR LAMP",   pack: "Home set", size: [0.5, 1.6, 0.5], color: [0.9, 0.85, 0.6], pass: true, ...files("lamps", "living_room_lamps_tiny"), small: true },
-  { id: "lamp_modern",  cat: "LAMPS", name: "MODERN LAMP",  pack: "Home set", size: [0.4, 1.5, 0.4], color: [0.85, 0.85, 0.85], pass: true, ...files("lamps", "modern_lamp_tiny"), small: true },
-  { id: "lamp_study",   cat: "LAMPS", name: "STUDY LAMP",   pack: "Home set", size: [0.4, 0.5, 0.3], color: [0.2, 0.2, 0.22], pass: true, ...files("lamps", "study_lamp_tiny"), small: true },
-
-  { id: "bed_01",       cat: "BEDS",  name: "BED 01",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_01_tiny") },
-  { id: "bed_06",       cat: "BEDS",  name: "BED 06",       pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_06_tiny") },
-  { id: "bed",          cat: "BEDS",  name: "BED",          pack: "Home set", size: [1.4, 0.6, 2.0],    color: [0.85, 0.85, 0.9], ...files("beds", "bed_tiny") },
-  { id: "bed_lamp",     cat: "BEDS",  name: "BED + LAMP",   pack: "Home set", size: [1.6, 1.2, 2.0],  color: [0.85, 0.85, 0.9], ...files("beds", "bed_with_lamp_tiny") },
-  { id: "bed_hospital", cat: "BEDS",  name: "HOSPITAL BED", pack: "Home set", size: [1.0, 1.0, 2.2],      color: [0.9, 0.95, 1.0],  ...files("beds", "hospital_bed_tiny") },
-
-  { id: "chair_blue",          cat: "CHAIRS", name: "BLUE CHAIR",          pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.4, 0.9],   ...files("chairs", "blue_chair_tiny") },
-  { id: "chair_blue_plastic",  cat: "CHAIRS", name: "BLUE PLASTIC CHAIR",  pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.4, 0.9],   ...files("chairs", "blue_plastic_chair_tiny") },
-  { id: "chair_brown",         cat: "CHAIRS", name: "BROWN CHAIR",         pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.4, 0.25, 0.15], ...files("chairs", "brown_chair_tiny") },
-  { id: "chair_green",         cat: "CHAIRS", name: "GREEN CHAIR",         pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.6, 0.25],  ...files("chairs", "green_chair_tiny") },
-  { id: "chair_green_plastic", cat: "CHAIRS", name: "GREEN PLASTIC CHAIR", pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.2, 0.6, 0.25],  ...files("chairs", "green_plastic_chair_tiny") },
-  { id: "chair_red",           cat: "CHAIRS", name: "RED CHAIR",           pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.8, 0.15, 0.15], ...files("chairs", "red_chair_tiny") },
-  { id: "chair_red_plastic",   cat: "CHAIRS", name: "RED PLASTIC CHAIR",   pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.8, 0.15, 0.15], ...files("chairs", "red_plastic_chair_tiny") },
-  { id: "chair_white",         cat: "CHAIRS", name: "WHITE CHAIR",         pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.95, 0.95, 0.95], ...files("chairs", "white_chair_tiny") },
-  { id: "chair_yellow",        cat: "CHAIRS", name: "YELLOW CHAIR",        pack: "Home set", size: [0.6, 1.0, 0.6], color: [0.95, 0.8, 0.2],  ...files("chairs", "yellow_chair_tiny") },
-
-  { id: "table_brown",  cat: "TABLES", name: "BROWN TABLE", pack: "Home set", size: [1.6, 0.75, 0.9], color: [0.4, 0.25, 0.15], ...files("tables", "brown_table_tiny") },
-
-  { id: "road_american",  cat: "ROADS", name: "AMERICAN ROAD",   pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "american_road_tiny") },
-  { id: "road_avenue",    cat: "ROADS", name: "AVENUE ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road__avenue__street_tiny") },
-  { id: "road_hd",        cat: "ROADS", name: "ROAD HD",         pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "road_hd_tiny") },
-  { id: "road_street",    cat: "ROADS", name: "STREET ROAD",     pack: "Road set", size: [4, 0.1, 4], color: [0.2, 0.2, 0.22], ...files("roads", "street_road_tiny") },
-
-  { id: "street_light", cat: "LAMPS",  name: "STREET LIGHT", pack: "City pack",  size: [0.5, 3, 0.5], color: [0.8, 0.8, 0.82],  pass: true, ...files("street_light", "street_light_tiny", "light1"), small: true },
-
-  { id: "tree_1",       cat: "TREES",  name: "TREE",         pack: "Nature set", size: [3, 6, 3],     color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree1_tiny", "tree1") },
-
-  { id: "roof_1",       cat: "ROOFS",  name: "ROOF 1",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.6, 0.3, 0.2],   ...files("roofs", "roof1_tiny", "roof1") },
-  { id: "roof_2",       cat: "ROOFS",  name: "ROOF 2",       pack: "Roof pack",  size: [3, 1.2, 3],   color: [0.7, 0.35, 0.25], ...files("roofs", "roof2_tiny", "roof2") },
-  { id: "roof_3",       cat: "ROOFS",  name: "ROOF 3",       pack: "Roof pack",  size: [3, 0.3, 3],   color: [0.2, 0.25, 0.3],  ...files("roofs", "roof3_tiny", "roof3") }
+  // SHAPES: the building blocks for LAB 1.0. shape = which mesh is made. size = [width, height, depth] in metres
+  { id: "shape_box",      cat: "SHAPES", name: "BOX",      shape: "box",      size: [1, 1, 1],     color: [0.7, 0.7, 0.72] },
+  { id: "shape_sphere",   cat: "SHAPES", name: "SPHERE",   shape: "sphere",   size: [1, 1, 1],     color: [0.7, 0.7, 0.72] },
+  { id: "shape_cylinder", cat: "SHAPES", name: "CYLINDER", shape: "cylinder", size: [1, 2, 1],     color: [0.7, 0.7, 0.72] },
+  { id: "shape_cone",     cat: "SHAPES", name: "CONE",     shape: "cone",     size: [1, 2, 1],     color: [0.7, 0.7, 0.72] },
+  { id: "shape_pyramid",  cat: "SHAPES", name: "PYRAMID",  shape: "pyramid",  size: [1, 1.5, 1],   color: [0.7, 0.7, 0.72] },
+  { id: "shape_capsule",  cat: "SHAPES", name: "CAPSULE",  shape: "capsule",  size: [1, 2, 1],     color: [0.7, 0.7, 0.72] },
+  { id: "shape_torus",    cat: "SHAPES", name: "TORUS",    shape: "torus",    size: [2, 0.5, 2],   color: [0.7, 0.7, 0.72] },
+  { id: "shape_plane",    cat: "SHAPES", name: "PLANE",    shape: "plane",    size: [2, 0.05, 2],  color: [0.7, 0.7, 0.72] }
 ].map(def => def.model ? def : { ...def, size: def.size.map(v => v * PIECE_SCALE) });
 
 // the material list in the menu, built from CATALOG: [{ name, defs: [...] }]
@@ -181,6 +140,65 @@ function lowestY(m) {
 // ---------------------------------------------------------------
 //  pieces: drawing (thin instances) and colliders
 // ---------------------------------------------------------------
+// makes the mesh for a shape (box, sphere, cylinder, ...). Centred on (0,0,0) so it sits on the same point as before
+// built-in textures from the Forge (t=proc:Name). Drawn here, so no hosted image is needed. Seeded, so every player sees the same pattern
+let procSeed = 1234;
+const procRnd = () => (procSeed = (procSeed * 1664525 + 1013904223) >>> 0) / 4294967296;
+const PROC_TEX ={
+ Checker:g=>{for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=(x+y)%2?'#26282c':'#eceff3';g.fillRect(x*32,y*32,32,32)}},
+ Bricks:g=>{g.fillStyle='#9a4130';g.fillRect(0,0,256,256);g.fillStyle='#d8cdbb';for(let y=0;y<8;y++){g.fillRect(0,y*32,256,4);for(let x=0;x<5;x++)g.fillRect(x*64+(y%2?32:0)-64+64,y*32,4,32)}},
+ Wood:g=>{for(let y=0;y<256;y+=3){g.fillStyle=`hsl(28,${45+procRnd()*12}%,${30+procRnd()*14}%)`;g.fillRect(0,y,256,3)}},
+ Grass:g=>{for(let i=0;i<5000;i++){g.fillStyle=`hsl(${95+procRnd()*20},55%,${18+procRnd()*30}%)`;g.fillRect(procRnd()*256,procRnd()*256,4,4)}},
+ Concrete:g=>{for(let i=0;i<6000;i++){const v=110+procRnd()*70|0;g.fillStyle=`rgb(${v},${v},${v+4})`;g.fillRect(procRnd()*256,procRnd()*256,3,3)}},
+ Grid:g=>{g.fillStyle='#1c3c5a';g.fillRect(0,0,256,256);g.strokeStyle='#6fc3ff';g.lineWidth=2;for(let i=0;i<=256;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,256);g.moveTo(0,i);g.lineTo(256,i);g.stroke()}}
+};
+function procTexture(name) {
+  const fn = PROC_TEX[name];
+  if (!fn) return null;
+  procSeed = 1234;
+  const dt = new DynamicTexture("proc_" + name, { width: 256, height: 256 }, scene, true);
+  fn(dt.getContext());
+  dt.update();
+  return dt;
+}
+
+function makeShapeMaster(def) {
+  const [w, h, d] = def.size;
+  const name = "buildMaster_" + def.id;
+  let master;
+  switch (def.shape) {
+    case "sphere":   master = MeshBuilder.CreateSphere(name, { diameterX: w, diameterY: h, diameterZ: d, segments: 16 }, scene); break;
+    case "cylinder": master = MeshBuilder.CreateCylinder(name, { height: h, diameterTop: w, diameterBottom: w, tessellation: 24 }, scene); break;
+    case "cone":     master = MeshBuilder.CreateCylinder(name, { height: h, diameterTop: 0, diameterBottom: w, tessellation: 24 }, scene); break;
+    case "pyramid":  master = MeshBuilder.CreateCylinder(name, { height: h, diameterTop: 0, diameterBottom: w * Math.SQRT2, tessellation: 4 }, scene);
+                     master.rotation.y = Math.PI / 4; break;   // turns the 4 corners so the faces line up with the axes
+    case "capsule":  master = MeshBuilder.CreateCapsule(name, { height: h, radius: w / 2, tessellation: 16 }, scene); break;
+    case "torus":    master = MeshBuilder.CreateTorus(name, { diameter: w, thickness: h, tessellation: 32 }, scene); break;
+    case "plane":    master = MeshBuilder.CreatePlane(name, { width: w, height: d }, scene);
+                     master.rotation.x = Math.PI / 2; break;   // lies flat on the ground
+    default:         master = MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+  }
+  master.bakeCurrentTransformIntoVertices();
+  const mat = new StandardMaterial("buildMat_" + def.id, scene);
+  mat.diffuseColor = new Color3(def.color[0], def.color[1], def.color[2]);
+  mat.specularColor = new Color3(0.05, 0.05, 0.05);
+  const s = def.spec;
+  if (s) {
+    if (s.c) mat.diffuseColor = Color3.FromHexString("#" + s.c);
+    if (s.t) {
+      const tx = s.t.indexOf("proc:") === 0 ? procTexture(s.t.slice(5)) : new Texture(s.t, scene);   // built-in, or loaded from its URL (R2)
+      if (tx) {
+        tx.uScale = s.u; tx.vScale = s.v;
+        mat.diffuseTexture = tx;
+        mat.diffuseColor = new Color3(1, 1, 1);
+      }
+    }
+    if (s.o < 1) mat.alpha = s.o;
+  }
+  master.material = mat;
+  return master;
+}
+
 function makeBoxMaster(def) {
   const master = MeshBuilder.CreateBox("buildMaster_" + def.id,
     { width: def.size[0], height: def.size[1], depth: def.size[2] }, scene);
@@ -203,12 +221,41 @@ function setMaster(def, master) {
   rebuild(def.id);
 }
 
+// a shape piece with a material (texture, tint, opacity) gets its own batch of thin instances.
+// Pieces with the same shape AND material share one batch, so they stay thin instances and keep their look in the world.
+function tkey(p) { return p.mat && String(p.id).indexOf("shape_") === 0 ? p.id + "#" + p.mat : p.id; }
+
+// "t=<texture url>|u=1|v=1|c=rrggbb|o=1"  (all parts optional)
+function parseMat(s) {
+  const o = { t: null, u: 1, v: 1, c: null, o: 1 };
+  for (const part of String(s).split("|")) {
+    const i = part.indexOf("="); if (i < 0) continue;
+    const k = part.slice(0, i), v = part.slice(i + 1);
+    if (k === "t") o.t = v; else if (k === "c") o.c = /^[0-9a-fA-F]{6}$/.test(v) ? v : null;
+    else if (k === "u" || k === "v" || k === "o") o[k] = Number(v) || o[k];
+  }
+  return o;
+}
+
+// makes the batch for a piece's shape + material the first time it is needed. Returns its key, or null
+function ensureType(p) {
+  const key = tkey(p);
+  if (types[key]) return key;
+  const base = types[p.id];          // the plain shape this piece is made from
+  if (!base) return null;
+  if (key === p.id || !base.def.shape) return p.id;     // models and plain shapes already exist
+  const def = { ...base.def, id: key, spec: parseMat(p.mat) };
+  types[key] = { def, master: null, order: [], fade: null };
+  setMaster(def, makeShapeMaster(def));
+  return key;
+}
+
 function makeTypes() {
   const loads = [];
   for (const def of CATALOG) {
     types[def.id] = { def, master: null, order: [], fade: null };
     if (def.model) loads.push(loadModel(def));
-    else setMaster(def, makeBoxMaster(def));
+    else setMaster(def, makeShapeMaster(def));
   }
   return Promise.all(loads);   // loadModel catches its own errors, so this never fails
 }
@@ -272,7 +319,7 @@ async function loadModel(def) {
     console.log("build: loaded", url);
   } catch (err) {
     console.error("build: could not load", url, err);
-    setMaster(def, makeBoxMaster(def));   // fall back to the box so nothing breaks
+    setMaster(def, makeShapeMaster(def));   // fall back to the box so nothing breaks
   }
 }
 
@@ -377,12 +424,13 @@ function drawRefresh(dt, px, pz) {
         const dx = p.x - px, dz = p.z - pz;
         const d2 = dx * dx + dz * dz;
         if (d2 >= far2) continue;                       // too far: not drawn at all
-        const t = types[p.id];
+        const key = tkey(p);
+        const t = types[key];
         if (!t || !t.master) continue;                  // model still loading: it redraws when it arrives
-        if (d2 <= start2 || !t.fade) near[p.id].push(p);
+        if (d2 <= start2 || !t.fade) near[key].push(p);
         else {
           const k = Math.min(FADE_STEPS - 1, Math.floor((Math.sqrt(d2) - DRAW_FADE_START) / span * FADE_STEPS));
-          band[p.id][k].push(p);
+          band[key][k].push(p);
         }
       }
     }
@@ -397,8 +445,8 @@ function drawRefresh(dt, px, pz) {
 }
 
 function addCollider(p) {
-  if (types[p.id].def.pass) return;      // pass pieces (trees) never block her
-  const d = types[p.id].def.size;
+  if (types[tkey(p)].def.pass) return;      // pass pieces (trees) never block her
+  const d = types[tkey(p)].def.size;
   p.col = Physics.addBox(p.x, p.y, p.z, d[0] * p.sx / 2, d[1] * p.sy / 2, d[2] * p.sz / 2,
     p.q.x, p.q.y, p.q.z, p.q.w);
 }
@@ -485,7 +533,7 @@ function pieceData(p) {
   return {
     uid: p.uid, id: p.id, x: p.x, y: p.y, z: p.z,
     q: [p.q.x, p.q.y, p.q.z, p.q.w], sx: p.sx, sy: p.sy, sz: p.sz,
-    locked: !!p.locked, grp: p.grp || null
+    locked: !!p.locked, grp: p.grp || null, mat: p.mat || null
   };
 }
 
@@ -494,7 +542,7 @@ function pieceFromData(d) {
     uid: d.uid, id: d.id, x: d.x, y: d.y, z: d.z,
     q: new Quaternion(d.q[0], d.q[1], d.q[2], d.q[3]),
     sx: d.sx, sy: d.sy, sz: d.sz, col: null,
-    locked: !!d.locked, grp: d.grp || null
+    locked: !!d.locked, grp: d.grp || null, mat: d.mat || null
   };
 }
 
@@ -517,7 +565,7 @@ export function netLoadAll(list) {
   if (editing) finishEdit(false);
   while (pieces.length) removePiece(pieces[0]);
   for (const d of list) {
-    if (!types[d.id]) continue;
+    if (!ensureType(d)) continue;
     const p = pieceFromData(d);
     pieces.push(p);
     gridAdd(p);
@@ -533,7 +581,7 @@ export function netPaint(msg) { (msg.kind === "mud" ? Mud : Grass).netOps(msg.op
 
 // another player placed or changed a piece
 export function netSet(d) {
-  if (!types[d.id]) return;
+  if (!ensureType(d)) return;
   const old = pieces.find(x => x.uid === d.uid);
   if (old) {
     if (old.locked) return;                            // submitted pieces can't change
@@ -543,7 +591,7 @@ export function netSet(d) {
   const p = pieceFromData(d);
   pieces.push(p);
   gridAdd(p);
-  rebuildKeep(p.id);
+  rebuildKeep(tkey(p));
   refreshUi();
 }
 
@@ -564,7 +612,7 @@ export function netDel(uid) {
     if (window.HUD) HUD.toast("SOMEONE DELETED THAT PIECE");
   }
   removePiece(p);
-  rebuildKeep(p.id);
+  rebuildKeep(tkey(p));
   refreshUi();
 }
 
@@ -574,7 +622,7 @@ function uploadOldLocalSave() {
   try { data = JSON.parse(localStorage.getItem(SAVE_KEY)) || []; } catch (e) {}
   if (!data.length || !send) return;
   for (const d of data) {
-    if (!types[d.id]) continue;
+    if (!ensureType(d)) continue;
     const old = d.s || 1;
     const q = Array.isArray(d.q) ? d.q : (() => {
       const e = Quaternion.FromEulerAngles(0, d.rot || 0, 0);
@@ -594,7 +642,7 @@ function uploadOldLocalSave() {
 // ---------------------------------------------------------------
 // a copy of a piece's real model, with its own geometry, so it can be moved, scaled and highlighted on its own
 function copyModelMesh(p, name) {
-  const tp = types[p.id];
+  const tp = types[tkey(p)];
   if (!tp || !tp.master) return null;
   const m = new Mesh(name, scene);
   VertexData.ExtractFromMesh(tp.master).applyToMesh(m);
@@ -610,7 +658,7 @@ function copyModelMesh(p, name) {
 function makeProxy(p) {
   const real = copyModelMesh(p, "buildProxy");
   if (real) return real;
-  const def = types[p.id].def;
+  const def = types[tkey(p)].def;
   const m = MeshBuilder.CreateBox("buildProxy",
     { width: def.size[0], height: def.size[1], depth: def.size[2] }, scene);
   const mat = new StandardMaterial("buildProxyMat", scene);
@@ -715,7 +763,7 @@ function startEdit(p, isNew) {
       activePieces.delete(m);
       gridRemove(m);          // hidden while it is edited
     }
-    rebuild(p.id);
+    rebuild(tkey(p));
   }
   const proxy = makeProxy(p);
   const kids = [];
@@ -756,7 +804,7 @@ function finishEdit(commit, lock = false) {
   window.cameraLocked = false;
   if (commit || !isNew) gridAdd(p);      // back in the grid; colliders come from updateColliders
   if (!isNew) for (const k of kids) gridAdd(k.piece);
-  rebuild(p.id);
+  rebuild(tkey(p));
   if (commit) {
     for (const x of [p, ...kids.map(k => k.piece)]) {
       pendingUids.add(x.uid);
@@ -856,7 +904,7 @@ function deleteEdit() {
     pieces.splice(pieces.indexOf(p), 1);
     if (send) send({ type: "build_del", uid: p.uid });
   }
-  rebuild(p.id);
+  rebuild(tkey(p));
   refreshUi();
 }
 
@@ -884,12 +932,12 @@ function duplicateEdit() {
   if (!editing) return;
   const src = editing.piece;
   if (!finishEdit(true)) return;                         // the original stays where it is
-  const def = types[src.id].def;
+  const def = types[tkey(src)].def;
   const side = new Vector3(1, 0, 0);
   side.rotateByQuaternionToRef(src.q, side);   // which way is "along its length"
   const gap = def.size[0] * src.sx;            // one piece-width, so the copy sits end to end
   const copy = {
-    uid: newUid(), id: src.id,
+    uid: newUid(), id: src.id, mat: src.mat || null,
     x: src.x + side.x * gap,
     y: src.y + side.y * gap,
     z: src.z + side.z * gap,
@@ -1218,9 +1266,11 @@ const CSS = `
 #bdMenu.on{background:#1f6fd0}
 #bdMenu.on span{background:#fff}
 
-#bdBig{position:absolute;top:0;left:40px;right:0;bottom:var(--bd-bottom,34%);display:none;grid-template-columns:130px 1fr;grid-template-rows:minmax(0,1fr);box-sizing:border-box;background:rgba(10,18,32,.95);border:1px solid #1fb6ef;color:#cfeeff;pointer-events:auto}
+#bdBig{position:absolute;top:0;left:40px;right:0;bottom:var(--bd-bottom,34%);display:none;grid-template-columns:130px 1fr;grid-template-rows:minmax(0,1fr);box-sizing:border-box;background:transparent;border:1px solid #1fb6ef;color:#cfeeff;pointer-events:none}
 #bdRoot.building.menu #bdBig{display:grid}
-.bd-lcol{display:flex;flex-direction:column;min-height:0;border-right:1px solid rgba(31,182,239,.35)}
+#bdRcol{pointer-events:none}
+.bd-tgrid{pointer-events:auto}
+.bd-lcol{display:flex;flex-direction:column;min-height:0;border-right:1px solid rgba(31,182,239,.35);background:rgba(10,18,32,.95);pointer-events:auto}
 .bd-rcol{display:flex;flex-direction:column;min-height:0;min-width:0}
 .bd-h{font-size:10px;letter-spacing:.2em;color:#7fdcff;padding:8px 10px;border-bottom:1px solid rgba(31,182,239,.35);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bd-mlist{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px}
@@ -1503,7 +1553,7 @@ function buildUi() {
 
   root = el("div"); root.id = "bdRoot";
 
-  openBtn = btn("BUILD", "bd-btn", () => enterBuild());
+  openBtn = btn("BUILD", "bd-btn", () => showChoice());
   openBtn.id = "bdOpen";
   root.appendChild(openBtn);
 
@@ -1511,7 +1561,6 @@ function buildUi() {
   menuBtn = btn("", "", () => setMenu(!menuOpen));
   menuBtn.id = "bdMenu";
   for (let i = 0; i < 3; i++) menuBtn.appendChild(el("span"));
-  root.appendChild(menuBtn);
 
   // BIG panel, split in two: materials (left) | types of the selected material (right)
   const big = el("div"); big.id = "bdBig";
@@ -1528,13 +1577,13 @@ function buildUi() {
   big.appendChild(lcol);
 
   const rcol = el("div", "bd-rcol");
+  rcol.id = "bdRcol";   // the lab draws inside this rectangle
   rhEl = el("div", "bd-h", "TYPES");
   rcol.appendChild(rhEl);
   tgridEl = el("div", "bd-tgrid");
   rcol.appendChild(tgridEl);
   big.appendChild(rcol);
 
-  root.appendChild(big);
 
   // BOTTOM bar: EXIT and the selected piece's readout on top, the tools in one row that scrolls sideways,
   // and a draggable scroll knob under the row (handy on mobile when the list is long)
@@ -1604,7 +1653,7 @@ function updateFoot() {
   if (!footName) return;
   if (editing) {
     const m = editing.proxy;
-    footName.textContent = types[editing.piece.id].def.name;
+    footName.textContent = types[tkey(editing.piece)].def.name;
     footPos.textContent = "X " + m.position.x.toFixed(1) + " · Y " + m.position.y.toFixed(1) + " · Z " + m.position.z.toFixed(1);
     footScl.textContent = "SCALE " + m.scaling.x.toFixed(2) + " x " + m.scaling.y.toFixed(2) + " x " + m.scaling.z.toFixed(2);
   } else {
@@ -1638,16 +1687,209 @@ function refreshUi() {
 }
 }
 
+// ---------------------------------------------------------------
+//  THE LAB: the BUILD panel shows a small 3D view of an empty floor (inside the panel, on the right).
+//  The city keeps drawing everywhere else. Two cameras: the city camera, and the lab camera that only draws
+//  the lab floor and your built pieces (layers keep the city out of the lab view).
+// ---------------------------------------------------------------
+const LAY_CITY = 0x0001, LAY_LAB = 0x0004;
+const LAB_CAM_MASK = 0x0006;          // lab camera sees the lab floor and the pieces, not the city
+const MAIN_CAM_MASK = 0x0FFFFFFB;     // city camera sees everything except the lab floor
+let labCam = null, labFloor = null, mainCam = null, labDrag = null, mainDetached = false;
+const labLayer = new Map();           // city mesh -> its layer before the lab changed it
+
+function isBuildMesh(name) {
+  return name.indexOf("buildMaster_") === 0 || name.indexOf("buildProxy") === 0 || name.indexOf("buildPick") === 0 || name === "labFloor";
+}
+
+function labRect() {
+  const region = document.getElementById("bdRcol");
+  return region ? region.getBoundingClientRect() : null;
+}
+function inLab(e) {
+  const r = labRect();
+  return !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+}
+
+function setupLab() {
+  const canvas = scene.getEngine().getRenderingCanvas();
+  labCam = new ArcRotateCamera("labCam", -Math.PI / 2, 1.1, 14, Vector3.Zero(), scene);
+  labCam.inputs.clear();                // the drag below moves it, not the default inputs
+  labCam.layerMask = LAB_CAM_MASK;
+  labCam.lowerRadiusLimit = 3;
+  labCam.upperRadiusLimit = 80;
+  labCam.lowerBetaLimit = 0.1;
+  labCam.upperBetaLimit = 1.5;
+
+  // a mesh created while the lab is open is city, unless it is a build piece
+  scene.onNewMeshAddedObservable.add(m => { if (labFloor && !isBuildMesh(m.name)) m.layerMask = LAY_CITY; });
+
+  // the lab camera draws exactly into the types rectangle, every frame (it follows the panel's size and position)
+  scene.onBeforeRenderObservable.add(() => {
+    if (!building || !labCam) return;
+    const r = labRect();
+    const c = canvas.getBoundingClientRect();
+    if (!r || c.width <= 0 || c.height <= 0) return;
+    labCam.viewport = new Viewport((r.left - c.left) / c.width, (c.bottom - r.bottom) / c.height,
+                                   r.width / c.width, r.height / c.height);
+  });
+}
+
+function labEnter() {
+  if (labFloor || !labCam) return;
+  mainCam = scene.activeCamera;
+  for (const m of scene.meshes) {
+    if (isBuildMesh(m.name)) continue;
+    labLayer.set(m, m.layerMask);
+    m.layerMask = LAY_CITY;
+  }
+  if (mainCam) mainCam.layerMask = MAIN_CAM_MASK;
+  const p = getPos();
+  labFloor = MeshBuilder.CreateGround("labFloor", { width: 200, height: 200 }, scene);
+  const mat = new StandardMaterial("labFloorMat", scene);
+  mat.diffuseColor = new Color3(0.22, 0.24, 0.28);
+  mat.specularColor = new Color3(0.05, 0.05, 0.05);
+  labFloor.material = mat;
+  labFloor.layerMask = LAY_LAB;
+  labFloor.position.set(p.x, p.y, p.z);
+  labCam.setTarget(new Vector3(p.x, p.y, p.z));
+  scene.activeCameras = mainCam ? [mainCam, labCam] : [labCam];
+}
+
+function labExit() {
+  if (!labFloor) return;
+  labFloor.dispose();
+  labFloor = null;
+  for (const [m, mask] of labLayer) if (!m.isDisposed()) m.layerMask = mask;
+  labLayer.clear();
+  scene.activeCameras = null;
+  if (mainCam) {
+    mainCam.layerMask = 0x0FFFFFFF;
+    scene.activeCamera = mainCam;
+    if (mainDetached) { mainCam.attachControl(scene.getEngine().getRenderingCanvas(), true); mainDetached = false; }
+  }
+  labDrag = null;
+}
+
+// ---------------------------------------------------------------
+//  THE EDITOR: BUILD opens the Forge editor (public/forge.html) full screen.
+//  It works locally until DONE. DONE sends its pieces here, and they appear in the world in front of you,
+//  as thin instances (same shape + same material = one batch). EXIT just closes it.
+// ---------------------------------------------------------------
+const FORGE_TO_GAME = { Cube: "box", Sphere: "sphere", Cylinder: "cylinder", Cone: "cone", Pyramid: "pyramid", Capsule: "capsule", Torus: "torus", Plane: "plane" };
+let forgeFrame = null;
+let forgeOpen = false;
+
+function forgeMat(o) {
+  const parts = [];
+  if (o.tex) parts.push("t=" + o.tex, "u=" + (o.tu || 1), "v=" + (o.tv || 1));
+  if (o.color && o.color !== "c8ccd4") parts.push("c=" + o.color);
+  if (typeof o.opacity === "number" && o.opacity < 1) parts.push("o=" + o.opacity);
+  return parts.length ? parts.join("|") : null;
+}
+
+function placeFromForge(list) {
+  console.log('[LAB] DONE received', list.length, 'pieces', list.slice(0, 2));
+  const pos = getPos(), f = getFacing();
+  const ax = pos.x + Math.sin(f) * PLACE_DISTANCE, az = pos.z + Math.cos(f) * PLACE_DISTANCE;
+  const ay = Math.round(pos.y * 10) / 10;
+  let made = 0, skipped = 0;
+  const groups = new Map();
+  for (const o of list) {
+    const gameShape = FORGE_TO_GAME[o.shape];
+    const id = gameShape ? "shape_" + gameShape : null;
+    if (!id || !types[id] || !Array.isArray(o.pos) || !Array.isArray(o.scale) || !Array.isArray(o.base)) { console.log('[LAB] skipped', o.shape, id, !!types[id]); skipped++; continue; }
+    const size = types[id].def.size;
+    const p = {
+      uid: newUid(), id, mat: forgeMat(o),
+      x: Math.round((ax + o.pos[0]) * 100) / 100,
+      y: Math.round((ay + o.pos[1]) * 100) / 100,
+      z: Math.round((az + o.pos[2]) * 100) / 100,
+      q: new Quaternion(o.q[0], o.q[1], o.q[2], o.q[3]),
+      sx: o.scale[0] * o.base[0] / size[0],
+      sy: o.scale[1] * o.base[1] / size[1],
+      sz: o.scale[2] * o.base[2] / size[2],
+      col: null,
+      grp: o.grp ? (groups.get(o.grp) || (groups.set(o.grp, newUid()), groups.get(o.grp))) : null
+    };
+    const key = ensureType(p);
+    if (!key) { console.log('[LAB] no type for', p); skipped++; continue; }
+    console.log('[LAB] placed', key, p.x, p.y, p.z, 'size', p.sx, p.sy, p.sz);
+    pieces.push(p);
+    gridAdd(p);
+    rebuild(key);
+    pendingUids.add(p.uid);
+    if (send) send({ type: "build_set", piece: pieceData(p) });
+    made++;
+  }
+  if (window.HUD) HUD.toast(made + " PIECES PLACED" + (skipped ? " · " + skipped + " SKIPPED" : ""));
+}
+
+function setupForge() {
+  forgeFrame = document.createElement("iframe");
+  forgeFrame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:40;display:none;background:#16181c";
+  document.body.appendChild(forgeFrame);
+  window.addEventListener("message", e => {
+    if (!forgeFrame || e.source !== forgeFrame.contentWindow) return;
+    console.log('[LAB] message from editor', e.data && e.data.type);
+    const d = e.data || {};
+    if (d.type === "forge-done") {
+      // DONE: the pieces go into the world, the editor closes, and BUILD stays on so the bottom bar can move them
+      placeFromForge(Array.isArray(d.pieces) ? d.pieces : []);
+      forgeOpen = false;
+      forgeFrame.style.display = "none";
+      refreshUi();
+    }
+    else if (d.type === "forge-exit") exitBuild();
+  });
+}
+
+// BUILD asks: EDIT (bottom bar only, to move and rotate pieces in the world) or LAB (the Forge editor)
+let choiceEl = null;
+function hideChoice() { if (choiceEl) choiceEl.style.display = "none"; }
+function showChoice() {
+  if (building) return;
+  if (!choiceEl) {
+    choiceEl = document.createElement("div");
+    choiceEl.style.cssText = "position:fixed;inset:0;z-index:45;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45)";
+    choiceEl.addEventListener("pointerdown", e => { if (e.target === choiceEl) hideChoice(); });
+    const box = el("div");
+    box.style.cssText = "display:flex;flex-direction:column;gap:12px;padding:18px;min-width:220px;background:rgba(10,18,32,.97);border:1px solid #1fb6ef";
+    box.appendChild(el("div", "bd-ctext", "BUILD"));
+    box.appendChild(btn("EDIT", "bd-tool", () => { hideChoice(); enterEdit(); }));
+    box.appendChild(btn("LAB", "bd-tool green", () => { hideChoice(); enterBuild(); }));
+    box.appendChild(btn("CANCEL", "bd-tool", () => hideChoice()));
+    choiceEl.appendChild(box);
+    document.body.appendChild(choiceEl);
+  }
+  choiceEl.style.display = "flex";
+}
+
+// EDIT: the bottom bar only, for moving and rotating the pieces in the world
+function enterEdit() {
+  if (building) return;
+  building = true;
+  scene.attachControl();   // exitBuild() detaches the scene's input, so taps and gizmos need it back
+  refreshUi();
+}
+
 function enterBuild() {
   if (building) return;
   building = true;
-  scene.attachControl();
+  scene.attachControl();   // exitBuild() detaches the scene's input, so taps and gizmos need it back
+  forgeOpen = true;
+  if (!forgeFrame.getAttribute("src")) forgeFrame.src = "/forge.html";   // loaded the first time BUILD opens
+  forgeFrame.style.display = "";
+  if (forgeFrame.contentWindow) forgeFrame.contentWindow.postMessage({ type: "forge-show" }, "*");   // the editor re-measures its canvas
   refreshUi();
 }
 
 function exitBuild() {
   if (editing) finishEdit(false);
   building = false;
+  forgeOpen = false;
+  if (forgeFrame) forgeFrame.style.display = "none";
+  labExit();
   setMenu(false);
   scene.detachControl();
   window.cameraLocked = false;
@@ -1694,8 +1936,10 @@ export function initBuild(sceneArg, opts) {
   send = opts.send || null;
   const modelsReady = makeTypes();   // game.js waits for this behind the loading bar
   setupGizmos();
+  setupLab();
   setupTapping();
   buildUi();
+  setupForge();
   refreshUi();                // the pieces arrive from the server (see netLoadAll)
   Grass.initGrass(scene, send);   // grass and mud are shared through the server, like the pieces
   Mud.initMud(scene, send);
