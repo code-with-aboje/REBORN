@@ -2215,7 +2215,13 @@ async function loadWorld() {
   
   // wait until Babylon has compiled the shaders, then announce ready
   window.setLoadProgress?.(0.9);
-  await scene.whenReadyAsync();
+  // never hang here: if something in the scene never becomes ready (a shader that fails to compile, a texture that never answers),
+  // carry on after 8 s and print what it was, instead of freezing the loading bar
+  await Promise.race([scene.whenReadyAsync(), new Promise(r => setTimeout(r, 8000))]);
+  if (!scene.isReady()) {
+    const bad = scene.meshes.filter(m => m.isEnabled() && m.subMeshes && m.subMeshes.length && !m.isReady(true)).map(m => m.name);
+    console.warn("load: scene still not ready after 8 s. Meshes not ready:", bad.slice(0, 20), "| files still loading:", scene.getWaitingItemsCount(), "| all shaders compiled:", scene.getEngine().areAllEffectsReady());
+  }
   window.setLoadProgress?.(0.97);
 
    const hudEl = document.querySelector("[data-hud]");
@@ -2225,7 +2231,7 @@ async function loadWorld() {
     }).observe(hudEl, { attributes: true, attributeFilter: ["data-hud"] });
   }
   // let the loading bar fill to 100% and disappear, THEN start the intro, so nobody sees the world while it loads
-  if (window.ffLoadFinish) await window.ffLoadFinish();
+  if (window.ffLoadFinish) await Promise.race([window.ffLoadFinish(), new Promise(r => setTimeout(r, 6000))]);   // the bar must never block the game
   startIntro(scene, () => Player.getLocal(), () => facing - C.FACING_OFFSET);   // eyes-opening entrance
   ready = true;
   window.gameReady = true;
