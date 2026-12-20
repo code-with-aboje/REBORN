@@ -56,6 +56,7 @@ export const DEFAULTS = {
   headChance: 0.25,     // how many bursts go for the head (the rest go for the chest)
   aimVertical: 0.4,     // up/down aim error is only this much of the sideways error (stops bullets going into the legs)
   camShift: 0.5,        // copy AIM_SHIFT from game.js: the spectator camera sits this far to the side of the bot's head, so we turn the view to make up for it
+  lootRange: 45,        // a bot with no enemy walks to a pile of Doom Credits this close (m), so bots carry DC you can take by killing them. 0 = never
   character: "manikinn"
 };
 
@@ -68,7 +69,8 @@ function makeRng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-// opts: { count?, groundY(x,z), players(), spectators?(), register(bot), shoot(bot, o, d, dist), onRespawn?(bot), seed?, ...DEFAULTS }
+// opts: { count?, groundY(x,z), players(), spectators?(), piles?(), register(bot), shoot(bot, o, d, dist), onRespawn?(bot), seed?, ...DEFAULTS }
+//   piles()    -> piles of Doom Credits on the ground: [{ x, z, victim }] (bots walk to the nearest one when they have no enemy)
 //   players()  -> living real players in Doom: [{ id, x, y, z }]
 //   spectators() -> dead real players in Doom who are watching: [{ id, x, y, z }] (keeps the bots alive and fighting for them)
 //   register() -> the server gives the bot an id and adds it to wss.clients / byId
@@ -92,6 +94,18 @@ export function createBots(opts) {
     for (const p of ps) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
     return best ? { p: best, d: bd } : null;
   };
+
+  // the closest pile of Doom Credits this bot may take (never his own death pile)
+  function lootNear(b) {
+    if (!cfg.piles || !(cfg.lootRange > 0)) return null;
+    let best = null, bd = cfg.lootRange;
+    for (const p of cfg.piles()) {
+      if (p.victim === b.id) continue;
+      const d = Math.hypot(p.x - b.x, p.z - b.z);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
 
   function spawnPoint(ps) {
     const anchor = ps.length ? ps[Math.floor(rng() * ps.length)] : { x: 0, z: 0 };
@@ -179,6 +193,7 @@ export function createBots(opts) {
     } else {
       for (const b of bots) {                    // no position = invisible, unhittable, ignored by every server loop
         b.hidden = true; b.pos = null; b.lastState = null; b.dirty = false; b.corpse = false; b.dying = false; b.targetId = null; b.lastAttacker = null;
+        b.score = 0; b.pendingDc = 0; b.streak = 0;   // like a player leaving Doom: the board and his carried DC reset
       }
     }
   }
@@ -287,6 +302,8 @@ export function createBots(opts) {
           const cx = e ? e.x : anchor ? anchor.p.x : b.x, cz = e ? e.z : anchor ? anchor.p.z : b.z;
           const a = rng() * TAU, r = rand(10, 25, rng);
           b.goal = { x: cx + Math.sin(a) * r, z: cz + Math.cos(a) * r };
+          const pile = lootNear(b);
+          if (pile) b.goal = { x: pile.x, z: pile.z };   // Doom Credits on the ground nearby: go and pick them up
           b.state = "wander"; b.stateT = 15;
         }
       } else {

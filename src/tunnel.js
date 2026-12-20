@@ -8,13 +8,13 @@ import {
 } from "@babylonjs/core";
 
 // ---- numbers you can change ----
-const MIN_SECONDS = 30;     // shortest ride
+const MIN_SECONDS = 3;      // shortest ride
 const MAX_SECONDS = 90;     // safety: never stay stuck in the tunnel longer than this
-const END_LIGHT = 10;       // seconds the white light grows before she comes out
-const LATE_LIGHT = 4;       // shorter light-up when loading finishes after the 30s
-const SETTLE = 1.5;         // the planet must stay ready this long (seconds)
+const END_LIGHT = 1.5;      // seconds the white light grows before she comes out
+const LATE_LIGHT = 1.5;     // same, when loading finishes after the minimum
+const SETTLE = 0.5;         // the planet must stay ready this long (seconds)
 const FADE_OUT = 600;       // ms for the white screen to clear on arrival
-const NEAR_END = 2;         // seconds before the end when onNearEnd() is called (the arrival ring opens)
+const NEAR_END = 1;         // seconds before the end when onNearEnd() is called (the arrival ring opens)
 // --------------------------------
 
 let active = false;
@@ -85,7 +85,7 @@ export function startTunnel({ isReady, onExit, onNearEnd }) {
   }, 500);
 
   try {
-    engine = new Engine(canvas, true);
+    engine = new Engine(canvas, false);   // no antialiasing: the tunnel is fogged anyway, and this is cheaper
     // virtual: this scene never becomes Babylon's "last created scene", so the planet
     // being built at the same time cannot end up inside the tunnel by accident
     scene = new Scene(engine, { virtual: true });
@@ -105,7 +105,7 @@ function buildRide(engine, scene, ov, progress, done) {
   scene.clearColor = new Color4(fogC.r, fogC.g, fogC.b, 1);
   scene.fogMode = Scene.FOGMODE_EXP2; scene.fogColor = fogC.clone(); scene.fogDensity = 0.02;
   const cam = new FreeCamera("cam", new V(0, 0, 0), scene); cam.minZ = 0.1; cam.maxZ = 400; cam.fov = 1.05;
-  const glowL = new GlowLayer("glow", scene); glowL.intensity = 0.8;
+  const glowL = new GlowLayer("glow", scene, { mainTextureRatio: 0.5 }); glowL.intensity = 0.8;
 
   /* ---- bent closed path ---- */
   const ctrl = [];
@@ -116,7 +116,7 @@ function buildRide(engine, scene, ov, progress, done) {
   const raw = Curve3.CreateCatmullRomSpline(ctrl, 60, true).getPoints();
   if (V.Distance(raw[0], raw[raw.length - 1]) > 1e-3) raw.push(raw[0].clone());
   const cum = [0]; for (let i = 1; i < raw.length; i++) cum.push(cum[i - 1] + V.Distance(raw[i], raw[i - 1]));
-  const len = cum[cum.length - 1], N = 900, sp = len / N;
+  const len = cum[cum.length - 1], N = 450, sp = len / N;
   const P = []; let k = 0;
   for (let j = 0; j < N; j++) {
     const d = j * sp; while (cum[k + 1] < d) k++;
@@ -139,7 +139,7 @@ function buildRide(engine, scene, ov, progress, done) {
   const B = Nn.map((n, i) => V.Cross(T[i], n));
 
   /* ---- tube mesh ---- */
-  const R = 4, M = 48, pos = [], uv = [], idx = [];
+  const R = 4, M = 24, pos = [], uv = [], idx = [];
   for (let i = 0; i <= N; i++) for (let a = 0; a <= M; a++) {
     const ang = a / M * Math.PI * 2, c = Math.cos(ang) * R, s = Math.sin(ang) * R;
     pos.push(P[i].x + Nn[i].x * c + B[i].x * s, P[i].y + Nn[i].y * c + B[i].y * s, P[i].z + Nn[i].z * c + B[i].z * s);

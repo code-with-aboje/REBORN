@@ -37,13 +37,23 @@ input[type=color]{padding:0;height:24px}input[type=range]{padding:0}input[type=c
 .note{color:var(--mut);font-size:11px;margin:8px 0}
 .lbl{display:block;text-align:center;border:1px dashed var(--line);border-radius:5px;padding:8px;cursor:pointer;margin-bottom:8px}.lbl:hover{border-color:var(--acc)}
 #toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#000d;color:#fff;padding:6px 12px;border-radius:6px;opacity:0;transition:opacity .2s;pointer-events:none}
+#boot{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);color:var(--mut);transition:opacity .25s}
+#boot.done{opacity:0;pointer-events:none}
+#boot button{display:none}#boot.err button{display:inline-block}#boot.err .spin{display:none}
+#bootMsg{max-width:300px;text-align:center}
+.spin{flex:none;width:30px;height:30px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+#busy{position:absolute;top:10px;right:10px;z-index:5;display:none;align-items:center;gap:8px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;pointer-events:none}
+#busy.on{display:flex}#busy .spin{width:14px;height:14px;border-width:2px}
 @media(max-width:760px){body{overflow:auto}#app{height:auto;min-height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:44px 55vh auto auto}#tb{grid-column:1}main{order:1}aside{border:0;order:2}}
 </style></head><body>
+<div id="boot" role="status" aria-live="polite"><div class="spin"></div><div id="bootMsg">Loading the editor…</div><button onclick="location.reload()">Reload</button></div>
 <div id="app">
 <header id="tb"><b>Forge</b>
 <button id="bMove" class="on" title="Move (W)">Move</button><button id="bRot" title="Rotate (E)">Rotate</button><button id="bScale" title="Scale (R)">Scale</button><button id="bAxis" title="Lock to one axis">Axis: All</button><span class="sep"></span>
 <button id="bGroup" title="Ctrl+G">Group</button><button id="bUngroup" title="Ctrl+Shift+G">Ungroup</button><button id="bDup" title="Ctrl+D">Duplicate</button><button id="bDel" title="Delete">Delete</button><span class="sep"></span>
-<button id="bSnap">Snap</button><button id="bWire">Wireframe</button><button id="bFocus" title="F">Focus</button><span class="sep"></span><button id="bDone" class="on">Done</button><button id="bExit">Exit</button></header>
+<button id="bSnap">Snap</button><button id="bWire">Wireframe</button><button id="bFocus" title="F">Focus</button><button id="bView" title="Reset view (Home)">Reset view</button><span class="sep"></span><button id="bDone" class="on">Done</button><button id="bExit">Exit</button></header>
 <aside id="L"><div class="tabs"><button data-t="shapes" class="on">Shapes</button><button data-t="tex">Textures</button></div>
 <div id="shapes" class="grid"></div>
 <div id="tex" hidden>
@@ -54,16 +64,20 @@ input[type=color]{padding:0;height:24px}input[type=range]{padding:0}input[type=c
 <div class="r"><span>URL</span><input id="turl" placeholder="https://your-r2-link.png"><button id="turlAdd">Add</button></div>
 <button id="rmTex" style="width:100%">Remove texture</button>
 <p class="note">Select an object or group, then click a texture to apply it.</p></div></aside>
-<main><canvas id="c"></canvas><div id="hint">Drag an object to move, rotate or scale it (W/E/R) · Axis button locks one axis · Drag empty space to orbit · Right-drag or two fingers to pan · Scroll or pinch to zoom · Tap a selected group again to pick inside it</div><div id="toast"></div></main>
+<main><canvas id="c"></canvas><div id="hint">Drag an object to move, rotate or scale it (W/E/R) · Axis button locks one axis · Drag empty space to orbit · Right-drag or two fingers to pan · Scroll or pinch to zoom · Tap a selected group again to pick inside it</div><div id="toast"></div><div id="busy" role="status" aria-live="polite"><span class="spin"></span><span id="busyMsg"></span></div></main>
 <aside id="R"><h4>Outliner</h4><div id="out"></div><h4>Properties</h4><div id="props"></div></aside>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/babylonjs@6.49.0/babylon.js"></script>
+<script>
+function bootFail(m){var e=document.getElementById('boot');if(!e||e.classList.contains('done')||e.classList.contains('err'))return;e.classList.add('err');document.getElementById('bootMsg').textContent=m}
+addEventListener('error',function(ev){if(!ev.target||ev.target===window)bootFail('The editor hit a problem while loading. Reload to try again.')});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@6.49.0/babylon.js" onerror="bootFail('Could not load the 3D engine. Check your connection, then reload.')"></script>
 <script>
 const B=BABYLON,V3=B.Vector3,C3=B.Color3,MB=B.MeshBuilder,$=id=>document.getElementById(id);
 const canvas=$('c'),engine=new B.Engine(canvas,true,{stencil:true,preserveDrawingBuffer:true});
 const scene=new B.Scene(engine);scene.clearColor=new B.Color4(.13,.14,.16,1);
 const cam=new B.ArcRotateCamera('cam',-Math.PI/4,1.1,14,new V3(0,1,0),scene);
-cam.inputs.clear();cam.wheelPrecision=25;cam.panningSensibility=90;cam.minZ=.05;cam.maxZ=2000;cam.lowerRadiusLimit=1;cam.upperRadiusLimit=300;
+cam.inputs.clear();cam.wheelPrecision=25;cam.panningSensibility=90;cam.minZ=.05;cam.maxZ=2000;cam.lowerRadiusLimit=.05;cam.upperRadiusLimit=1e7;
 new B.HemisphericLight('h',new V3(0,1,0),scene).intensity=.85;
 const dl=new B.DirectionalLight('d',new V3(-1,-2,-1),scene);dl.intensity=.55;
 const lines=[];for(let i=-20;i<=20;i++){lines.push([new V3(i,0,-20),new V3(i,0,20)],[new V3(-20,0,i),new V3(20,0,i)])}
@@ -85,6 +99,10 @@ const primary=()=>sel[sel.length-1]||null;
 const topSel=()=>sel.filter(n=>!sel.some(o=>o!==n&&n.isDescendantOf(o)));
 const selMeshes=()=>sel.flatMap(meshesOf);
 function toast(t,ms){const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,ms||1800)}
+const busyEl=$('busy');let busyN=0;
+// shows the spinner chip until the returned function is called (safe to call twice; several jobs can overlap)
+function busy(msg){busyN++;$('busyMsg').textContent=msg;busyEl.classList.add('on');let off=false;
+ return()=>{if(off)return;off=true;if(--busyN<=0){busyN=0;busyEl.classList.remove('on')}else $('busyMsg').textContent='Working…'}}
 function bounds(list){const mn=new V3(1e9,1e9,1e9),mx=new V3(-1e9,-1e9,-1e9);
  list.forEach(n=>meshesOf(n).forEach(m=>{m.computeWorldMatrix(true);const b=m.getBoundingInfo().boundingBox;mn.minimizeInPlace(b.minimumWorld);mx.maximizeInPlace(b.maximumWorld)}));
  if(mn.x>1e8)return{c:list[0].getAbsolutePosition().clone(),size:2};
@@ -145,10 +163,10 @@ const pickAt=(x,y)=>scene.pick(...cvXY(x,y),m=>m.isPickable&&m.isEnabled()&&!!(m
 const rayAt=(x,y)=>scene.createPickingRay(...cvXY(x,y),B.Matrix.Identity(),cam);
 const rootOf=n=>{while(n.parent)n=n.parent;return n};
 const camMat=()=>cam.getViewMatrix().clone().invert();
-const zoom=f=>{cam.radius=Math.min(300,Math.max(1,cam.radius*f))};
+const zoom=f=>{cam.radius=Math.min(1e7,Math.max(.05,cam.radius*f))};
 const pan=(dx,dy)=>{const m=camMat(),k=cam.radius*.0016;cam.getTarget().addInPlace(V3.TransformNormal(B.Axis.X,m).scale(-dx*k)).addInPlace(V3.TransformNormal(B.Axis.Y,m).scale(dy*k))};
 const ptr=new Map();let gs=null;
-function beginX(g,e){const n=primary();g.n=n;g.p0=n.getAbsolutePosition().clone();
+function beginX(g,e){const n=primary();g.n=n;g.sy=0;g.p0=n.getAbsolutePosition().clone();
  if(mode!=='move')return;
  const f=cam.getForwardRay().direction,nrm=axis==='y'?new V3(f.x,0,f.z):new V3(0,1,0);if(nrm.lengthSquared()<1e-6)nrm.set(0,0,1);
  g.plane=B.Plane.FromPositionAndNormal(g.p0,nrm.normalize());
@@ -162,7 +180,10 @@ function doX(g,e,dx,dy){const n=g.n;if(!n)return;
   const rot=(ax,amt,k)=>{if(!snap)return n.rotate(ax,amt,B.Space.WORLD);g[k]=(g[k]||0)+amt;const st=Math.PI/12,c=Math.trunc(g[k]/st);if(c){n.rotate(ax,c*st,B.Space.WORLD);g[k]-=c*st}};
   if(axis==='all'){rot(B.Axis.Y,dx*.012,'ry');rot(V3.TransformNormal(B.Axis.X,camMat()).normalize(),dy*.012,'rx')}
   else rot(B.Axis[axis.toUpperCase()],(dx-dy)*.012,'r'+axis)}
- else{const f=Math.exp(-dy*.01);if(axis==='all')n.scaling.scaleInPlace(f);else n.scaling[axis]*=f;['x','y','z'].forEach(k=>n.scaling[k]=Math.max(.02,n.scaling[k]))}}
+ else{ // endless scale: the further you drag from where you started, the faster it grows or shrinks
+  const S=u=>.012*(u+u*Math.abs(u)/350),f=Math.exp(-(S(g.sy+dy)-S(g.sy)));g.sy+=dy;
+  if(axis==='all')n.scaling.scaleInPlace(f);else n.scaling[axis]*=f;
+  ['x','y','z'].forEach(k=>n.scaling[k]=Math.min(1e9,Math.max(1e-4,n.scaling[k])))}}
 function tapSelect(w){const h=w.hit;if(!h||!h.hit){if(!w.add)select([]);return}
  const root=rootOf(h.pickedMesh);let n=root;
  if(sel.length===1&&((sel[0]===root&&isGroup(root))||sel[0]===h.pickedMesh||(sel[0].parent&&h.pickedMesh.isDescendantOf(sel[0].parent))))n=h.pickedMesh;
@@ -181,13 +202,15 @@ canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);
  gs={t,lx:e.clientX,ly:e.clientY,moved:0,hit,add,justSel};
  if(t==='xform')beginX(gs,e)});
 canvas.addEventListener('pointermove',e=>{const q=ptr.get(e.pointerId);if(!q||!gs)return;
- const dx=e.clientX-q.x,dy=e.clientY-q.y;q.x=e.clientX;q.y=e.clientY;
+ const lk=document.pointerLockElement===canvas,dx=lk?(e.movementX||0):e.clientX-q.x,dy=lk?(e.movementY||0):e.clientY-q.y;q.x=e.clientX;q.y=e.clientY;
  if(gs.t==='pinch'){const[a,b]=[...ptr.values()];if(!b)return;const d=Math.hypot(a.x-b.x,a.y-b.y)||1,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;zoom(gs.d/d);pan(cx-gs.cx,cy-gs.cy);gs.d=d;gs.cx=cx;gs.cy=cy;return}
  gs.moved+=Math.abs(dx)+Math.abs(dy);
  if(gs.t==='orbit'){cam.alpha-=dx*.008;cam.beta=Math.min(3.1,Math.max(.05,cam.beta-dy*.008))}
  else if(gs.t==='pan')pan(dx,dy);
- else if(gs.t==='xform'&&gs.moved>3)doX(gs,e,dx,dy)});
-const endPtr=e=>{const w=gs;ptr.delete(e.pointerId);if(w&&w.restore!==undefined&&ptr.size===0)axis=w.restore;
+ else if(gs.t==='xform'&&gs.moved>3){
+  if(mode==='scale'&&!gs.lk&&e.pointerType==='mouse'&&canvas.requestPointerLock){gs.lk=true;try{const p=canvas.requestPointerLock();p&&p.catch&&p.catch(()=>{})}catch(_){}}
+  doX(gs,e,dx,dy)}});
+const endPtr=e=>{const w=gs;ptr.delete(e.pointerId);if(document.pointerLockElement===canvas)document.exitPointerLock();if(w&&w.restore!==undefined&&ptr.size===0)axis=w.restore;
  if(w&&w.t!=='pinch'&&w.t!=='pan'&&w.moved<=5&&ptr.size===0&&!w.justSel)tapSelect(w);
  if(ptr.size===0||(w&&w.t==='pinch'))gs=null};
 canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);
@@ -249,11 +272,13 @@ const PROC={
  Grid:g=>{g.fillStyle='#1c3c5a';g.fillRect(0,0,256,256);g.strokeStyle='#6fc3ff';g.lineWidth=2;for(let i=0;i<=256;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,256);g.moveTo(0,i);g.lineTo(256,i);g.stroke()}}
 };
 Object.entries(PROC).forEach(([k,f])=>addLib(k,mk(f),true));
-$('file').onchange=e=>{[...e.target.files].forEach(f=>{const r=new FileReader();r.onload=()=>addLib(f.name,r.result);r.readAsDataURL(f)});e.target.value=''};
+$('file').onchange=e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;
+ const done=busy(files.length>1?'Reading images…':'Reading image…');let left=files.length;const fin=()=>{if(--left<=0)done()};
+ files.forEach(f=>{const r=new FileReader();r.onload=()=>{addLib(f.name,r.result);fin()};r.onerror=()=>{toast('Could not read '+f.name);fin()};r.readAsDataURL(f)})};
 $('lib').onclick=e=>{const b=e.target.closest('.th');if(!b)return;if(!sel.length)return toast('Select an object first');
- const L=lib[+b.dataset.i],url=L.url;
+ const L=lib[+b.dataset.i],url=L.url,done=busy('Applying texture…');let left=1;const fin=()=>{if(--left<=0)done()};setTimeout(done,20000);
  selMeshes().forEach(m=>{const mat=m.material;if(!mat)return;if(mat.diffuseTexture)mat.diffuseTexture.dispose();
-  const t=new B.Texture(url,scene);t.metadata={name:L.name,proc:!!L.proc};t.uScale=+$('tu').value;t.vScale=+$('tv').value;mat.diffuseTexture=t;mat.diffuseColor=new C3(1,1,1)});refresh()};
+  left++;const t=new B.Texture(url,scene,undefined,undefined,undefined,fin,fin);t.metadata={name:L.name,proc:!!L.proc};t.uScale=+$('tu').value;t.vScale=+$('tv').value;mat.diffuseTexture=t;mat.diffuseColor=new C3(1,1,1)});fin();refresh()};
 $('tu').oninput=$('tv').oninput=()=>selMeshes().forEach(m=>{const t=m.material&&m.material.diffuseTexture;if(t){t.uScale=+$('tu').value;t.vScale=+$('tv').value}});
 $('rmTex').onclick=()=>{eachMat(m=>{if(m.diffuseTexture){m.diffuseTexture.dispose();m.diffuseTexture=null}})};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));$('shapes').hidden=b.dataset.t!=='shapes';$('tex').hidden=b.dataset.t!=='tex'});
@@ -274,16 +299,21 @@ function exportPieces(){
   return out;
 }
 let warned=false;
-$('bDone').onclick=()=>{const pieces=exportPieces();const lost=pieces.filter(p=>p.texLost).length;
+$('bDone').onclick=()=>{const done=busy('Sending to the world…');setTimeout(()=>{try{const pieces=exportPieces();const lost=pieces.filter(p=>p.texLost).length;
  if(lost&&!warned){warned=true;return toast(lost+' piece(s) use an image from your device, which cannot be placed in the world. Use a built-in texture or paste a hosted link in the URL box. Press Done again to place them without it.',7000)}
-console.log('[FORGE] Done, sending',pieces.length,'pieces',window.parent===window?'(not inside the game)':'(inside the game)');window.parent.postMessage({type:'forge-done',pieces},'*')};
+console.log('[FORGE] Done, sending',pieces.length,'pieces',window.parent===window?'(not inside the game)':'(inside the game)');window.parent.postMessage({type:'forge-done',pieces},'*')}catch(err){console.error(err);toast('Could not send the build. Try again.')}finally{done()}},50)};
 $('bExit').onclick=()=>window.parent.postMessage({type:'forge-exit'},'*');
-$('turlAdd').onclick=()=>{const u=$('turl').value.trim();if(!/^https?:\/\//.test(u))return toast('Paste an https link');addLib(u.split('/').pop()||'Texture',u);$('turl').value=''};
+$('turlAdd').onclick=()=>{const u=$('turl').value.trim();if(!/^https?:\/\//.test(u))return toast('Paste an https link');
+ const done=busy('Checking link…'),im=new Image();
+ im.onload=()=>{done();addLib(u.split('/').pop()||'Texture',u);$('turl').value=''};
+ im.onerror=()=>{done();toast('That link did not load as an image')};im.src=u};
 
 /* ---------- toolbar + keys ---------- */
-const focus=()=>{if(!sel.length)return;const b=bounds(sel);cam.setTarget(b.c);cam.radius=Math.max(3,b.size*1.8)};
+const focus=()=>{if(!sel.length)return;const b=bounds(sel);cam.setTarget(b.c);cam.radius=Math.max(.05,b.size*1.8)};
 $('bMove').onclick=()=>setMode('move');$('bRot').onclick=()=>setMode('rot');$('bScale').onclick=()=>setMode('scale');
 $('bGroup').onclick=group;$('bUngroup').onclick=ungroup;$('bDup').onclick=dup;$('bDel').onclick=del;$('bFocus').onclick=focus;
+const resetView=()=>{cam.setTarget(new V3(0,1,0));cam.alpha=-Math.PI/4;cam.beta=1.1;cam.radius=14};
+$('bView').onclick=resetView;
 $('bSnap').onclick=e=>{snap=!snap;e.currentTarget.classList.toggle('on',snap);applySnap()};
 $('bWire').onclick=e=>{scene.forceWireframe=!scene.forceWireframe;e.currentTarget.classList.toggle('on',scene.forceWireframe)};
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
@@ -292,10 +322,11 @@ addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return
  else if(c&&k==='a'){e.preventDefault();select(roots())}
  else if(k==='delete'||k==='backspace')del();
  else if(!c&&k==='w')setMode('move');else if(!c&&k==='e')setMode('rot');else if(!c&&k==='r')setMode('scale');
- else if(k==='f')focus();else if(k==='escape')select([])});
+ else if(k==='f')focus();else if(k==='home')resetView();else if(k==='escape')select([])});
 
 setMode('move');add('Cube');
-let fr=0;engine.runRenderLoop(()=>{scene.render();if(++fr%8===0)readProps()});
+let fr=0;engine.runRenderLoop(()=>{cam.minZ=Math.min(.05,cam.radius*.01);cam.maxZ=Math.max(2000,cam.radius*100);scene.render();if(++fr%8===0)readProps()});
+scene.executeWhenReady(()=>requestAnimationFrame(()=>{const b=$('boot');if(!b)return;b.classList.add('done');setTimeout(()=>b.remove(),300)}));
 addEventListener('resize',()=>engine.resize());
 new ResizeObserver(()=>engine.resize()).observe($('c').parentElement);
 // the game shows the editor after it has loaded (or hidden): re-measure, so the camera and gizmos use the real size

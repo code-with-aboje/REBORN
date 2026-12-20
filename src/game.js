@@ -1359,7 +1359,7 @@ window.addEventListener("shop-close", () => {
 // COMBAT //
 // ---------------- SHOOTING ----------------
 const GUNS = {
-  primary:   { mag: 30, reserve: 10210, size: 30, delay: 0.10, reloadTime: 2.0 }
+  primary:   { mag: 30, reserve: 10210, size: 30, delay: 0.075, reloadTime: 2.0 }   // delay 0.075 s = 800 rounds a minute
 };
 let gunSlot = "primary", firing = false, fireCd = 0, reloadT = 0;
 const fireDir = new Vector3(), fireOrigin = new Vector3();
@@ -1609,7 +1609,7 @@ function shoot() {
     startReload();
     return;
   }
-  g.mag--; fireCd = g.delay; syncAmmo();
+  g.mag--; fireCd = g.delay + Math.max(fireCd, -0.03); syncAmmo();   // keeps the leftover time of the frame, so the real rate is 800/min even at 30 or 60 fps
   crosshairSpread = Math.min(1, crosshairSpread + CROSSHAIR_KICK);
   Player.playShoot(g.delay + 0.1);
   // ray goes where the camera looks, starting just in front of the player
@@ -2776,7 +2776,7 @@ void main(void) {
   float band = exp(-rr * rr / 0.0022) * (0.3 + 1.4 * g); // wider fire band, uneven around the ring
   float halo = exp(-abs(r - R0) * 8.0);                  // soft glow on both sides
   float inner = smoothstep(R0 - 0.35, R0, r) * (1.0 - smoothstep(R0 - 0.02, R0 + 0.02, r));   // faint warm haze just inside
-  float sp = sparks(r, ang, 40.0, 1.2, 1.0) + sparks(r, ang, 64.0, 2.0, 2.0) + sparks(r, ang, 96.0, 2.8, 3.0) + sparks(r, ang, 140.0, 3.6, 4.0);
+  float sp = sparks(r, ang, 40.0, 1.2, 1.0) + sparks(r, ang, 64.0, 2.0, 2.0);
 
   vec3 col = colorC * core * 1.5 + colorA * band * 1.4 + colorB * halo * 0.45
            + colorB * inner * 0.3 + mix(colorA, colorC, 0.6) * sp * 3.2;
@@ -3063,7 +3063,7 @@ function checkFloorPortal() {
   clearHitFx();
   lastMove = "";   // makes sure our position is sent again right away
   enterTunnel();   // covers the screen before zones.js starts loading
-  zones.switchTo(fp.dest);   // zones.js does the fade, the teleport and the new ground
+  setTimeout(() => zones.switchTo(fp.dest), 60);   // let the white tunnel screen paint first, then zones.js does the teleport and the new ground
 }
 
 // ---------------- WORMHOLE (tunnel.js) ----------------
