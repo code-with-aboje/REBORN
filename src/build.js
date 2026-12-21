@@ -3,6 +3,7 @@
 // materials on the left, the types of the selected material on the right.
 // A tools bar (including scale) sits at the bottom and scrolls sideways. The middle stays open so you can see the world.
 // Placing and editing happens in the real world with gizmos.
+import { Frustum } from "@babylonjs/core";
 import {
   MeshBuilder, StandardMaterial, Color3, Matrix, Quaternion, Vector3,
   GizmoManager, PointerEventTypes, DynamicTexture, SceneLoader, Mesh, VertexBuffer, VertexData, Color4, Scene, ArcRotateCamera, Viewport, Texture
@@ -335,6 +336,8 @@ function pieceMatrix(p) {
 //  Pieces in the fade band go into FADE_STEPS copies of the master with see-through materials.
 // ---------------------------------------------------------------
 let drawDirty = true, drawTimer = 0, drawX = 1e9, drawZ = 1e9;
+let drawFx = 0, drawFy = 0, drawFz = 0;   // where the camera looked at the last redraw
+const viewBall = new Vector3();
 
 // a see-through copy of a material (sub-materials too, for models that have several)
 function makeTranslucent(mat, a) {
@@ -399,7 +402,13 @@ function drawRefresh(dt, px, pz) {
   if (!buildOn) return;
   drawTimer -= dt;
   const moved = (px - drawX) * (px - drawX) + (pz - drawZ) * (pz - drawZ) > DRAW_MOVE_MIN * DRAW_MOVE_MIN;
-  if (!drawDirty && (drawTimer > 0 || !moved)) return;
+  // only pieces in front of the camera are drawn (not in LAB, which has a second camera)
+  const cam = scene.activeCameras && scene.activeCameras.length > 1 ? null : scene.activeCamera;
+  const v = cam ? cam.getViewMatrix().m : null;
+  const turned = v ? v[2] * drawFx + v[6] * drawFy + v[10] * drawFz < 0.995 : !!(drawFx || drawFy || drawFz);   // also true on entering LAB
+  if (!drawDirty && !turned && (drawTimer > 0 || !moved)) return;
+  const planes = cam ? Frustum.GetPlanes(cam.getTransformationMatrix()) : null;
+  drawFx = v ? v[2] : 0; drawFy = v ? v[6] : 0; drawFz = v ? v[10] : 0;
   drawTimer = DRAW_EVERY;
   const force = drawDirty;
   drawDirty = false;
@@ -427,6 +436,12 @@ function drawRefresh(dt, px, pz) {
         const key = tkey(p);
         const t = types[key];
         if (!t || !t.master) continue;                  // model still loading: it redraws when it arrives
+        if (planes) {
+          const s = t.def.size;
+          const r = 0.5 * Math.hypot(s[0] * p.sx, s[1] * p.sy, s[2] * p.sz) + 4 + Math.sqrt(d2) * 0.2;   // with a margin
+          viewBall.set(p.x, p.y, p.z);
+          if (planes.some(pl => pl.dotCoordinate(viewBall) < -r)) continue;   // behind or beside the view
+        }
         if (d2 <= start2 || !t.fade) near[key].push(p);
         else {
           const k = Math.min(FADE_STEPS - 1, Math.floor((Math.sqrt(d2) - DRAW_FADE_START) / span * FADE_STEPS));

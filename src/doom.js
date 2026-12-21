@@ -20,8 +20,8 @@ const USE_BOARD = true;     // the HIGH SCORES tower that follows the player (on
 const USE_SNOW = true;      // the snow lands (set false to get the old Doom back, nothing else changes)
 // ---- numbers you can change ----
 const GROUND_Y = 0;                    // height of the ground
-const FOG_START = 20;                  // Doom: fog begins this far from the camera (meters)
-const FOG_END = 58;                    // Doom: fully foggy here. Keep it a bit under VIEW_RADIUS x tile size in chunks.js
+const FOG_START = 25;                   // Doom: fog begins this far from the camera (meters)
+const FOG_END = 70;                     // Doom: fully foggy here. Hides where the snow ground ends (chunks.js)
 const SNOW_FOG_START = 16;             // snow lands: same idea, white haze
 const SNOW_FOG_END = 60;
 const GLOW_DIR = [-0.35, 0.1, -0.9];   // where the bright misty glow is in the sky (x, y, z)

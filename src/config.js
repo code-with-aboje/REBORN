@@ -8,9 +8,9 @@ export const PORTAL_POSITIONS = [];
 export const ZONE_SIZE = 1500;
 export const HOUSE_COUNT = 10;
 export const CLEAR_RADIUS = 40;   // no houses within this distance of the centre, so she can spawn
-export const CHARACTER_URL = ASSET_BASE + "models/male/man.glb";
+export const CHARACTER_URL = ASSET_BASE + "models/male/man_optimized.glb";
 
-export const GUN_URL = ASSET_BASE + "models/weapons/gun_tiny.glb";
+export const GUN_URL = ASSET_BASE + "models/weapons/gun_optimized.glb";
 export const GUN_SCALE = 1;   // gun looks too big or small in the hand? change this (1.2 = 20% bigger)
 
 // ---- animations: one GLB per action, all inside public/animations/ ----

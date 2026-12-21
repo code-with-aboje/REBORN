@@ -46,9 +46,10 @@ export const DEFAULTS = {
   aimPerMeter: 0.0018,  // ...plus this much per metre of distance (bigger = worse aim)
   turnRate: 7,          // rad/s
   respawnTime: 5,       // seconds dead
-  spawnMin: 40, spawnMax: 80,     // spawn ring around a random player (m), never in view
-  leash: 130,           // a bot this far from every player is moved back near one
-  wanderRadius: 50,
+  spawnMin: 70, spawnMax: 200,    // spawn ring around a random player (m), never in view
+  leash: 300,           // a bot this far from every player is moved back near one
+  wanderRadius: 100,    // how far a roaming bot walks to its next spot (m)
+  huntChance: 0.3,      // share of the time an idle bot heads toward an enemy; otherwise it roams (lower = more spread out)
   separation: 3,        // bots push apart inside this distance (m)
   eyeHeight: 1.5,       // bullets leave from here above the feet
   aimChest: 0.72,       // aim this fraction of the target's body height up (0.72 = upper chest) ...
@@ -302,6 +303,10 @@ export function createBots(opts) {
           const cx = e ? e.x : anchor ? anchor.p.x : b.x, cz = e ? e.z : anchor ? anchor.p.z : b.z;
           const a = rng() * TAU, r = rand(10, 25, rng);
           b.goal = { x: cx + Math.sin(a) * r, z: cz + Math.cos(a) * r };
+          if (rng() >= cfg.huntChance) {                 // roam somewhere of his own, so bots don't bunch up
+            const d = rand(cfg.wanderRadius * 0.4, cfg.wanderRadius, rng);
+            b.goal = { x: b.x + Math.sin(a) * d, z: b.z + Math.cos(a) * d };
+          }
           const pile = lootNear(b);
           if (pile) b.goal = { x: pile.x, z: pile.z };   // Doom Credits on the ground nearby: go and pick them up
           b.state = "wander"; b.stateT = 15;

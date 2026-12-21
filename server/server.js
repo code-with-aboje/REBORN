@@ -1121,8 +1121,8 @@ function bulletContacts(shooter, o, d, dist) {
 }
 
 // ---- DOOM RESPAWN: the server picks where a killed player comes back ----
-const SPAWN_RADIUS = 60;       // metres from Doom's centre (0, 0)
-const SPAWN_MIN_DEATH = 20;    // at least this far from where he died
+const SPAWN_RADIUS = 200;       // metres from Doom's centre (0, 0)
+const SPAWN_MIN_DEATH = 60;    // at least this far from where he died
 const SPAWN_TRIES = 200;       // random spots compared each time
 const BLINK_MS = 2500;         // how long he blinks after arriving
 
@@ -1511,8 +1511,8 @@ function overLimit(socket, key, max) {
 // ---------------------------------------------------------------
 //  BOTS (Planet Doom): see bots.js. Each bot is a fake socket inside wss.clients, so every loop above treats him as a player.
 // ---------------------------------------------------------------
-const BOT_COUNT = 10;
-const BOT_DAMAGE_SCALE = 0.6;      // bot bullets do this much of a player bullet (bots hit often, so keep it below 1)
+const BOT_COUNT = 1;
+const BOT_DAMAGE_SCALE = 0.4;      // bot bullets do this much of a player bullet (bots hit often, so keep it below 1)
 const BOT_KILLS_COUNT = true;      // true = bots are treated like players: killing one gives score, rank points, kills and Doom Credits. false = no rewards (stops farming)
 const botGround = { w: 0, h: 0 };
 

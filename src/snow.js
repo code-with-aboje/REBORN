@@ -6,21 +6,23 @@
 //  - update(player, cameraPos, weight) is called every frame by doom.js.
 import {
   Mesh, VertexData, VertexBuffer, TransformNode, StandardMaterial, DynamicTexture, Texture,
-  MeshBuilder, ParticleSystem, Matrix, Quaternion, Vector3, Color3, Color4
+  MeshBuilder, ParticleSystem, Matrix, Quaternion, Vector3, Color3, Color4, Frustum
 } from "@babylonjs/core";
 import { TILE, sample, snowWeight, sstep, lerp, hash, fbm, vnoise } from "./biome.js";
 
 // ---- numbers you can change ----
 const coarse = typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches;
-const MAX_TREES = coarse ? 500 : 900;     // trees drawn at once (one draw call, whatever the number)
-const TREE_RADIUS = coarse ? 62 : 72;     // trees are placed this far around the player (meters)
-const TREE_CELL = coarse ? 16 : 14;       // one tree per square of this size (meters). Bigger = fewer, more spread out
-const TREE_SKIP = 0.2;                    // chance (0 to 1) that a square gets no tree at all, so it is not a perfect grid
-const SNOW_CAP = coarse ? 2200 : 5000;    // snowfall particles at most
+const MAX_TREES = coarse ? 100 : 150;     // trees drawn at once (one draw call, whatever the number)
+const TREE_RADIUS = 65;                   // trees are not drawn beyond this (meters)
+const TREE_FADE = 50;                     // ...and start shrinking away here
+const TREE_CELL = coarse ? 28 : 26;       // one tree per square of this size (meters). Bigger = fewer, more spread out
+const TREE_SKIP = 0.35;                   // chance (0 to 1) that a square gets no tree at all, so it is not a perfect grid
+const SNOW_CAP = coarse ? 700 : 1000;        // snowfall particles at most
 const SNOW_SPAN = coarse ? 24 : 36;       // how wide the snowfall box around the camera is
 // --------------------------------
 
-const G = 21;                // vertices per tile side: 20 m tile, one vertex per meter
+const G = 11;                // vertices per tile side: 20 m tile, one vertex every 2 meters (21 = every meter, 4x the triangles)
+const STEP = TILE / (G - 1); // meters between vertices
 const P = G + 2;             // plus a 1 m border, only used to get smooth normals across tile edges
 const HALF = TILE / 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -68,7 +70,7 @@ export function createSnow(scene) {
 
     // heights and weights on a 1 m grid (one extra ring around the tile, for the normals)
     for (let zi = 0; zi < P; zi++) for (let xi = 0; xi < P; xi++) {
-      sample(ox - HALF + (xi - 1), oz - HALF + (zi - 1), o);
+      sample(ox - HALF + (xi - 1) * STEP, oz - HALF + (zi - 1) * STEP, o);
       hs[zi * P + xi] = o.h; ws[zi * P + xi] = o.w;
     }
 
@@ -77,11 +79,11 @@ export function createSnow(scene) {
     let minW = 1, maxW = 0;
     for (let zi = 0; zi < G; zi++) for (let xi = 0; xi < G; xi++) {
       const v = zi * G + xi, p = (zi + 1) * P + (xi + 1);
-      const wx = ox - HALF + xi, wz = oz - HALF + zi, h = hs[p], w = ws[p];
+      const wx = ox - HALF + xi * STEP, wz = oz - HALF + zi * STEP, h = hs[p], w = ws[p];
       minW = Math.min(minW, w); maxW = Math.max(maxW, w);
-      pos[v * 3] = xi - HALF; pos[v * 3 + 1] = h; pos[v * 3 + 2] = zi - HALF;
+      pos[v * 3] = xi * STEP - HALF; pos[v * 3 + 1] = h; pos[v * 3 + 2] = zi * STEP - HALF;
 
-      const dx = (hs[p + 1] - hs[p - 1]) * 0.5, dz = (hs[p + P] - hs[p - P]) * 0.5;
+      const dx = (hs[p + 1] - hs[p - 1]) * 0.5 / STEP, dz = (hs[p + P] - hs[p - P]) * 0.5 / STEP;
       const il = 1 / Math.sqrt(dx * dx + 1 + dz * dz);
       nor[v * 3] = -dx * il; nor[v * 3 + 1] = il; nor[v * 3 + 2] = -dz * il;
 
@@ -159,23 +161,40 @@ export function createSnow(scene) {
 
   // Trees come from a fixed grid of world cells (position and size from a hash of the cell), so the
   // same cell always gives the same tree, however often this is rebuilt.
+  let trees = [];                       // every tree around the player
   function rebuildTrees(cx, cz) {
-    const px = cx * TILE, pz = cz * TILE, step = TREE_CELL;
-    const g0 = Math.floor((px - TREE_RADIUS) / step), g1 = Math.ceil((px + TREE_RADIUS) / step);
-    const h0 = Math.floor((pz - TREE_RADIUS) / step), h1 = Math.ceil((pz + TREE_RADIUS) / step);
-    let n = 0;
-    for (let gi = g0; gi <= g1 && n < MAX_TREES; gi++) for (let gj = h0; gj <= h1 && n < MAX_TREES; gj++) {
+    const px = cx * TILE, pz = cz * TILE, step = TREE_CELL, reach = TREE_RADIUS + TILE;
+    const g0 = Math.floor((px - reach) / step), g1 = Math.ceil((px + reach) / step);
+    const h0 = Math.floor((pz - reach) / step), h1 = Math.ceil((pz + reach) / step);
+    trees = [];
+    for (let gi = g0; gi <= g1; gi++) for (let gj = h0; gj <= h1; gj++) {
       // tree sits near the middle of its square (only +-25% off-center), so two trees are never closer than half a square
       const x = (gi + 0.5 + (hash(gi * 1.7 + 11.3, gj * 2.3 - 5.1) - 0.5) * 0.5) * step;
       const z = (gj + 0.5 + (hash(gi * 3.1 - 2.7, gj * 1.3 + 8.9) - 0.5) * 0.5) * step;
-      if (Math.hypot(x - px, z - pz) > TREE_RADIUS) continue;
+      if (Math.hypot(x - px, z - pz) > reach) continue;
       sample(x, z, o);
       if (o.w < 0.6) continue;                                    // no trees in the thin edge of the blend
       if (hash(gi * 5.9 + 0.3, gj * 7.7 + 0.9) < TREE_SKIP) continue;
       const s = 0.85 + hash(gi * 9.1, gj * 4.7) * 0.6;
       const ry = hash(gi * 2.9 + 4.1, gj * 6.3) * 6.28;
-      sc.set(s * 0.9, s, s * 0.9); tp.set(x, o.h - 0.2, z);
-      Matrix.ComposeToRef(sc, Quaternion.RotationYawPitchRoll(ry, 0, 0), tp, mtx);
+      trees.push({ x, z, y: o.h - 0.2, s, ry });
+    }
+  }
+
+  // puts only the trees that are close enough AND in front of the camera into the buffer
+  const ball = new Vector3();
+  function drawTrees(p, cam) {
+    const planes = Frustum.GetPlanes(cam.getTransformationMatrix());
+    let n = 0;
+    for (const t of trees) {
+      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      if (d >= TREE_RADIUS || n >= MAX_TREES) continue;           // too far: not drawn
+      ball.set(t.x, t.y + 4 * t.s, t.z);
+      const r = 5 * t.s + 4 + d * 0.2;                            // a margin, so trees don't pop in at the screen edge
+      if (planes.some(pl => pl.dotCoordinate(ball) < -r)) continue;   // behind or beside the view
+      const s = t.s * Math.min(1, (TREE_RADIUS - d) / (TREE_RADIUS - TREE_FADE));   // shrinks away at the far edge
+      sc.set(s * 0.9, s, s * 0.9); tp.set(t.x, t.y, t.z);
+      Matrix.ComposeToRef(sc, Quaternion.RotationYawPitchRoll(t.ry, 0, 0), tp, mtx);
       mtx.copyToArray(treeBuf, n * 16);
       n++;
     }
@@ -204,10 +223,19 @@ export function createSnow(scene) {
   snow.blendMode = ParticleSystem.BLENDMODE_STANDARD;
   snow.start();
 
-  let lastCx = null, lastCz = null;
+  let lastCx = null, lastCz = null, lastX = 0, lastZ = 0, lastFx = 0, lastFy = 0, lastFz = 0;
   function update(p, camPos, weight) {
     const cx = Math.round(p.x / TILE), cz = Math.round(p.z / TILE);
-    if (cx !== lastCx || cz !== lastCz) { lastCx = cx; lastCz = cz; rebuildTrees(cx, cz); }
+    let redraw = false;
+    if (cx !== lastCx || cz !== lastCz) { lastCx = cx; lastCz = cz; rebuildTrees(cx, cz); redraw = true; }
+    const cam = scene.activeCamera;
+    if (cam) {                                                    // redraw when she walks or the view turns
+      const m = cam.getViewMatrix().m;
+      if (redraw || Math.hypot(p.x - lastX, p.z - lastZ) > 1 || m[2] * lastFx + m[6] * lastFy + m[10] * lastFz < 0.995) {
+        lastX = p.x; lastZ = p.z; lastFx = m[2]; lastFy = m[6]; lastFz = m[10];
+        drawTrees(p, cam);
+      }
+    }
     snowPos.set(camPos.x + 3, camPos.y, camPos.z);
     snow.emitRate = weight > 0.03 ? RATE * weight : 0;
   }
