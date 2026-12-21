@@ -366,6 +366,7 @@ export class Character {
   async loadGun() {
     const hand = this.charNodes["righthand"];
     const url = this.weaponUrl;
+    if (!hand) console.warn("GUN: no righthand bone. Bones:", Object.keys(this.charNodes).join(", "));
     if (!hand || this.disposed || !url) return;
     const token = ++this.gunToken;
 
@@ -384,6 +385,7 @@ export class Character {
     res.animationGroups.forEach(g => g.dispose());
 
     let gun = res.transformNodes.find(n => n.name === "Scorpion_Root");
+    const tuned = !!gun;   // GUN_FIX / BACK_FIX numbers were made for the Scorpion only
     if (!gun) {   // any other weapon file: hold everything in it under one node
       const holder = new TransformNode("weaponRoot", this.scene);
       const top = res.rootNodes.find(n => n.name === "__root__");
@@ -409,14 +411,14 @@ export class Character {
       rot: gun.rotation.clone()
     };
     this.gunPoses = {
-      hand: GUN_FIX ? { pos: GUN_FIX.pos, rot: GUN_FIX.rot, scale: GUN_FIX.scale } : { file: filePose, scale: filePose.scale }
+      hand: GUN_FIX && tuned ? { pos: GUN_FIX.pos, rot: GUN_FIX.rot, scale: GUN_FIX.scale } : { file: filePose, scale: filePose.scale }
     };
 
     // the back bone. Its own scale is measured so the gun keeps the same visible size as in the hand
     let back = null;
     for (const n of BACK_BONES) { if (this.charNodes[n]) { back = this.charNodes[n]; break; } }
     if (!back) console.warn("No back bone found for the gun (tried " + BACK_BONES.join(", ") + "), the gun will stay on the hand bone");
-    let backScale = BACK_FIX.scale;
+    let backScale = tuned ? BACK_FIX.scale : null;
     if (back && backScale == null) {
       back.computeWorldMatrix(true);
       const bs = new Vector3();
@@ -430,6 +432,8 @@ export class Character {
     this.gun = gun;                                 // game.js tuner (press T) uses this
     this.unitsPerMeter = 1 / hs.x;                  // how many hand-bone units make one metre
     this.applyGunPose();                            // starts on the back (or in the hand if a switch came in early)
+
+    console.log("GUN loaded:", url, "tuned:", tuned, "meshes:", gun.getChildMeshes().length, "scale:", gun.scaling.x);
 
     // throw away the empty skeleton copy that came inside the gun file
     res.rootNodes.forEach(n => { if (n.name === "__root__") n.dispose(); });
