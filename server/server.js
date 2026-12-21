@@ -1511,7 +1511,7 @@ function overLimit(socket, key, max) {
 // ---------------------------------------------------------------
 //  BOTS (Planet Doom): see bots.js. Each bot is a fake socket inside wss.clients, so every loop above treats him as a player.
 // ---------------------------------------------------------------
-const BOT_COUNT = 1;
+const BOT_COUNT = 10;
 const BOT_DAMAGE_SCALE = 0.4;      // bot bullets do this much of a player bullet (bots hit often, so keep it below 1)
 const BOT_KILLS_COUNT = true;      // true = bots are treated like players: killing one gives score, rank points, kills and Doom Credits. false = no rewards (stops farming)
 const botGround = { w: 0, h: 0 };
