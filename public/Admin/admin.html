@@ -137,6 +137,12 @@ input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-a
 .art.ld img{opacity:0}
 .card .foot .row{display:flex;gap:6px}
 .btn.loading::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .7s linear infinite}
+.pcard{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid #ffd21a;border-radius:6px}
+.pcard:empty{display:none}.pcard.bad{border-color:#ff5a4d;color:#ff5a4d}
+.pav{width:36px;height:36px;flex:none;border-radius:50%;background:#ffd21a;color:#000;display:grid;place-items:center;font-weight:700}
+.wait{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid #555;border-top-color:#ffd21a;border-radius:50%;animation:turn .7s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.done{color:#4cd964;margin-top:10px}.done:empty{display:none}
 </style>
 </head>
 <body>
@@ -388,6 +394,33 @@ async function drawShop(view, top, tab) {
 }
 
 /* ---------- vendors + credits ---------- */
+// loads a card for the ID being typed
+function liveCard(input, lookup) {
+  const box = document.createElement("div"); box.className = "pcard";
+  let timer, seq = 0;
+  const node = (cls, text) => Object.assign(document.createElement("div"), { className: cls, textContent: text || "" });
+  const clear = () => { clearTimeout(timer); seq++; box.className = "pcard"; box.replaceChildren(); };
+  input.addEventListener("input", () => {
+    clear();
+    const id = input.value.trim(), mine = seq;
+    if (id.length < 4) return;
+    box.append(node("wait"), node("", "Looking up…"));
+    timer = setTimeout(async () => {
+      try {
+        const p = await lookup(id);
+        if (mine !== seq) return;
+        const info = node("");
+        info.append(node("", p.name || "(no name)"), node("", (p.level ? "Level " + p.level + " • " : "") + "ID " + id));
+        box.replaceChildren(node("pav", (p.name || "?")[0].toUpperCase()), info);
+      } catch (e) {
+        if (mine !== seq) return;
+        box.className = "pcard bad"; box.textContent = e.message;
+      }
+    }, 450);
+  });
+  input.after(box);
+  return clear;
+}
 function miniForm(title, fields, button, run) {
   const f = el("form", "stat"); f.style.cssText = "margin:20px 0;max-width:420px";
   f.append(el("h3", "hist-h", title));
@@ -398,33 +431,37 @@ function miniForm(title, fields, button, run) {
     l.append(i); f.append(l); return i;
   });
   const b = el("button", "btn solid", button); b.style.marginTop = "14px"; f.append(b);
+  const done = el("p", "done"); f.append(done);
+  f.done = (msg) => { done.textContent = "✓ " + msg; say(msg); };
+  f.addEventListener("input", () => { done.textContent = ""; });
   f.onsubmit = async (e) => {
-    e.preventDefault(); b.disabled = true;
+    e.preventDefault(); done.textContent = ""; b.disabled = true; b.classList.add("loading");
     try { await run(inputs.map((i) => i.value.trim()), f); }
     catch (err) { err.code ? lock(err.message) : say(err.message, true); }
-    finally { b.disabled = false; }
+    finally { b.disabled = false; b.classList.remove("loading"); }
   };
+  f.inputs = inputs;
   return f;
 }
 
 function creditBox(title, idLabel, action) {
-  return miniForm(title, [[idLabel, "text"], ["Tokens", "number"]], "Send tokens", async ([id, tokens], f) => {
-    let who = id;
-    if (action === "player") {
-      const p = ((await rpc("admin_players", { p_q: id, p_lim: 100 })).players || []).find((x) => String(x.uid) === id);
-      if (!p) return say("Player not found.", true);
-      who = (p.username || "(no name)") + " (" + id + ")";
-    }
-    if (!confirm("Send " + fmt(tokens) + " tokens to " + who + "?")) return;
+  const find = (id) => rpc("admin_vendor", { p_action: action === "player" ? "find" : "find_vendor", p_id: id });
+  let clear;
+  const form = miniForm(title, [[idLabel, "text"], ["Tokens", "number"]], "Send tokens", async ([id, tokens], f) => {
+    const p = await find(id);
+    if (!confirm("Send " + fmt(tokens) + " tokens to " + p.name + " (" + id + ")?")) return;
     const r = await rpc("admin_vendor", { p_action: action, p_id: id, p_tokens: Number(tokens) });
-    say("Sent " + fmt(tokens) + " tokens to " + r.name + "."); f.reset();
+    f.reset(); clear(); f.done("Sent " + fmt(tokens) + " tokens to " + r.name + ".");
   });
+  clear = liveCard(form.inputs[0], find);
+  return form;
 }
 
 async function drawVendors(view) {
   view.append(el("p", "sub", "Register vendors. The password is shown only once, so copy it."));
   const creds = el("p", "mono"), list = el("div", "tablewrap");
   const load = async () => {
+    list.replaceChildren(el("i", "wait"), "Loading vendors…");
     const rows = (await rpc("admin_vendor", { p_action: "list" })).vendors;
     const table = el("table", "table");
     for (const r of [{ id: "Vendor ID", name: "Name", balance: "Wallet (T)" }, ...rows]) {
@@ -435,7 +472,7 @@ async function drawVendors(view) {
   view.append(miniForm("Register a vendor", [["Vendor name", "text"]], "Register", async ([name], f) => {
     const r = await rpc("admin_vendor", { p_action: "register", p_name: name });
     creds.textContent = name + " | ID: " + r.id + " | Password: " + r.password;
-    f.reset(); await load();
+    f.reset(); f.done(name + " registered."); await load();
   }), creds, list);
   try { await load(); } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
 }

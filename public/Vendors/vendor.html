@@ -13,6 +13,12 @@ form{border:1px solid #262626;background:#0b0b0b;border-radius:10px;padding:20px
 input,button{width:100%;margin-top:10px;padding:11px;font:inherit;color:#fff;background:#000;border:1px solid #333;border-radius:6px}
 button{background:#fff;color:#000;font-weight:600;cursor:pointer}button:disabled{opacity:.4}
 #msg{color:#ffc247;min-height:22px}
+.pcard{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid #ffd21a;border-radius:6px}
+.pcard:empty{display:none}.pcard.bad{border-color:#ff5a4d;color:#ff5a4d}
+.pav{width:36px;height:36px;flex:none;border-radius:50%;background:#ffd21a;color:#000;display:grid;place-items:center;font-weight:700}
+.wait{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid #555;border-top-color:#ffd21a;border-radius:50%;animation:turn .7s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.done{color:#4cd964;margin-top:10px}.done:empty{display:none}
 </style>
 </head>
 <body>
@@ -25,10 +31,40 @@ button{background:#fff;color:#000;font-weight:600;cursor:pointer}button:disabled
 <button id="out">Log out</button>
 </div>
 <p id="msg" role="status"></p>
+<p class="done" id="ok" role="status"></p>
 </main>
 <script>
 const URL_ = "https://uofckfczijzudppqhzdq.supabase.co", KEY = "sb_publishable_vbYniamaGpeEvebLg_p2og_ydQoX313";
 const $ = (i) => document.getElementById(i);
+// loads a card for the ID being typed
+function liveCard(input, lookup) {
+  const box = document.createElement("div"); box.className = "pcard";
+  let timer, seq = 0;
+  const node = (cls, text) => Object.assign(document.createElement("div"), { className: cls, textContent: text || "" });
+  const clear = () => { clearTimeout(timer); seq++; box.className = "pcard"; box.replaceChildren(); };
+  input.addEventListener("input", () => {
+    clear();
+    const id = input.value.trim(), mine = seq;
+    if (id.length < 4) return;
+    box.append(node("wait"), node("", "Looking up…"));
+    timer = setTimeout(async () => {
+      try {
+        const p = await lookup(id);
+        if (mine !== seq) return;
+        const info = node("");
+        info.append(node("", p.name || "(no name)"), node("", (p.level ? "Level " + p.level + " • " : "") + "ID " + id));
+        box.replaceChildren(node("pav", (p.name || "?")[0].toUpperCase()), info);
+      } catch (e) {
+        if (mine !== seq) return;
+        box.className = "pcard bad"; box.textContent = e.message;
+      }
+    }, 450);
+  });
+  input.after(box);
+  return clear;
+}
+const clearCard = liveCard($("uid"), async (p_uid) => { const d = await api("find", { p_uid }); return { name: d.player, level: d.level }; });
+const busy = (b, on, text) => { b.disabled = on; b.replaceChildren(...(on ? [Object.assign(document.createElement("i"), { className: "wait" })] : []), text); };
 let auth = null;
 async function api(action, extra) {
   const r = await fetch(URL_ + "/rest/v1/rpc/vendor_api", { method: "POST",
@@ -48,19 +84,21 @@ function show(d) {
 $("login").onsubmit = async (e) => {
   e.preventDefault(); $("msg").textContent = "";
   auth = { p_id: $("vid").value.trim(), p_pw: $("pw").value };
-  try { show(await api("me")); $("pw").value = ""; } catch (err) { $("msg").textContent = err.message; }
+  const b = $("login").querySelector("button"); busy(b, true, "Logging in…");
+  try { show(await api("me")); $("pw").value = ""; $("ok").textContent = "✓ Logged in."; } catch (err) { $("msg").textContent = err.message; }
+  busy(b, false, "Log in");
 };
 $("top").onsubmit = async (e) => {
-  e.preventDefault(); $("go").disabled = true; $("msg").textContent = "";
+  e.preventDefault(); busy($("go"), true, "Sending…"); $("msg").textContent = $("ok").textContent = "";
   const p_uid = $("uid").value.trim(), p_tokens = Number($("tok").value);
   try {
     const { player } = await api("find", { p_uid });
     if (confirm("Send " + p_tokens + " T to " + player + " (" + p_uid + ")?")) {
       show(await api("send", { p_uid, p_tokens }));
-      $("top").reset(); $("msg").textContent = "Tokens sent.";
+      $("top").reset(); clearCard(); $("ok").textContent = "✓ Sent " + p_tokens + " T to " + player + ".";
     }
   } catch (err) { $("msg").textContent = err.message + " If unsure, log in again and check recent top ups before retrying."; }
-  $("go").disabled = false;
+  busy($("go"), false, "Send tokens");
 };
 $("out").onclick = () => location.reload();
 </script>
