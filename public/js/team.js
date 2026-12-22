@@ -426,6 +426,28 @@
   }
   function giftSeenSave(list) { try { localStorage.setItem(giftSeenKey(), JSON.stringify(list.slice(-200))); } catch (e) {} }
 
+  // TOKEN MAIL: top ups and bank transfers (see token_mail.sql). Waits in the database while offline.
+  var tokenBusy = false;
+  function checkTokens() {
+    var sb = window.sb;
+    if (tokenBusy || !sb || !myUid()) return;
+    tokenBusy = true;
+    loadMail();
+    (async function () {
+      try {
+        var r = await sb.rpc("take_token_mail");
+        if (r.error || !r.data || !r.data.length) return;
+        r.data.forEach(function (n) {
+          var text = "You received " + Number(n.tokens).toLocaleString() + " tokens from " + n.sender + ".";
+          addMail({ title: "TOKENS RECEIVED", text: text });
+          toast(text.toUpperCase());
+        });
+        send({ type: "balance_refresh" });   // updates the token counter right away
+      } catch (e) {} finally { tokenBusy = false; }
+    })();
+  }
+  setInterval(checkTokens, 15000);
+
   function checkGifts(force) {
     var sb = window.sb;
     if (giftBusy || !sb || !myUid()) return;
