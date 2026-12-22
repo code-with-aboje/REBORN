@@ -2159,7 +2159,8 @@ async function loadWorld() {
     cityRoot,
     getPos: () => spectateFocus() || Player.group.position,   // spectating: build the ground around the player we watch
     teleport: (x, z) => { spawn.set(x, spawn.y, z); respawn(); zoneArrived = true; },
-    onArrive: () => onZoneArrive()
+    onArrive: () => onZoneArrive(),
+    setBirds: on => { if (birds) birds.setEnabled(on); }
 });
   window.setLoadProgress?.(0.8);
   // await placeHouses(scene);
@@ -2551,6 +2552,7 @@ function updateInteract() {
 let pickBtn = null, pickShown = null;
 
 
+let birds = null;   // handle from initBirds: zones.js turns it off in Planet Doom
 const miniDots = [], miniPool = [];   // reused every frame by the minimap code in the render loop
 
 function createWorld() {
@@ -2589,7 +2591,7 @@ function createWorld() {
   const sun = new DirectionalLight("sun", new Vector3(-0.4, -0.8, -0.4), scene);
   sun.intensity = 1.4;    // was 0.6
   initSky(scene);
-  initBirds(scene, camera);
+  birds = initBirds(scene, camera);
   applyLighting();   // image lighting + tone mapping, only on MEDIUM / HIGH graphics
   // keep the picture right when the phone rotates or the window changes
   const resize = () => {
@@ -2666,8 +2668,9 @@ function createWorld() {
       tickArrivalRing(dt);
       tickSnowUnstick(dt);
     }
-    // the tunnel covers the screen: draw the hidden world only every 3rd frame (still enough to load it)
-    if (tunnelActive() && ++hiddenFrame % 3) return;
+    // the tunnel covers the screen: until she is placed on the planet draw the hidden world only every 3rd frame;
+    // after that draw every frame so the planet finishes loading fast
+    if (tunnelActive() && !zoneArrived && ++hiddenFrame % 3) return;
     if (!PROBE) { scene.render(); return; }
     const t1 = performance.now();
     scene.render();
@@ -3068,6 +3071,7 @@ function checkFloorPortal() {
 
 // ---------------- WORMHOLE (tunnel.js) ----------------
 let zoneArrived = false;
+let zoneArrivedAt = 0;   // when she was placed on the new planet (0 = not yet)
 
 // ---------------------------------------------------------------
 //  ARRIVAL RING: 2 s before the tunnel ends, the same portal ring opens behind her landing spot,
@@ -3138,6 +3142,7 @@ function tickArrivalRing(dt) {
 
 function enterTunnel() {
   zoneArrived = false;
+  zoneArrivedAt = 0;
   loopSfx("tunnel", 1);   // repeats until she lands (startArrival)
   disposeArrivalRing();
   joyX = joyY = 0;
@@ -3146,7 +3151,8 @@ function enterTunnel() {
   jumpReq = false;
   syncButtons();
   startTunnel({
-    isReady: () => zoneArrived && scene.isReady(),   // placed on the planet, and its shaders / textures are done
+    // placed on the planet, and its shaders / textures are done. After 2 s we stop waiting for a perfect "ready"
+    isReady: () => zoneArrived && (scene.isReady() || (zoneArrivedAt > 0 && performance.now() - zoneArrivedAt > 2000)),
     onNearEnd: spawnArrivalRing,                       // 2 s before the end: the ring opens where she will land
     onExit: () => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "arrived" }));   // the server counts me in this world only now
@@ -3159,6 +3165,7 @@ function enterTunnel() {
 // zones.js calls this as soon as she is placed. During the ride this waits for the end
 function onZoneArrive() {
   zoneArrived = true;
+  zoneArrivedAt = performance.now();
   if (!tunnelActive()) startArrival();
 }
 // messages from portal.html

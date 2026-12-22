@@ -135,6 +135,7 @@ async function setup(name) {
     ctx.getPos, z.tile, skyOff.tileFactory) : null;
 
   setBuildEnabled(z.building);                   // building is only allowed where the zone says so
+  if (ctx.setBirds) ctx.setBirds(name === "city");   // birds only fly over the city
   await makePortals(z);
 
   current = name;
@@ -155,8 +156,8 @@ export async function switchTo(name) {
   if (busy || name === current || !ZONES[name]) return;
   busy = true;
   try {
-    await fadeTo(1);
-    teardown();
+    teardown();   // no black fade: the wormhole already covers the screen
+
     await setup(name);
     const z = ZONES[name];
     ctx.teleport(z.spawn[0], z.spawn[1]);
@@ -165,7 +166,6 @@ export async function switchTo(name) {
   } catch (err) {
     console.error("zone switch failed:", err);
   }
-  await fadeTo(0);
   busy = false;
 }
 

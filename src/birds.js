@@ -121,6 +121,7 @@ export function initBirds(scene, camera) {
   let active = true;
   let hourIn = 0;
   let fadeAll = 0;   // 0..1, birds melt away at night
+  let enabled = true; // false in Planet Doom: no birds, no chirps
 
   function spawnFlock(cp) {
     const n = Math.min(free.length, 1 + Math.floor(Math.pow(Math.random(), 1.6) * FLOCK_MAX));
@@ -164,6 +165,7 @@ export function initBirds(scene, camera) {
   }
 
   scene.onBeforeRenderObservable.add(() => {
+    if (!enabled) return;
     const cam = scene.activeCamera || camera;
     const cp = cam.position;
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
@@ -251,4 +253,13 @@ export function initBirds(scene, camera) {
       }
     }
   });
+
+  // zones.js turns the birds off in Planet Doom and back on in the city
+  return {
+    setEnabled(on) {
+      enabled = !!on;
+      if (!enabled) { while (flocks.length) removeFlock(flocks.length - 1); }
+      else spawnIn = rand(3, 8);
+    }
+  };
 }

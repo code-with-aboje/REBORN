@@ -9,10 +9,10 @@ import {
 
 // ---- numbers you can change ----
 const MIN_SECONDS = 3;      // shortest ride
-const MAX_SECONDS = 90;     // safety: never stay stuck in the tunnel longer than this
+const MAX_SECONDS = 8;      // safety: never stay stuck in the tunnel longer than this
 const END_LIGHT = 1.5;      // seconds the white light grows before she comes out
 const LATE_LIGHT = 1.5;     // same, when loading finishes after the minimum
-const SETTLE = 0.5;         // the planet must stay ready this long (seconds)
+const SETTLE = 0.2;         // the planet must stay ready this long (seconds)
 const FADE_OUT = 600;       // ms for the white screen to clear on arrival
 const NEAR_END = 1;         // seconds before the end when onNearEnd() is called (the arrival ring opens)
 // --------------------------------
