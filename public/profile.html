@@ -423,6 +423,34 @@ img.imgl{background:linear-gradient(100deg,#1a160c 30%,rgba(255,210,26,.18) 50%,
 @media(max-width:1100px){.rg{grid-template-columns:minmax(160px,24%) minmax(0,1fr) minmax(240px,32%) auto}.rgm{width:82px}.rgme{width:44px;height:44px}}
 @media(max-width:800px){.rg{grid-template-columns:minmax(0,1fr);overflow-y:auto}.rgc{display:none}.rgp{order:-1;overflow:visible}.rgr{flex-direction:row;flex-wrap:wrap;justify-content:space-around;overflow:visible}.rgld{max-height:360px}}
 @media(max-height:520px){.rgpe{width:130px;height:118px}.rgpn{font-size:26px}.rgrow{min-height:60px}.rgic{width:38px;height:38px}.rgb svg{width:26px;height:26px}.rgst b{font-size:26px}.rgr{gap:6px}}
+/* ===== edit profile + player / clan pop-ups ===== */
+.pcfr{position:relative;overflow:hidden}
+.pcfr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.who.tap{cursor:pointer}
+.who.tap:hover .nm,.who.tap:focus-visible .nm{color:var(--gold)}
+.cmc.pop{width:min(360px,100%);max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:10px}
+.popx{position:absolute;top:8px;right:8px;z-index:2;background:none;border:0;color:var(--mute);font-size:22px;cursor:pointer}
+.popx:hover{color:var(--gold)}
+.popav{width:96px;height:96px;flex:none;border-radius:50%;background:#0b0a08;border:2px solid var(--gold);display:grid;place-items:center;overflow:hidden;font-size:40px;font-weight:900;font-style:italic}
+.popav img{width:100%;height:100%;object-fit:cover}
+.pop .badge{--c:#ffd21a;width:96px;height:96px;font-size:24px}
+.popn{font-size:28px;font-weight:900;font-style:italic;text-transform:uppercase;line-height:1.05;overflow-wrap:anywhere}
+.popg{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.popg>div{padding:8px;background:rgba(12,11,10,.88);border:1px solid #2f2819;font-size:20px;font-weight:800;overflow-wrap:anywhere}
+.popg small{display:block;font-size:11px;letter-spacing:3px;color:var(--mute);font-weight:700}
+.popg .wide{grid-column:1/-1}
+.poprk{display:flex;align-items:center;justify-content:center;gap:8px}
+.pop .popg,.pop .rqb,.pop .popn{flex:none}
+.poprk>span{width:40px;height:40px;overflow:hidden;display:grid;place-items:center}
+.poprk>span>*{max-width:100%;max-height:100%}
+.poplike{display:flex;align-items:center;justify-content:center;gap:8px}
+.poplike svg{width:18px;height:18px}
+.sk{display:block;flex:none;height:18px}
+.sk.c{width:96px;height:96px;border-radius:50%}
+.sk.t{width:60%;height:28px}
+.popg .sk{height:56px}
+.popg .sk.wide{height:58px}
+.sk.b{width:100%;height:40px}
 </style>
 </head>
 <body>
@@ -752,6 +780,206 @@ function claimModal(o){
     go.focus();
   });
 }
+// ---------- pop-ups: player info, clan info, edit profile ----------
+// a dark box over the page. Closes with the X, a tap outside, or Escape.
+function popBox(label){
+  var prev = document.activeElement;
+  var ov = lbMk("div", "cmo"), card = lbMk("div", "cmc pop"), body = lbMk("div"), x = lbMk("button", "popx", "\u2715");
+  ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", label);
+  x.type = "button"; x.setAttribute("aria-label", "Close");
+  body.style.display = "contents";
+  card.appendChild(x); card.appendChild(body); ov.appendChild(card); document.body.appendChild(ov);
+  function close(){
+    document.removeEventListener("keydown", onKey, true); ov.remove();
+    try{ if(prev && prev.focus) prev.focus(); }catch(e){}
+  }
+  function onKey(e){ if(e.key === "Escape"){ e.stopPropagation(); close(); } }
+  document.addEventListener("keydown", onKey, true);
+  x.addEventListener("click", close);
+  ov.addEventListener("click", function(e){ if(e.target === ov) close(); });
+  x.focus();
+  return { ov: ov, body: body };
+}
+// makes a name / picture block open a pop-up
+function tapName(el, fn){
+  el.classList.add("tap"); el.tabIndex = 0; el.setAttribute("role", "button");
+  el.addEventListener("click", fn);
+  el.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); fn(); } });
+}
+function popStat(label, value, wide){
+  var d = lbMk("div", wide ? "wide" : "");
+  d.appendChild(lbMk("small", "", label)); d.appendChild(document.createTextNode(value));
+  return d;
+}
+function popSkeleton(body, cells){
+  body.textContent = "";
+  body.appendChild(lbMk("span", "sk skel c")); body.appendChild(lbMk("span", "sk skel t"));
+  var g = lbMk("div", "popg");
+  cells.forEach(function(wide){ g.appendChild(lbMk("span", "sk skel" + (wide ? " wide" : ""))); });
+  body.appendChild(g);
+}
+function popError(body, msg, retry){
+  body.textContent = "";
+  var b = lbMk("div", "navl-box", msg), r = lbMk("button", "retry", "Retry");
+  b.style.width = "100%"; r.type = "button"; r.addEventListener("click", retry);
+  b.appendChild(r); body.appendChild(b);
+}
+// stops a request that never answers from leaving the skeleton up forever
+function popWait(p){
+  return Promise.race([p, new Promise(function(_, no){ setTimeout(function(){ no(new Error("timeout")); }, 10000); })]);
+}
+function avatarInto(box, url, name){
+  box.textContent = "";
+  if(!url){ box.textContent = String(name || "?").charAt(0); return; }
+  var im = imgSkel(document.createElement("img")); im.alt = ""; im.src = url;
+  im.onerror = function(){ box.textContent = String(name || "?").charAt(0); };
+  box.appendChild(im);
+}
+
+function playerPop(uid){
+  if(!uid){ uxToast("Player info is not available.", true); return; }
+  var P = popBox("Player info");
+  async function load(){
+    popSkeleton(P.body, [true, false, false, true]);
+    P.body.appendChild(lbMk("span", "sk skel b"));
+    try{
+      var sb = parent.sb; if(!sb || !(await getLiveSession())) throw new Error("no session");
+      var r = await popWait(sb.rpc("player_card", {p_uid: String(uid)}));
+      if(r.error || !r.data) throw (r.error || new Error("not found"));
+      if(P.ov.isConnected) show(r.data);
+    }catch(e){ console.error("player_card failed", e); if(P.ov.isConnected) popError(P.body, "Could not load player", load); }
+  }
+  function show(d){
+    var name = String(d.username || "Player").toUpperCase(), likes = Number(d.likes) || 0, liked = !!d.liked;
+    var R = rankOf(Number(d.rp) || 0, Number(d.kills) || 0);
+    P.body.textContent = "";
+    var av = lbMk("div", "popav"); avatarInto(av, d.avatar_url, name);
+    P.body.appendChild(av); P.body.appendChild(lbMk("div", "popn", name));
+    var g = lbMk("div", "popg");
+    var rk = popStat("RANK", "", true), line = lbMk("div", "poprk"), em = lbMk("span");
+    em.innerHTML = emblem(R.i); rkGlow(em, R.i);
+    line.appendChild(em); line.appendChild(document.createTextNode(R.label));
+    rk.appendChild(line); g.appendChild(rk);
+    g.appendChild(popStat("CLAN", d.clan_name ? d.clan_name + (d.clan_tag ? " [" + d.clan_tag + "]" : "") : "No clan"));
+    g.appendChild(popStat("UID", String(d.uid)));
+    var lk = popStat("LIKES", "", true), num = lbMk("span", "", fmt(likes));
+    lk.appendChild(num); g.appendChild(lk);
+    P.body.appendChild(g);
+    if(d.is_me) return;   // you can't like yourself
+    var btn = lbMk("button", "rqb poplike"), txt = lbMk("span");
+    btn.type = "button"; btn.innerHTML = ICO.thumb; btn.appendChild(txt); btn.style.width = "100%";
+    function paint(){ txt.textContent = liked ? "Liked" : "Like"; btn.classList.toggle("on", liked); btn.setAttribute("aria-pressed", liked); num.textContent = fmt(likes); }
+    btn.addEventListener("click", async function(){
+      btn.disabled = true;
+      var res = await clanRpc("toggle_like", {p_uid: String(d.uid)});   // same server-call helper the clans use
+      btn.disabled = false;
+      if(res.error){ uxToast(res.error, true); return; }
+      var out = res.data;
+      if(out && out.likes != null){ likes = Number(out.likes); liked = !!out.liked; paint(); }
+      else load();
+    });
+    paint(); P.body.appendChild(btn);
+  }
+  load();
+}
+
+function clanPop(c){
+  var P = popBox("Clan info");
+  async function load(){
+    popSkeleton(P.body, [false, false]);
+    try{
+      var sb = parent.sb; if(!sb || !(await getLiveSession())) throw new Error("no session");
+      var q = sb.from("clans").select("*");
+      var r = await popWait((c.id != null ? q.eq("id", c.id) : q.eq("tag", c.tag)).single());
+      if(r.error || !r.data) throw (r.error || new Error("not found"));
+      if(!P.ov.isConnected) return;
+      var d = r.data;
+      P.body.textContent = "";
+      P.body.appendChild(badgeEl(d.badge || "", d.tag));
+      P.body.appendChild(lbMk("div", "popn", d.name));
+      var g = lbMk("div", "popg");
+      g.appendChild(popStat("TAG", d.tag, true));
+      g.appendChild(popStat("LEVEL", String(clanLevelInfo(d.kills).lv)));
+      g.appendChild(popStat("KILLS", fmt(Number(d.kills) || 0)));
+      P.body.appendChild(g);
+    }catch(e){ console.error("clan info failed", e); if(P.ov.isConnected) popError(P.body, "Could not load clan", load); }
+  }
+  load();
+}
+
+// ----- edit profile -----
+// cuts the middle square out of the chosen photo and shrinks it to 256 x 256
+function squarePhoto(file){
+  return new Promise(function(ok, bad){
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function(){
+      var side = Math.min(im.naturalWidth, im.naturalHeight), cv = document.createElement("canvas");
+      cv.width = cv.height = 256;
+      var cx = cv.getContext("2d"); cx.fillStyle = "#000"; cx.fillRect(0, 0, 256, 256);
+      cx.drawImage(im, (im.naturalWidth - side) / 2, (im.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+      URL.revokeObjectURL(url);
+      cv.toBlob(function(b){ b ? ok(b) : bad(new Error("no image")); }, "image/jpeg", 0.85);
+    };
+    im.onerror = function(){ URL.revokeObjectURL(url); bad(new Error("bad image")); };
+    im.src = url;
+  });
+}
+async function saveAvatar(blob){   // blob = null removes the picture. Returns the new URL ("" when removed)
+  var sb = parent.sb, ses = await getLiveSession();
+  if(!sb || !ses) throw new Error("Please log in again.");
+  var path = ses.user.id + "/avatar.jpg", url = "";
+  if(blob){
+    var file = new parent.Blob([blob], {type: "image/jpeg"});   // made by the game page, where the Supabase client lives
+    var up = await sb.storage.from("avatars").upload(path, file, {upsert: true, contentType: "image/jpeg"});
+    if(up.error) throw up.error;
+    url = sb.storage.from("avatars").getPublicUrl(path).data.publicUrl + "?v=" + Date.now();
+  }
+  var r = await sb.rpc("set_avatar", {p_url: url || null});
+  if(r.error) throw r.error;
+  if(!blob) await sb.storage.from("avatars").remove([path]);
+  return url;
+}
+function editProfilePop(current, name, onSaved){
+  var P = popBox("Edit profile"), blob = null, busy = false;
+  P.body.appendChild(lbMk("div", "popn", "Edit profile"));
+  P.body.appendChild(lbMk("div", "csec", "PROFILE PICTURE"));
+  var av = lbMk("div", "popav"); avatarInto(av, current, name);
+  var pick = lbMk("input"); pick.type = "file"; pick.accept = "image/png,image/jpeg,image/webp"; pick.hidden = true;
+  var choose = lbMk("button", "rqb", "Choose photo"), save = lbMk("button", "eqbtn", "Save"), del = lbMk("button", "rqb", "Remove photo");
+  var note = lbMk("div", "cnote");
+  choose.type = save.type = del.type = "button";
+  save.disabled = true; del.hidden = !current;
+  [av, pick, choose, note, save, del].forEach(function(e){ P.body.appendChild(e); });
+  choose.addEventListener("click", function(){ pick.click(); });
+  pick.addEventListener("change", async function(){
+    var f = pick.files && pick.files[0]; pick.value = "";
+    if(!f) return;
+    note.className = "cnote err";
+    if(f.size > 8 * 1024 * 1024){ note.textContent = "That photo is too big (8 MB max)."; return; }
+    try{ blob = await squarePhoto(f); }catch(e){ note.textContent = "That file is not a picture we can read."; return; }
+    var r = new FileReader(); r.onload = function(){ avatarInto(av, r.result, name); }; r.readAsDataURL(blob);
+    note.className = "cnote"; note.textContent = "Looks good? Tap Save."; save.disabled = false;
+  });
+  async function run(b){
+    if(busy) return;
+    busy = true; choose.disabled = save.disabled = del.disabled = true;
+    note.className = "cnote"; note.textContent = b ? "Uploading..." : "Removing...";
+    try{
+      var url = await saveAvatar(b);
+      onSaved(url); current = url; blob = null;
+      avatarInto(av, url, name); del.hidden = !url;
+      note.textContent = ""; uxToast(b ? "Profile picture saved." : "Profile picture removed.");
+    }catch(e){
+      console.error("avatar save failed", e);
+      note.className = "cnote err"; note.textContent = "Could not save. Try again.";
+      save.disabled = !blob;
+    }
+    busy = false; choose.disabled = del.disabled = false;
+  }
+  save.addEventListener("click", function(){ if(blob) run(blob); });
+  del.addEventListener("click", function(){ run(null); });
+}
+
 function badgeEl(path, tag){
   var b = lbMk("div", "badge" + (path ? " bi" : ""));
   if(path){
@@ -776,6 +1004,7 @@ function lbRow(kind, it, rank, isMe){
   tx.appendChild(lbMk("div", "nm", it.n));
   tx.appendChild(lbMk("div", "nsub", kind === "clans" ? it.tag + " \u00b7 LV " + clanLevelInfo(it.kills).lv + " \u00b7 " + it.members + " members" : "Level " + it.lvl));
   who.appendChild(pic); who.appendChild(tx);
+  tapName(who, function(){ if(kind === "clans") clanPop(it); else playerPop(it.uid); });
   r.appendChild(who);
   r.appendChild(lbMk("div", "c3", kind === "clans" ? String(it.members) : it.clan));
   var pp = lbMk("div", "pts", fmt(it.dc)); pp.appendChild(lbMk("small", "", "DC"));
@@ -1277,6 +1506,7 @@ function renderProfile(){
         tx.appendChild(lbMk("div", "nm", c.n));
         tx.appendChild(lbMk("div", "nsub", c.tag + " \u00b7 LV " + clanLevelInfo(c.kills).lv + " \u00b7 " + c.members + " members \u00b7 rank #" + (CLANS.indexOf(c) + 1)));
         r.appendChild(tx);
+        tapName(tx, function(){ clanPop(c); });
         var sent = CLAN_INBOX.some(function(x){ return x.dir === "out" && x.clan_id === c.id; });
         var b = lbMk("button", "rqb" + (sent ? " on" : ""), sent ? "Requested" : "Request");
         b.addEventListener("click", async function(){
@@ -1376,6 +1606,7 @@ function renderProfile(){
         tx.appendChild(lbMk("div", "nm", name));
         tx.appendChild(lbMk("div", "nsub", "Level " + q.level + " \u00b7 UID " + q.uid));
         r.appendChild(tx);
+        tapName(tx, function(){ playerPop(q.uid); });
         var end = lbMk("div", "cend");
         [["Accept", true, "on"], ["Decline", false, "danger"]].forEach(function(o){
           var b = lbMk("button", "rqb " + o[2], o[0]);
@@ -1398,6 +1629,7 @@ function renderProfile(){
       tx.appendChild(lbMk("div", "nm", m.n + (m.id === C.meId ? " (YOU)" : "")));
       tx.appendChild(lbMk("div", "nsub", "Level " + m.lvl + (m.uid ? " \u00b7 UID " + m.uid : "")));
       r.appendChild(tx);
+      tapName(tx, function(){ playerPop(m.uid); });
       var end = lbMk("div", "cend");
       if(m.role === "Leader") end.appendChild(lbMk("div", "crole", "LEADER"));
       var sc = lbMk("div", "cstat"); sc.appendChild(lbMk("i", "dc")); sc.appendChild(document.createTextNode(fmt(m.dc))); sc.appendChild(lbMk("small", "", "DC"));
@@ -1501,11 +1733,11 @@ function renderProfile(){
       if(lbCur === "clans"){
         if(MY.clan){
           var myIdx = CLANS.map(function(c){ return c.id; }).indexOf(MY.clan.id);
-          you.appendChild(lbRow("clans", {n:MY.clan.n, tag:MY.clan.tag, badge:MY.clan.badge, kills:MY.clan.kills, members:MY.clan.memberCount, dc:MY.clan.dc}, myIdx + 1, true));
+          you.appendChild(lbRow("clans", {id:MY.clan.id, n:MY.clan.n, tag:MY.clan.tag, badge:MY.clan.badge, kills:MY.clan.kills, members:MY.clan.memberCount, dc:MY.clan.dc}, myIdx + 1, true));
         }
         else you.appendChild(lbMk("div", "nsub", "You are not in a clan yet. Create or join one in the Clans section."));
       } else {
-        you.appendChild(lbRow("regional", {n:L.me.n, lvl:L.me.lvl, clan:MY.clan ? MY.clan.tag : "\u2014", dc:L.me.dc}, L.me.rank, true));
+        you.appendChild(lbRow("regional", {uid:L.uid, n:L.me.n, lvl:L.me.lvl, clan:MY.clan ? MY.clan.tag : "\u2014", dc:L.me.dc}, L.me.rank, true));
       }
     }
     wrap.appendChild(tabs); wrap.appendChild(sub); wrap.appendChild(head); wrap.appendChild(list); wrap.appendChild(you);
@@ -1885,7 +2117,7 @@ function renderProfile(){
     q(".pcrb").addEventListener("click", function(){
       Array.prototype.forEach.call(modes.children, function(b){ if(b.textContent === "Ranks") b.click(); });
     });
-    q(".pced").addEventListener("click", function(){ uxToast("Profile editing is coming soon."); });
+    q(".pced").addEventListener("click", function(){ editProfilePop(L.avatar, L.name, function(url){ window.setProfile({avatar: url}); }); });
     q(".pcsh").addEventListener("click", function(){
       var R = rankOf(L.rp, L.kills), txt = L.name + " | UID " + L.uid + " | " + R.t.n + " " + fmt(R.rp) + " RP | Reborn";
       function cp(){ copyText(txt, function(ok){ uxToast(ok ? "Profile copied." : "Could not copy your profile.", !ok); }); }
@@ -1905,6 +2137,13 @@ function renderProfile(){
         bi.onerror = function(){ bi.remove(); shield.style.display = ""; };   // picture missing: show the shield again
         shield.style.display = "none";
         pcc.insertBefore(bi, pcc.firstChild);
+      }
+      var fr = q(".pcfr"), pic = fr.querySelector("img");
+      if(pic && pic.getAttribute("src") !== L.avatar){ pic.remove(); pic = null; }
+      if(!pic && L.avatar){
+        pic = imgSkel(document.createElement("img")); pic.alt = ""; pic.src = L.avatar;
+        pic.onerror = function(){ pic.remove(); };
+        fr.appendChild(pic);
       }
       q(".pclv").textContent = "Lv. " + (L.level || 1);
       q(".pcn").textContent = L.name || "Player";
@@ -2357,7 +2596,7 @@ async function loadMyProfile(){
       var sr = await sb.from("seasons").select("n,starts_at,ends_at").order("n", {ascending:false}).limit(1).single();
       if(sr.data) SEASON = {n:sr.data.n, from:new Date(sr.data.starts_at).toLocaleDateString("en-GB"), to:new Date(sr.data.ends_at).toLocaleDateString("en-GB")};
     } catch(e) {}
-    setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), dc: Number(r.data.doom_credits != null ? r.data.doom_credits : r.data.dc) || 0, level: lv, xp: Number(r.data.xp) || 0, rp: Number(r.data.rp) || 0, kills: Number(r.data.kills) || 0, hs: Math.max(Number(r.data.rp) || 0, Number(r.data.high_score) || 0), likes: Number(r.data.likes) || 0,
+    setProfile({ uid: uid, name: nm, tokens: Number(r.data.coins), dc: Number(r.data.doom_credits != null ? r.data.doom_credits : r.data.dc) || 0, level: lv, xp: Number(r.data.xp) || 0, rp: Number(r.data.rp) || 0, kills: Number(r.data.kills) || 0, hs: Math.max(Number(r.data.rp) || 0, Number(r.data.high_score) || 0), likes: Number(r.data.likes) || 0, avatar: r.data.avatar_url || "",
                  me: { n: nm, lvl: lv, rank: idx >= 0 ? idx + 1 : 0, dc: idx >= 0 ? PLAYERS[idx].dc : 0 } });
     if(firstLoad){ firstLoad = false; settleItems(); if(window.refreshProfile) window.refreshProfile(); }   // skeletons turn into items, or NOT AVAILABLE
   } catch(e) { if(__showBusy) uxToast("Could not load your profile. Check your connection.", true); }
