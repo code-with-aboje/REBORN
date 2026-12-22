@@ -1205,7 +1205,7 @@ let stance = "stand";            // "stand" | "crouch" | "lay"
 let sprintOn = false;
 const eyeEl = document.getElementById("btnEye");
 const reloadBtn = document.getElementById("btnReload");
-const SHOOT_MOVE_SPEED = 0;   // m/s she travels while the shoot clip plays
+const SHOOT_MOVE_SPEED = C.WALK_SPEED * 0.7;   // m/s she travels while shooting. 0 = she cannot move (and cannot strafe) while shooting. Raise for faster strafing
 const RELOAD_MOVE_SPEED = C.WALK_SPEED * 2.0;   // m/s she travels while the reload clip plays
 let eyeShown = false;
 function showEye(on) {
@@ -2358,7 +2358,9 @@ const baseTop = stance === "lay" ? 0
     hz = (mz / len) * moveSpeed * dt;
 
     // turn toward the walking direction (only on the ground: no turning in the air)
-    if (!airLocked) {
+    // while shooting / aiming a grenade she keeps facing the aim (the block further down), so the strafe clip can tell left from right
+    const aiming = (firing || grenadeAim || grenadeThrow) && stance !== "lay" && !Player.isSliding();
+    if (!airLocked && !aiming) {
     const target = Math.atan2(mx, mz) + C.FACING_OFFSET;
     let diff = target - facing;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -2426,6 +2428,7 @@ if (grounded && glideGrace <= 0) gliding = false;
     moveAngle: moving ? Math.atan2(mx, mz) + C.FACING_OFFSET : facing });   // joystick direction, same convention as facing (for strafing)
 netState = {
   facing, stance, moving, sprint: !!sprinting, grounded, speed,
+  moveAngle: moving ? Math.round((Math.atan2(mx, mz) + C.FACING_OFFSET) * 1000) / 1000 : facing,   // so other players see your strafe clip too
   vy: vyNow,
   sliding: Player.isSliding(),
   shooting: Player.isShooting(),

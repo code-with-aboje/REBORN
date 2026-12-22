@@ -720,6 +720,7 @@ export class Character {
     this.update(dt, {
       grounded: n.grounded !== false, vy: n.vy || 0, speed: n.speed || 0,
       moving: !!n.moving, stance: n.stance || "stand", sprint: !!n.sprint, facing: n.facing || 0,
+      moveAngle: n.moveAngle,
       dropping: !!n.dropping
     });
     this.freezeIfHidden();
