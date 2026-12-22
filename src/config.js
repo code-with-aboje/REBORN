@@ -38,7 +38,7 @@ export const ANIMS = {
 
   // rifle set (used while the gun is in her hand). Change the names to your real files.
   rifleIdle:        "rifleIdle.glb",
-  rifleWalk:        "rifle_walk.glb" //"rifleWalk.glb",
+  rifleWalk:        "rifle_walk.glb", //"rifleWalk.glb",
   rifleRun:         "rifleRun.glb",
   rifleJump:        "rifleJump.glb",
   rifleStrafeLeft:  "rifleStrafeLeft.glb",
