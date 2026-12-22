@@ -185,6 +185,7 @@ const SECTIONS = [
   { id: "overview", label: "Overview", live: true },
   { id: "shop", label: "Shop", live: true },
   { id: "players", label: "Players", live: true },
+  { id: "vendors", label: "Vendors", live: true },
   { id: "events", label: "Events" },
   { id: "settings", label: "Settings" },
 ];
@@ -291,6 +292,7 @@ async function drawView() {
   }
   if (sec === "overview") return drawOverview(view, top);
   if (sec === "players") return drawPlayers(view);
+  if (sec === "vendors") return drawVendors(view);
   return drawShop(view, top, tab);
 }
 
@@ -379,7 +381,63 @@ async function drawShop(view, top, tab) {
   view.append(Object.assign(el("div"), { id: "status" }));
   const grid = el("div", "cards"); grid.id = "grid"; view.append(grid);
   for (let i = 0; i < 6; i++) grid.append(el("div", "card sk"));   // skeleton cards until the list arrives
+  if (tab === "topup") view.append(
+    creditBox("Top up a player", "Player ID", "player"),
+    creditBox("Top up a vendor", "Vendor ID", "vendor"));
   await loadItems();
+}
+
+/* ---------- vendors + credits ---------- */
+function miniForm(title, fields, button, run) {
+  const f = el("form", "stat"); f.style.cssText = "margin:20px 0;max-width:420px";
+  f.append(el("h3", "hist-h", title));
+  f.firstChild.style.marginTop = "0";
+  const inputs = fields.map(([label, type]) => {
+    const l = el("label", "", label), i = el("input");
+    i.type = type; i.required = true; if (type === "number") i.min = 1;
+    l.append(i); f.append(l); return i;
+  });
+  const b = el("button", "btn solid", button); b.style.marginTop = "14px"; f.append(b);
+  f.onsubmit = async (e) => {
+    e.preventDefault(); b.disabled = true;
+    try { await run(inputs.map((i) => i.value.trim()), f); }
+    catch (err) { err.code ? lock(err.message) : say(err.message, true); }
+    finally { b.disabled = false; }
+  };
+  return f;
+}
+
+function creditBox(title, idLabel, action) {
+  return miniForm(title, [[idLabel, "text"], ["Tokens", "number"]], "Send tokens", async ([id, tokens], f) => {
+    let who = id;
+    if (action === "player") {
+      const p = ((await rpc("admin_players", { p_q: id, p_lim: 100 })).players || []).find((x) => String(x.uid) === id);
+      if (!p) return say("Player not found.", true);
+      who = (p.username || "(no name)") + " (" + id + ")";
+    }
+    if (!confirm("Send " + fmt(tokens) + " tokens to " + who + "?")) return;
+    const r = await rpc("admin_vendor", { p_action: action, p_id: id, p_tokens: Number(tokens) });
+    say("Sent " + fmt(tokens) + " tokens to " + r.name + "."); f.reset();
+  });
+}
+
+async function drawVendors(view) {
+  view.append(el("p", "sub", "Register vendors. The password is shown only once, so copy it."));
+  const creds = el("p", "mono"), list = el("div", "tablewrap");
+  const load = async () => {
+    const rows = (await rpc("admin_vendor", { p_action: "list" })).vendors;
+    const table = el("table", "table");
+    for (const r of [{ id: "Vendor ID", name: "Name", balance: "Wallet (T)" }, ...rows]) {
+      const tr = el("tr"); tr.append(el("td", "mono", r.id), el("td", "", r.name), el("td", "", String(r.balance))); table.append(tr);
+    }
+    list.replaceChildren(table);
+  };
+  view.append(miniForm("Register a vendor", [["Vendor name", "text"]], "Register", async ([name], f) => {
+    const r = await rpc("admin_vendor", { p_action: "register", p_name: name });
+    creds.textContent = name + " | ID: " + r.id + " | Password: " + r.password;
+    f.reset(); await load();
+  }), creds, list);
+  try { await load(); } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
 }
 
 async function loadItems() {
