@@ -47,6 +47,7 @@ input[type=color]{padding:0;height:24px}input[type=range]{padding:0}input[type=c
 #busy{position:absolute;top:10px;right:10px;z-index:5;display:none;align-items:center;gap:8px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;pointer-events:none}
 #busy.on{display:flex}#busy .spin{width:14px;height:14px;border-width:2px}
 @media(max-width:760px){body{overflow:auto}#app{height:auto;min-height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:44px 55vh auto auto}#tb{grid-column:1}main{order:1}aside{border:0;order:2}}
+#fh{position:absolute;top:8px;left:8px;z-index:6;display:flex;gap:4px}#fh .m{display:none}body.full #fh .m{display:block}body.full #tb,body.full aside,body.full #hint{display:none}body.full #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100%;min-height:0}body.full main{grid-column:1;grid-row:1}body.full{overflow:hidden}
 </style></head><body>
 <div id="boot" role="status" aria-live="polite"><div class="spin"></div><div id="bootMsg">Loading the editor…</div><button onclick="location.reload()">Reload</button></div>
 <div id="app">
@@ -54,7 +55,8 @@ input[type=color]{padding:0;height:24px}input[type=range]{padding:0}input[type=c
 <button id="bMove" class="on" title="Move (W)">Move</button><button id="bRot" title="Rotate (E)">Rotate</button><button id="bScale" title="Scale (R)">Scale</button><button id="bAxis" title="Lock to one axis">Axis: All</button><span class="sep"></span>
 <button id="bGroup" title="Ctrl+G">Group</button><button id="bUngroup" title="Ctrl+Shift+G">Ungroup</button><button id="bDup" title="Ctrl+D">Duplicate</button><button id="bDel" title="Delete">Delete</button><span class="sep"></span>
 <button id="bSnap">Snap</button><button id="bWire">Wireframe</button><button id="bFocus" title="F">Focus</button><button id="bView" title="Reset view (Home)">Reset view</button><span class="sep"></span><button id="bDone" class="on">Done</button><button id="bExit">Exit</button></header>
-<aside id="L"><div class="tabs"><button data-t="shapes" class="on">Shapes</button><button data-t="tex">Textures</button></div>
+<aside id="L"><div class="tabs"><button data-t="shapes" class="on">Shapes</button><button data-t="tex">Textures</button><button data-t="others">Others</button></div>
+<div id="others" class="grid" hidden></div>
 <div id="shapes" class="grid"></div>
 <div id="tex" hidden>
 <label class="lbl" for="file">Load image texture</label><input id="file" type="file" accept="image/*" multiple hidden>
@@ -64,7 +66,7 @@ input[type=color]{padding:0;height:24px}input[type=range]{padding:0}input[type=c
 <div class="r"><span>URL</span><input id="turl" placeholder="https://your-r2-link.png"><button id="turlAdd">Add</button></div>
 <button id="rmTex" style="width:100%">Remove texture</button>
 <p class="note">Select an object or group, then click a texture to apply it.</p></div></aside>
-<main><canvas id="c"></canvas><div id="hint">Drag an object to move, rotate or scale it (W/E/R) · Axis button locks one axis · Drag empty space to orbit · Right-drag or two fingers to pan · Scroll or pinch to zoom · Tap a selected group again to pick inside it</div><div id="toast"></div><div id="busy" role="status" aria-live="polite"><span class="spin"></span><span id="busyMsg"></span></div></main>
+<main><div id="fh"><button id="bHide">Hide</button><button id="bReload">Reload</button><button class="m" data-b="bMove">Move</button><button class="m" data-b="bRot">Rotate</button><button class="m" data-b="bScale">Scale</button></div><canvas id="c"></canvas><div id="hint">Drag an object to move, rotate or scale it (W/E/R) · Axis button locks one axis · Drag empty space to orbit · Right-drag or two fingers to pan · Scroll or pinch to zoom · Tap a selected group again to pick inside it</div><div id="toast"></div><div id="busy" role="status" aria-live="polite"><span class="spin"></span><span id="busyMsg"></span></div></main>
 <aside id="R"><h4>Outliner</h4><div id="out"></div><h4>Properties</h4><div id="props"></div></aside>
 </div>
 <script>
@@ -260,7 +262,8 @@ function refresh(){outliner();readProps()}
 
 /* ---------- textures ---------- */
 const lib=[];
-function addLib(name,url,proc){lib.push({name:name.replace(/"/g,''),url,proc});$('lib').innerHTML=lib.map((t,i)=>`<button class="th" data-i="${i}" title="${t.name}" style="background-image:url(${t.url})"></button>`).join('')}
+function addLib(name,url,proc){lib.push({name:name.replace(/"/g,''),url,proc});addLib.draw()}
+addLib.draw=()=>{$('lib').innerHTML=lib.map((t,i)=>`<button class="th" data-i="${i}" title="${t.name}" style="background-image:url(${t.thumb||t.url})"></button>`).join('')}
 const mk=f=>{seed=1234;const c=document.createElement('canvas');c.width=c.height=256;f(c.getContext('2d'));return c.toDataURL()};
 let seed=1234;const rnd=()=>(seed=(seed*1664525+1013904223)>>>0)/4294967296;
 const PROC={
@@ -272,6 +275,29 @@ const PROC={
  Grid:g=>{g.fillStyle='#1c3c5a';g.fillRect(0,0,256,256);g.strokeStyle='#6fc3ff';g.lineWidth=2;for(let i=0;i<=256;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,256);g.moveTo(0,i);g.lineTo(256,i);g.stroke()}}
 };
 Object.entries(PROC).forEach(([k,f])=>addLib(k,mk(f),true));
+// ---- extra textures: every pattern in every colour, made on the phone (nothing to download) ----
+const TX_COL={red:[5,55,40],orange:[26,70,48],yellow:[46,70,55],green:[105,40,35],blue:[212,55,42],purple:[275,40,42],brown:[25,45,30],grey:[220,6,50],white:[40,15,82]};
+const TX_PAT={
+ brick:(g,c,r)=>{g.fillStyle=c(28);g.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=-1;x<4;x++){g.fillStyle=c(r()*10-5);g.fillRect(x*64+(y%2)*32+2,y*32+2,60,28)}},
+ planks:(g,c,r)=>{for(let x=0;x<8;x++){g.fillStyle=c(r()*14-7);g.fillRect(x*32,0,32,256);g.fillStyle=c(-18);g.fillRect(x*32,0,2,256);g.fillRect(x*32,(r()*8|0)*32,32,2);for(let i=0;i<9;i++){g.fillStyle=c(-10);g.fillRect(x*32+4+r()*24,r()*200,1,20+r()*36)}}},
+ tile:(g,c,r)=>{g.fillStyle=c(25);g.fillRect(0,0,256,256);for(let y=0;y<4;y++)for(let x=0;x<4;x++){g.fillStyle=c(r()*8-4);g.fillRect(x*64+2,y*64+2,60,60)}},
+ checker:(g,c)=>{for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=c((x+y)%2?-12:14);g.fillRect(x*32,y*32,32,32)}},
+ rough:(g,c,r)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);for(let i=0;i<3500;i++){g.fillStyle=c(r()*30-15);g.fillRect(r()*253,r()*253,3,3)}},
+ stone:(g,c,r)=>{g.fillStyle=c(-22);g.fillRect(0,0,256,256);for(let y=0;y<6;y++){const h=256/6;let x=0;while(x<256){let w=30+r()*50|0;if(256-x-w<30)w=256-x;g.fillStyle=c(r()*18-9);g.beginPath();g.roundRect(x+2,y*h+2,w-4,h-4,10);g.fill();x+=w}}},
+ metal:(g,c,r)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);for(let i=0;i<500;i++){g.fillStyle=c(r()*24-12);g.fillRect(0,r()*255,256,1)}},
+ plate:(g,c)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.save();g.translate(x*32+16,y*32+16);g.rotate((x+y)%2?.78:-.78);g.fillStyle=c(20);g.fillRect(-11,-3,22,6);g.restore()}},
+ panel:(g,c)=>{for(let y=0;y<2;y++)for(let x=0;x<2;x++){const X=x*128,Y=y*128;g.fillStyle=c(-18);g.fillRect(X,Y,128,128);g.fillStyle=c(2);g.fillRect(X+4,Y+4,120,120);g.fillStyle=c(22);for(const a of[12,110])for(const d of[12,110])g.fillRect(X+a,Y+d,6,6)}},
+ stripes:(g,c)=>{for(let i=0;i<8;i++){g.fillStyle=c(i%2?-14:12);g.fillRect(i*32,0,32,256)}},
+ roof:(g,c,r)=>{g.fillStyle=c(-20);g.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=-1;x<8;x++){g.fillStyle=c(r()*12-6);g.beginPath();g.roundRect(x*32+(y%2)*16+1,y*32,30,30,[0,0,15,15]);g.fill()}},
+ fabric:(g,c)=>{for(let y=0;y<32;y++)for(let x=0;x<32;x++){g.fillStyle=c((x+y)%2?-7:7);g.fillRect(x*8,y*8,8,8);g.fillStyle=c(-14);(x+y)%2?g.fillRect(x*8+3,y*8,1,8):g.fillRect(x*8,y*8+3,8,1)}},
+ hex:(g,c)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);g.strokeStyle=c(-22);g.lineWidth=3;const h=256/6;for(let y=-1;y<=6;y++)for(let x=-1;x<=8;x++){const X=x*32+(y&1)*16,Y=y*h;g.beginPath();g.moveTo(X,Y);g.lineTo(X+16,Y+h/3);g.lineTo(X+16,Y+h);g.moveTo(X,Y);g.lineTo(X-16,Y+h/3);g.stroke()}}
+};
+const TX_ALL={};
+for(const[pn,fn]of Object.entries(TX_PAT))for(const[cn,[h,s,l]]of Object.entries(TX_COL))
+  TX_ALL[pn+"-"+cn]=(g,r)=>fn(g,d=>`hsl(${h},${s}%,${Math.max(5,Math.min(95,l+d))}%)`,r);
+const txCanvas=(n,size)=>{seed=1234;const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');x.scale(size/256,size/256);TX_ALL[n](x,rnd);return c.toDataURL()};
+for(const n of Object.keys(TX_ALL)){lib.push({name:n,thumb:txCanvas(n,64),proc:true,get url(){return this.full||(this.full=txCanvas(n,256))}})}
+addLib.draw();
 $('file').onchange=e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;
  const done=busy(files.length>1?'Reading images…':'Reading image…');let left=files.length;const fin=()=>{if(--left<=0)done()};
  files.forEach(f=>{const r=new FileReader();r.onload=()=>{addLib(f.name,r.result);fin()};r.onerror=()=>{toast('Could not read '+f.name);fin()};r.readAsDataURL(f)})};
@@ -281,7 +307,7 @@ $('lib').onclick=e=>{const b=e.target.closest('.th');if(!b)return;if(!sel.length
   left++;const t=new B.Texture(url,scene,undefined,undefined,undefined,fin,fin);t.metadata={name:L.name,proc:!!L.proc};t.uScale=+$('tu').value;t.vScale=+$('tv').value;mat.diffuseTexture=t;mat.diffuseColor=new C3(1,1,1)});fin();refresh()};
 $('tu').oninput=$('tv').oninput=()=>selMeshes().forEach(m=>{const t=m.material&&m.material.diffuseTexture;if(t){t.uScale=+$('tu').value;t.vScale=+$('tv').value}});
 $('rmTex').onclick=()=>{eachMat(m=>{if(m.diffuseTexture){m.diffuseTexture.dispose();m.diffuseTexture=null}})};
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));$('shapes').hidden=b.dataset.t!=='shapes';$('tex').hidden=b.dataset.t!=='tex'});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));$('shapes').hidden=b.dataset.t!=='shapes';$('tex').hidden=b.dataset.t!=='tex';$('others').hidden=b.dataset.t!=='others'});
 
 /* ---------- export to the game ---------- */
 const BASE={Cube:[2,2,2],Sphere:[2,2,2],Cylinder:[2,2,2],Cone:[2,2,2],Pyramid:[2.8,2,2.8],Capsule:[1.2,3,1.2],Torus:[2,0.6,2],Plane:[4,0.001,4],Prism:[2,2,2],Hexagon:[2,1,2],Dome:[2,1,2],Disc:[2,0.001,2],Icosphere:[2,2,2],Knot:[2,2,2],Stairs:[2,2,2]};
@@ -302,6 +328,35 @@ let warned=false;
 $('bDone').onclick=()=>{const done=busy('Sending to the world…');setTimeout(()=>{try{const pieces=exportPieces();const lost=pieces.filter(p=>p.texLost).length;
  if(lost&&!warned){warned=true;return toast(lost+' piece(s) use an image from your device, which cannot be placed in the world. Use a built-in texture or paste a hosted link in the URL box. Press Done again to place them without it.',7000)}
 console.log('[FORGE] Done, sending',pieces.length,'pieces',window.parent===window?'(not inside the game)':'(inside the game)');window.parent.postMessage({type:'forge-done',pieces},'*')}catch(err){console.error(err);toast('Could not send the build. Try again.')}finally{done()}},50)};
+$('bHide').onclick=()=>{const on=document.body.classList.toggle('full');$('bHide').textContent=on?'Show':'Hide';scrollTo(0,0);engine.resize()};
+document.querySelectorAll('#fh .m').forEach(b=>b.onclick=()=>$(b.dataset.b).click());
+/* ---------- hosted models (the game sends the list) ---------- */
+let models=[];
+function setModels(list){models=list;list.forEach(d=>{const k='model:'+d.id;BASE[k]=d.size;SH[k]=['',()=>MB.CreateBox(d.name,{width:d.size[0],height:d.size[1],depth:d.size[2]})]});
+ $('others').innerHTML=list.map(d=>`<button class="sh" data-m="${d.id}"><img src="${d.thumb}" alt="" width="40" height="40">${d.name}</button>`).join('')}
+$('others').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=add('model:'+b.dataset.m);m.material.diffuseColor=B.Color3.FromHexString('#5a9a5a');m.material.alpha=.6};
+addEventListener('message',e=>{if(e.data&&e.data.type==='forge-models')setModels(e.data.models)});
+
+/* ---------- autosave ---------- */
+const KEY='forge_autosave';let last='',ready=false;
+const arr=v=>v?v.asArray():null;
+function pack(n){const o={n:n.name,p:arr(n.position),r:arr(n.rotation),q:arr(n.rotationQuaternion),s:arr(n.scaling)};
+ if(isGroup(n))o.kids=n.getChildren(c=>c.metadata&&c.metadata.obj,true).map(pack);
+ else{o.k=n.metadata.shape;const m=n.material,t=m.diffuseTexture,md=t&&t.metadata;o.c=m.diffuseColor.toHexString();o.a=m.alpha;o.w=m.wireframe;
+  if(t)o.t={name:md&&md.name,proc:md&&md.proc,url:md&&md.proc?null:(t.url||t.name),u:t.uScale,v:t.vScale}}
+ return o}
+function unpack(o,parent){let n;
+ if(o.kids){n=new B.TransformNode(o.n,scene);tag(n)}
+ else{n=SH[o.k][1]();n.name=o.n;tag(n);n.metadata.shape=o.k;const m=n.material=newMat(o.n+'M',o.c.slice(0,7));m.alpha=o.a;m.wireframe=o.w;
+  if(o.t){const L=o.t.proc&&lib.find(x=>x.name===o.t.name),url=L?L.url:o.t.url;if(url){const t=new B.Texture(url,scene);t.metadata={name:o.t.name,proc:!!o.t.proc};t.uScale=o.t.u;t.vScale=o.t.v;m.diffuseTexture=t}}}
+ n.parent=parent;n.position=V3.FromArray(o.p);n.rotation=V3.FromArray(o.r);if(o.q)n.rotationQuaternion=B.Quaternion.FromArray(o.q);n.scaling=V3.FromArray(o.s);
+ if(o.kids)o.kids.forEach(c=>unpack(c,n));return n}
+function save(){if(!ready)return;try{const s=JSON.stringify({count,models,items:roots().map(pack)});if(s!==last){localStorage.setItem(KEY,s);last=s}return true}catch(e){console.warn('[FORGE] autosave failed',e);return false}}
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d){setModels(d.models||[]);d.items.forEach(o=>unpack(o,null));count=d.count;refresh()}ready=true}
+catch(e){console.warn('[FORGE] restore failed',e);toast('Could not restore your last work')}
+setInterval(save,2000);addEventListener('pagehide',save);
+$('bReload').onclick=()=>{if(save()||confirm('Could not save your work. Reload anyway?'))location.reload()};
+window.parent.postMessage({type:'forge-ready'},'*');
 $('bExit').onclick=()=>window.parent.postMessage({type:'forge-exit'},'*');
 $('turlAdd').onclick=()=>{const u=$('turl').value.trim();if(!/^https?:\/\//.test(u))return toast('Paste an https link');
  const done=busy('Checking link…'),im=new Image();

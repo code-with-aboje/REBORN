@@ -15,9 +15,9 @@ import * as Mud from "./mud.js";
 import { ASSET_BASE } from "./config.js";
 // ---- numbers you can change ----
 const ROT_STEP = Math.PI / 12;     // rotate in steps of 15 degrees
-const SCALE_MIN = 0.5;             // smallest size on any side
+const SCALE_MIN = 0.0001;          // smallest size on any side
 const SCALE_MAX = 2;               // biggest size on any side
-const SCALE_STEP = 0.05;           // scale moves in steps of this much
+const SCALE_STEP = 0.0001;          // scale moves in steps of this much
 const GIZMO_SIZE = 2;            // bigger arrows are easier to grab with a finger
 const PLACE_DISTANCE = 3;          // new pieces appear this far in front of her (meters)
 const SAVE_KEY = "reborn_build";
@@ -153,6 +153,28 @@ const PROC_TEX ={
  Concrete:g=>{for(let i=0;i<6000;i++){const v=110+procRnd()*70|0;g.fillStyle=`rgb(${v},${v},${v+4})`;g.fillRect(procRnd()*256,procRnd()*256,3,3)}},
  Grid:g=>{g.fillStyle='#1c3c5a';g.fillRect(0,0,256,256);g.strokeStyle='#6fc3ff';g.lineWidth=2;for(let i=0;i<=256;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,256);g.moveTo(0,i);g.lineTo(256,i);g.stroke()}}
 };
+// ---- extra textures: every pattern in every colour, made on the phone (nothing to download) ----
+const TX_COL={red:[5,55,40],orange:[26,70,48],yellow:[46,70,55],green:[105,40,35],blue:[212,55,42],purple:[275,40,42],brown:[25,45,30],grey:[220,6,50],white:[40,15,82]};
+const TX_PAT={
+ brick:(g,c,r)=>{g.fillStyle=c(28);g.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=-1;x<4;x++){g.fillStyle=c(r()*10-5);g.fillRect(x*64+(y%2)*32+2,y*32+2,60,28)}},
+ planks:(g,c,r)=>{for(let x=0;x<8;x++){g.fillStyle=c(r()*14-7);g.fillRect(x*32,0,32,256);g.fillStyle=c(-18);g.fillRect(x*32,0,2,256);g.fillRect(x*32,(r()*8|0)*32,32,2);for(let i=0;i<9;i++){g.fillStyle=c(-10);g.fillRect(x*32+4+r()*24,r()*200,1,20+r()*36)}}},
+ tile:(g,c,r)=>{g.fillStyle=c(25);g.fillRect(0,0,256,256);for(let y=0;y<4;y++)for(let x=0;x<4;x++){g.fillStyle=c(r()*8-4);g.fillRect(x*64+2,y*64+2,60,60)}},
+ checker:(g,c)=>{for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.fillStyle=c((x+y)%2?-12:14);g.fillRect(x*32,y*32,32,32)}},
+ rough:(g,c,r)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);for(let i=0;i<3500;i++){g.fillStyle=c(r()*30-15);g.fillRect(r()*253,r()*253,3,3)}},
+ stone:(g,c,r)=>{g.fillStyle=c(-22);g.fillRect(0,0,256,256);for(let y=0;y<6;y++){const h=256/6;let x=0;while(x<256){let w=30+r()*50|0;if(256-x-w<30)w=256-x;g.fillStyle=c(r()*18-9);g.beginPath();g.roundRect(x+2,y*h+2,w-4,h-4,10);g.fill();x+=w}}},
+ metal:(g,c,r)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);for(let i=0;i<500;i++){g.fillStyle=c(r()*24-12);g.fillRect(0,r()*255,256,1)}},
+ plate:(g,c)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=0;x<8;x++){g.save();g.translate(x*32+16,y*32+16);g.rotate((x+y)%2?.78:-.78);g.fillStyle=c(20);g.fillRect(-11,-3,22,6);g.restore()}},
+ panel:(g,c)=>{for(let y=0;y<2;y++)for(let x=0;x<2;x++){const X=x*128,Y=y*128;g.fillStyle=c(-18);g.fillRect(X,Y,128,128);g.fillStyle=c(2);g.fillRect(X+4,Y+4,120,120);g.fillStyle=c(22);for(const a of[12,110])for(const d of[12,110])g.fillRect(X+a,Y+d,6,6)}},
+ stripes:(g,c)=>{for(let i=0;i<8;i++){g.fillStyle=c(i%2?-14:12);g.fillRect(i*32,0,32,256)}},
+ roof:(g,c,r)=>{g.fillStyle=c(-20);g.fillRect(0,0,256,256);for(let y=0;y<8;y++)for(let x=-1;x<8;x++){g.fillStyle=c(r()*12-6);g.beginPath();g.roundRect(x*32+(y%2)*16+1,y*32,30,30,[0,0,15,15]);g.fill()}},
+ fabric:(g,c)=>{for(let y=0;y<32;y++)for(let x=0;x<32;x++){g.fillStyle=c((x+y)%2?-7:7);g.fillRect(x*8,y*8,8,8);g.fillStyle=c(-14);(x+y)%2?g.fillRect(x*8+3,y*8,1,8):g.fillRect(x*8,y*8+3,8,1)}},
+ hex:(g,c)=>{g.fillStyle=c(0);g.fillRect(0,0,256,256);g.strokeStyle=c(-22);g.lineWidth=3;const h=256/6;for(let y=-1;y<=6;y++)for(let x=-1;x<=8;x++){const X=x*32+(y&1)*16,Y=y*h;g.beginPath();g.moveTo(X,Y);g.lineTo(X+16,Y+h/3);g.lineTo(X+16,Y+h);g.moveTo(X,Y);g.lineTo(X-16,Y+h/3);g.stroke()}}
+};
+const TX_ALL={};
+for(const[pn,fn]of Object.entries(TX_PAT))for(const[cn,[h,s,l]]of Object.entries(TX_COL))
+  TX_ALL[pn+"-"+cn]=(g,r)=>fn(g,d=>`hsl(${h},${s}%,${Math.max(5,Math.min(95,l+d))}%)`,r);
+for (const [k, f] of Object.entries(TX_ALL)) PROC_TEX[k] = ctx => f(ctx, procRnd);
+
 function procTexture(name) {
   const fn = PROC_TEX[name];
   if (!fn) return null;
@@ -1670,7 +1692,7 @@ function updateFoot() {
     const m = editing.proxy;
     footName.textContent = types[tkey(editing.piece)].def.name;
     footPos.textContent = "X " + m.position.x.toFixed(1) + " · Y " + m.position.y.toFixed(1) + " · Z " + m.position.z.toFixed(1);
-    footScl.textContent = "SCALE " + m.scaling.x.toFixed(2) + " x " + m.scaling.y.toFixed(2) + " x " + m.scaling.z.toFixed(2);
+    footScl.textContent = "SCALE " + +m.scaling.x.toFixed(4) + " x " + +m.scaling.y.toFixed(4) + " x " + +m.scaling.z.toFixed(4);
   } else {
     footName.textContent = "NOTHING SELECTED";
     footPos.textContent = "";
@@ -1812,7 +1834,7 @@ function placeFromForge(list) {
   const groups = new Map();
   for (const o of list) {
     const gameShape = FORGE_TO_GAME[o.shape];
-    const id = gameShape ? "shape_" + gameShape : null;
+    const id = gameShape ? "shape_" + gameShape : String(o.shape).startsWith("model:") ? o.shape.slice(6) : null;
     if (!id || !types[id] || !Array.isArray(o.pos) || !Array.isArray(o.scale) || !Array.isArray(o.base)) { console.log('[LAB] skipped', o.shape, id, !!types[id]); skipped++; continue; }
     const size = types[id].def.size;
     const p = {
@@ -1848,6 +1870,7 @@ function setupForge() {
     if (!forgeFrame || e.source !== forgeFrame.contentWindow) return;
     console.log('[LAB] message from editor', e.data && e.data.type);
     const d = e.data || {};
+    if (d.type === "forge-ready") forgeFrame.contentWindow.postMessage({ type: "forge-models", models: CATALOG.filter(x => x.model).map(x => ({ id: x.id, name: x.name, size: x.size, thumb: x.thumb })) }, "*");
     if (d.type === "forge-done") {
       // DONE: the pieces go into the world, the editor closes, and BUILD stays on so the bottom bar can move them
       placeFromForge(Array.isArray(d.pieces) ? d.pieces : []);
