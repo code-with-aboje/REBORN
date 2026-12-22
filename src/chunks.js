@@ -4,8 +4,8 @@
 // startChunks() returns a function that stops it (used when she changes zone).
 
 // ---- numbers you can change ----
-const VIEW_RADIUS = 3;        // tiles kept around her: 3 means 7 x 7 tiles. Use 2 for weak phones
-const TILES_PER_FRAME = 2;    // how many tiles to add per frame (lower = smoother on phones)
+const VIEW_RADIUS = 2;        // tiles kept around her: 3 means 7 x 7 tiles. Use 2 for weak phones
+const TILES_PER_FRAME = 1;    // how many tiles to add per frame (lower = smoother on phones)
 // --------------------------------
 
 // scene: your scene

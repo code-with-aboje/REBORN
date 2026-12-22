@@ -5,8 +5,6 @@ import fs from "fs";
 import { timingSafeEqual } from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { createPaystack } from "./paystack-server.js";
-import { createBots } from "./bots.js";                    // Planet Doom bots
-import { sample as biomeSample } from "../src/biome.js";   // the SAME ground-height maths the game uses (pure maths, no Babylon)
 
 // the SECRET service_role key lives only here, in .env on your computer. Never put it in public/
 if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -262,7 +260,7 @@ const httpServer = http.createServer(async (req, res) => {
     const ok = want && got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
     if (!ok) { res.writeHead(401); return res.end(); }
     let connected = 0, loggedIn = 0;
-    for (const s of wss.clients) { if (s.readyState === 1 && !s.isBot) { connected++; if (s.authId) loggedIn++; } }
+    for (const s of wss.clients) { if (s.readyState === 1) { connected++; if (s.authId) loggedIn++; } }
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ connected, loggedIn }));
   }
@@ -1153,15 +1151,13 @@ function pickDoomSpawn(victim, died) {
 function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   if (victim.hp <= 0) return;
   victim.hp = Math.max(0, victim.hp - dmg);
-  if (victim.isBot && killer !== victim) victim.lastAttacker = killer.id;   // a bot turns on whoever shot him (player or bot)
   broadcast({ type: "hit", id: victim.id, by: killer.id, hp: victim.hp, maxHp: victim.maxHp, dmg, kind, zone }, null, victim.world);   // dmg + kind let clients show the number and effect
   if (victim.hp > 0) return;
 
-  const counts = !victim.isBot || BOT_KILLS_COUNT;   // killing a bot only gives score / rank / Doom Credits if BOT_KILLS_COUNT is true
   let rpBefore = killer.rp || 0;
-  if (killer !== victim && (killer.uid || killer.isBot) && killer.world === DOOM_WORLD && counts) {
-    killer.score = (killer.score || 0) + SCORE_PER_KILL;           // players AND bots get board score
-    if (killer.uid) {                                              // a bot has no profile, so no saved rank or clan kills
+  if (killer !== victim && killer.uid && killer.world === DOOM_WORLD) {
+    killer.score = (killer.score || 0) + SCORE_PER_KILL;
+    if (killer.uid) {
       rpBefore = killer.rp || 0;
       award(killer, { kills: 1 });                                 // +1 lifetime kill, +RP
       killer.clanKills = (killer.clanKills || 0) + 1;              // +1 kill for his clan (saved with the rank, see saveRank)
@@ -1177,7 +1173,7 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   const firstBlood = announceKill(victim, killer, kind, zone);
   if (killer !== victim) send(killer, { type: "kill_reward", name: victim.name, rp: Math.max(0, (killer.rp || 0) - rpBefore),
                                          firstBlood: !!firstBlood, streak: killer.streak, headshot: kind === "bullet" && zone === "head" });
-  if (killer !== victim) for (const c of wss.clients) {   // spectators watching the killer (a bot, say) get the kill banner too
+  if (killer !== victim) for (const c of wss.clients) {   // spectators watching the killer get the kill banner too
     if (c.spectating && c.watching === killer.id && c.readyState === 1)
       send(c, { type: "kill_reward", name: victim.name, rp: 0, firstBlood: !!firstBlood, streak: killer.streak, headshot: kind === "bullet" && zone === "head" });
   }
@@ -1187,13 +1183,12 @@ function damage(victim, killer, dmg, kind = "bullet", zone = "chest") {
   victim.pendingDc = 0;
   announceCarry(victim);                     // his bounty tag disappears
   // the kill reward goes into the pile too: nothing is carried until someone picks the pile up
-  const reward = (killer.uid || killer.isBot) && counts ? DC_PER_KILL : 0;
+  const reward = killer.uid ? DC_PER_KILL : 0;
   dropLoot(victim, killer, carried + reward);
   victim.corpse = true;                      // his moves are ignored until his game says it has respawned
   victim.diedAt = victim.pos;
   victim.pos = null;
   victim.lastState = null;
-  if (victim.isBot) return;                  // bots.js brings him back after a few seconds (no spectating, no revive)
   // Planet Doom: stay dead and watch the killer until he presses REVIVE. Anywhere else: back at once
   if (victim.world === DOOM_WORLD) startSpectating(victim, killer);
   else revive(victim);
@@ -1266,7 +1261,7 @@ let boardLast = "";
 function boardMsg() {
   const list = [];
   for (const c of wss.clients) {
-    if (c.readyState !== 1 || c.world !== DOOM_WORLD || (!c.uid && !c.isBot) || c.hidden) continue;   // logged-in players AND bots who are in Doom
+    if (c.readyState !== 1 || c.world !== DOOM_WORLD || !c.uid) continue;   // logged-in players who are in Doom
     if (c.tunnelUntil && Date.now() < c.tunnelUntil) continue;             // still in the tunnel: not in Doom yet
     list.push({ id: c.id, name: c.name, score: Math.round((c.score || 0) / SCORE_PER_KILL) });   // the board shows KILLS (2 kills = 2), not score points
   }
@@ -1381,7 +1376,7 @@ setInterval(() => {
     let best = null, bestD = PICKUP_R;
     for (const p of wss.clients) {
       if (p.readyState !== 1 || !p.pos || p.hp <= 0) continue;
-      if (!p.uid && !p.isBot) continue;                                    // only logged-in players can collect saved coins
+      if (!p.uid) continue;                                    // only logged-in players can collect saved coins
       if (p.world !== pile.world) continue;                    // must be in the same world as the pile
       if (p.lootBlock && now < p.lootBlock) continue;          // just respawned: can't loot
       if (age < KILLER_LOCK && p.id !== pile.killer) continue;
@@ -1508,15 +1503,7 @@ function overLimit(socket, key, max) {
   return w.n > max;
 }
 
-// ---------------------------------------------------------------
-//  BOTS (Planet Doom): see bots.js. Each bot is a fake socket inside wss.clients, so every loop above treats him as a player.
-// ---------------------------------------------------------------
-const BOT_COUNT = 10;
-const BOT_DAMAGE_SCALE = 0.4;      // bot bullets do this much of a player bullet (bots hit often, so keep it below 1)
-const BOT_KILLS_COUNT = true;      // true = bots are treated like players: killing one gives score, rank points, kills and Doom Credits. false = no rewards (stops farming)
-const botGround = { w: 0, h: 0 };
-
-// one bullet from `shooter` along ray (o, d): finds who it hits and calls damage(). Players and bots both use this.
+// one bullet from `shooter` along ray (o, d): finds who it hits and calls damage(). 
 function shootFrom(shooter, o, d, dist) {
   bulletContacts(shooter, o, d, dist);                                 // anyone it hits or passes close to hears "contact with enemy"
   let best = null, bestT = Infinity, bestZone = "chest";
@@ -1530,72 +1517,9 @@ function shootFrom(shooter, o, d, dist) {
   if (best) {
     // zone (head / chest / legs), strength of the shooter and defense of the victim change the damage
     let dmg = Math.max(1, Math.round(DAMAGE * ZONE_MULT[bestZone] * dealtMult(shooter) * armorMult(best)));
-    if (shooter.isBot) dmg = Math.max(1, Math.round(dmg * BOT_DAMAGE_SCALE));
     damage(best, shooter, dmg, "bullet", bestZone);
   }
 }
-
-const bots = createBots({
-  count: BOT_COUNT,
-  weapon: () => {   // the gun every bot carries: the one a real player in Doom has equipped, or BOT_WEAPON from .env / Railway
-    for (const c of wss.clients) {
-      if (c.isBot || c.world !== DOOM_WORLD || !c.lastState) continue;
-      const w = c.lastState.weapon;
-      if (typeof w === "string" && w) return w;
-    }
-    return process.env.BOT_WEAPON || "models/weapons/gun_optimized.glb";   // backup gun (same file as GUN_URL in config.js). BOT_WEAPON in Railway can override it
-  },
-  groundY: (x, z) => biomeSample(x, z, botGround).h,
-  players: () => {   // the living real players in Planet Doom
-    const list = [];
-    for (const c of wss.clients) {
-      if (c.isBot || c.readyState !== 1 || c.world !== DOOM_WORLD || !c.pos || c.hp <= 0 || c.corpse) continue;
-      if (c.tunnelUntil && Date.now() < c.tunnelUntil) continue;   // still in the wormhole
-      const ls = c.lastState || {};   // his body shape, so bots aim at his chest even when he slides or crouches
-      list.push({ id: c.id, x: c.pos.x, y: c.pos.y, z: c.pos.z,
-                  st: ls.sliding || ls.stance === "crouch" ? "crouch" : ls.stance === "lay" ? "lay" : "stand" });
-    }
-    return list;
-  },
-  spectators: () => {   // dead players watching in Doom: the bots keep fighting around where they died
-    const list = [];
-    for (const c of wss.clients) {
-      if (c.isBot || c.readyState !== 1 || c.world !== DOOM_WORLD || !(c.spectating || c.corpse)) continue;   // watching, or just revived and waiting for his game to say "alive"
-      const at = c.diedAt || (byId.get(c.watching) || {}).pos;
-      if (at) list.push({ id: c.id, x: at.x, y: at.y, z: at.z });
-    }
-    return list;
-  },
-  register: bot => {   // a bot gets an id and joins the player list, like a socket that just connected
-    bot.id = nextId++;
-    applyStats(bot);
-    bot.hp = bot.maxHp;
-    byId.set(bot.id, bot);
-    wss.clients.add(bot);
-  },
-  shoot: (bot, o, d, dist) => shootFrom(bot, o, d, dist),
-  piles: () => {   // piles with Doom Credits in them: bots walk to them and pick them up like players do
-    const list = [];
-    for (const p of piles.values()) if (p.world === DOOM_WORLD && p.dc > 0) list.push({ x: p.x, z: p.z, victim: p.victim });
-    return list;
-  },
-  onRespawn: bot => {
-    bot.lootBlock = Date.now() + 3000;   // like a player who just respawned: can't loot for 3 s
-    broadcast({ type: "respawn", id: bot.id }, null, DOOM_WORLD);
-    broadcast({ type: "blink", id: bot.id, ms: BLINK_MS }, null, DOOM_WORLD);
-  }
-});
-let botsAt = Date.now();
-setInterval(() => {
-  const now = Date.now();
-  const dt = Math.min(0.1, (now - botsAt) / 1000);   // real time since the last tick (a lag spike never makes them teleport)
-  botsAt = now;
-  try { bots.tick(dt); } catch (e) { console.log("bots tick failed:", e); }
-  const here = bots.list().filter(b => b.pos).length;
-  if (here !== botsShown) { botsShown = here; boardDirty = true; console.log("bots in Planet Doom:", here); }   // tells you when they appear / vanish
-}, 50);
-let botsShown = 0;
-console.log("bots ready: up to " + BOT_COUNT + " bots will appear when a player is in Planet Doom");
 
 wss.on("connection", (socket) => {
   socket.id = nextId++;

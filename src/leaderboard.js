@@ -19,14 +19,14 @@ const BOARD_H = BOARD_W / 2;
 const DIST = 800;            // distance of the board dome (must stay under the sky dome radius of 1400)
 const FLOAT = 4;             // gentle up and down float (0 = still)
 const BG_ALPHA = 0.7;        // 1 = solid black board, lower = more of the sky shows through behind it
-const TEX_W = 2048;          // texture sharpness (keep 2 : 1). 2048 x 1024 is crisp, 1024 x 512 is lighter on phones
+const TEX_W = 1024;          // texture sharpness (keep 2 : 1). 2048 x 1024 is crisp, 1024 x 512 is lighter on phones
 const TEX_H = TEX_W / 2;
 const BRIGHT = 1.2;          // 1 = texture as drawn, higher = brighter
 const FLIP = true;           // mirror the picture when the game is right-handed. If the words look backwards, set false
 const ROWS = 10;             // top 10 (5 on the left, 5 on the right)
 const SLIDE_SPEED = 9;       // how fast rows slide into their new rank
 const COUNT_SPEED = 8;       // how fast scores count up
-const REDRAW_FPS = 30;       // texture redraws per second while something is moving
+const REDRAW_FPS = 10;       // texture redraws per second while something is moving
 // --------------------------------
 
 // layout inside the texture (pixels for a 800 high texture. Everything scales with `u`)

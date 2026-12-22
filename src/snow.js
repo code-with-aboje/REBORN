@@ -17,8 +17,8 @@ const TREE_RADIUS = 65;                   // trees are not drawn beyond this (me
 const TREE_FADE = 50;                     // ...and start shrinking away here
 const TREE_CELL = coarse ? 28 : 26;       // one tree per square of this size (meters). Bigger = fewer, more spread out
 const TREE_SKIP = 0.35;                   // chance (0 to 1) that a square gets no tree at all, so it is not a perfect grid
-const SNOW_CAP = coarse ? 700 : 1000;        // snowfall particles at most
-const SNOW_SPAN = coarse ? 24 : 36;       // how wide the snowfall box around the camera is
+const SNOW_CAP = coarse ? 300 : 1000;        // snowfall particles at most
+const SNOW_SPAN = coarse ? 18 : 36;       // how wide the snowfall box around the camera is
 // --------------------------------
 
 const G = 11;                // vertices per tile side: 20 m tile, one vertex every 2 meters (21 = every meter, 4x the triangles)
