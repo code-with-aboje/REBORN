@@ -1712,7 +1712,7 @@ wss.on("connection", (socket) => {
       broadcast({ type: "portal_open", id: socket.id, ...socket.portal }, socket, socket.world);
     }
     if (msg.type === "emote" && typeof msg.model === "string" &&
-        msg.model.startsWith("https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/")) {
+        (msg.model.startsWith("https://assets.reborn.name.ng/") || msg.model.startsWith("https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/"))) {   // new address, and the old one (links saved in the database)
       broadcast({ type: "emote", id: socket.id, model: msg.model.slice(0, 300) }, socket, socket.world);
     }
     if (msg.type === "portal_close" && socket.portal) {

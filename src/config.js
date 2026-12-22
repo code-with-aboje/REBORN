@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------
 //  SETTINGS: change numbers here, nothing else needs touching
-export const ASSET_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
+export const ASSET_BASE = "https://assets.reborn.name.ng/";
 // export const MAP_URL = ASSET_BASE + "models/buildings/ground_tile.glb";
 
 export const TILE_SIZE = 20;
@@ -38,7 +38,7 @@ export const ANIMS = {
 
   // rifle set (used while the gun is in her hand). Change the names to your real files.
   rifleIdle:        "rifleIdle.glb",
-  rifleWalk:        "rifleWalk.glb",
+  rifleWalk:        "rifle_walk.glb" //"rifleWalk.glb",
   rifleRun:         "rifleRun.glb",
   rifleJump:        "rifleJump.glb",
   rifleStrafeLeft:  "rifleStrafeLeft.glb",

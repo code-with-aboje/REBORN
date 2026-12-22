@@ -13,7 +13,7 @@ import "@babylonjs/loaders/glTF";
 import { CHARACTER_URL, ANIM_DIR, ANIMS, PLAYER_HEIGHT, K, JUMP_SPEED, GRAVITY, SLIDE_SPEED, SLIDE_TIME, GUN_SCALE } from "./config.js";
 
 // remote players send the weapon as a short path; it is loaded from this R2 address only
-const WEAPON_BASE = (window.ASSET_BASE || "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/").replace(/\/+$/, "") + "/";
+const WEAPON_BASE = (window.ASSET_BASE || "https://assets.reborn.name.ng/").replace(/\/+$/, "") + "/";
 
 // GUN PLACEMENT: null = use the file's own placement.
 // Press T in the game, adjust the sliders, press COPY, then paste the result over this line.

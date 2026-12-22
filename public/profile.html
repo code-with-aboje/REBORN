@@ -490,7 +490,7 @@ var WEAPON_TYPES = [
   {id:"shotgun", n:"Shotguns"},
   {id:"pistol",  n:"Pistols"}
 ];
-var ASSET_BASE = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/";
+var ASSET_BASE = "https://assets.reborn.name.ng/";
 function assetUrl(p){ if(!p) return ""; return /^(https?:|data:|blob:|\/\/)/i.test(p) ? p : ASSET_BASE + String(p).replace(/^\/+/, ""); }
 // null = not loaded yet (the page shows loading skeletons). [] = loaded, nothing there (the page shows NOT AVAILABLE).
 var ITEMS = {
@@ -787,9 +787,9 @@ function lbRow(kind, it, rank, isMe){
 // Emote preview (Babylon.js). Uses the SAME method as player.js: the character GLB is loaded once and each
 // emote GLB (animation only) is retargeted onto its bones by name.
 // Put your CHARACTER_URL from config.js here (full https URL, or the path inside your R2 bucket).
-var CHAR_MODEL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/models/male/manikin_tiny.glb";
+var CHAR_MODEL = "https://assets.reborn.name.ng/models/male/man_optimized.glb";
 // Path (or full URL) of your idle animation GLB in R2, e.g. "animations/idle.glb". Leave empty for no idle.
-var IDLE_URL = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/animations/idle2.glb";
+var IDLE_URL = "https://assets.reborn.name.ng/animations/idle2.glb";
 (function(){
   var BJS = "https://cdn.jsdelivr.net/npm/babylonjs@7.30.0/babylon.js";
   var LDR = "https://cdn.jsdelivr.net/npm/babylonjs-loaders@7.30.0/babylonjs.loaders.min.js";
@@ -2397,7 +2397,7 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") backOrC
 <script>
 // click sound on every tap (empty areas too) and the gift sound for rewards. Files are in R2, folder sounds/sfx/
 (function(){
-  var DIR = "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/sounds/sfx/";
+  var DIR = "https://assets.reborn.name.ng/sounds/sfx/";
   var AC = window.AudioContext || window.webkitAudioContext;
   if(!AC) return;
   var ac = new AC(), buf = {}, down = null;

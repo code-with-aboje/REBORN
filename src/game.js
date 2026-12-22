@@ -1493,8 +1493,10 @@ function toggleGun() { setGunHand(!gunInHand()); }
 // hud.js sends "hud:equip" with the weapon (model path on R2). Unequip sends code null and the gun disappears.
 let wantedWeapon = "";
 function weaponPath() {
-  const base = (window.ASSET_BASE || "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/").replace(/\/+$/, "") + "/";
-  return wantedWeapon && wantedWeapon.startsWith(base) ? wantedWeapon.slice(base.length) : "";
+  const base = (window.ASSET_BASE || "https://assets.reborn.name.ng/").replace(/\/+$/, "") + "/";
+  // weapon links saved before the move still start with the old r2.dev address: accept both
+  for (const b of [base, "https://pub-7c0681a5854f4b12a0d773a3c0ad8f17.r2.dev/"]) if (wantedWeapon && wantedWeapon.startsWith(b)) return wantedWeapon.slice(b.length);
+  return "";
 }
 function applyWeapon() {
   const me = Player.getLocal();
