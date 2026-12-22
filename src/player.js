@@ -123,8 +123,9 @@ function chainQuat(n, stop) {
 }
 
 // ---- remote player smoothing ----
-const INTERP_DELAY_MS = 120;   // draw other players this far behind real time (about one packet and a bit)
-const SNAP_KEEP = 12;          // how many recent positions to remember per player
+const INTERP_DELAY_MS = 150;   // draw other players this far behind real time (about one packet and a bit)
+const MAX_GUESS_MS = 100;       // if an update is late, keep him moving for at most this long
+const SNAP_KEEP = 20;          // how many recent positions to remember per player
 
 // position at time t (ms), blended between the two packets around it.
 // past the newest packet it holds the last position (no guessing), before the oldest it shows the oldest
@@ -132,7 +133,13 @@ function sampleSnaps(snaps, t) {
   if (!snaps || !snaps.length) return null;
   const n = snaps.length;
   if (t <= snaps[0].t) return snaps[0];
-  if (t >= snaps[n - 1].t) return snaps[n - 1];
+  if (t >= snaps[n - 1].t) {
+    const a = snaps[n - 2], b = snaps[n - 1];
+    const span = a ? b.t - a.t : 0;
+    if (!b.moving || span < 10 || span > 150) return b;
+    const k = Math.min(t - b.t, MAX_GUESS_MS) / span;
+    return { x: b.x + (b.x - a.x) * k, y: b.y, z: b.z + (b.z - a.z) * k, f: b.f };
+  }
   for (let i = 0; i < n - 1; i++) {
     const a = snaps[i], b = snaps[i + 1];
     if (t >= a.t && t <= b.t) {
@@ -671,8 +678,20 @@ export class Character {
     // keep recent positions with the time they arrived; tick() draws her a little behind real time
     // so the gaps between packets are filled in with smooth movement
     if (!this.snaps) this.snaps = [];
-    this.snaps.push({ t: performance.now(), x: msg.x, y: msg.y, z: msg.z, f: msg.facing || 0 });
-    if (this.snaps.length > SNAP_KEEP) this.snaps.shift();
+    const now = performance.now();
+    let t = now;
+    if (Number.isFinite(msg.ts)) {
+      // turn his clock into mine, using the fastest delivery seen, so bunched packets keep their real spacing
+      const off = now - msg.ts;
+      if (this.clockOff === undefined || off - this.clockOff > 1000) this.clockOff = off;
+      else this.clockOff = Math.min(this.clockOff + 1, off);
+      t = msg.ts + this.clockOff;
+    }
+    let last = this.snaps[this.snaps.length - 1];
+    if (last && Math.hypot(msg.x - last.x, msg.z - last.z) > 8) { this.snaps.length = 0; last = null; }   // real teleport: don't slide
+    if (last && t - last.t > 200) this.snaps.push({ ...last, t: t - 50, moving: false });                // he was standing still: start from there
+    this.snaps.push({ t, x: msg.x, y: msg.y, z: msg.z, f: msg.facing || 0, moving: !!msg.moving });
+    while (this.snaps.length > SNAP_KEEP) this.snaps.shift();
 
     // which weapon this player has equipped (a path on R2, "" = none). Only files from our own R2 bucket are accepted.
     if (typeof msg.weapon === "string") {

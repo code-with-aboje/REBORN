@@ -920,8 +920,8 @@ setInterval(() => {
   const out = JSON.stringify({ type: "move", x: p.x, y: p.y, z: p.z, ...netState });
   if (out === lastMove) return;   // nothing changed, save bandwidth
   lastMove = out;
-  socket.send(out);
-}, 100);
+  socket.send(out.slice(0, -1) + ',"ts":' + Math.round(performance.now()) + "}");   // when it was sampled (added after the "unchanged" check)
+}, 50);
 
 
 
@@ -997,7 +997,7 @@ function updateDropFog() {
   if (!gliding) {
     // soft fade at the horizon so the ground edge blends into the sky
     scene.fogMode = Scene.FOGMODE_LINEAR;
-    scene.fogColor = FOG_COLOR;
+    scene.fogColor.copyFrom(FOG_COLOR);
     scene.fogStart = 150;
     scene.fogEnd = 450;     // under GROUND_SIZE / 2 so the edge is always hidden
     return;
