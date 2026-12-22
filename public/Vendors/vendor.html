@@ -3,16 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>REBORN Vendor</title>
+<title>REBORN Vendor Top Up</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,700;1,800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark}
+:root{color-scheme:dark;--bg:#0d0b08;--line:#2c271c;--gold:#ffd31a;--text:#f5f1e6;--dim:#a39c8a}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:#000;color:#fff;font:15px system-ui,sans-serif}
-main{max-width:400px;margin:auto;padding:24px}
-form{border:1px solid #262626;background:#0b0b0b;border-radius:10px;padding:20px;margin-bottom:16px}
-input,button{width:100%;margin-top:10px;padding:11px;font:inherit;color:#fff;background:#000;border:1px solid #333;border-radius:6px}
-button{background:#fff;color:#000;font-weight:600;cursor:pointer}button:disabled{opacity:.4}
-#msg{color:#ffc247;min-height:22px}
+body{margin:0;background:var(--bg);color:var(--text);font:500 18px 'Barlow Condensed',sans-serif}
+main{max-width:620px;margin:auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--gold);padding-bottom:12px}
+h1{margin:0;color:var(--gold);font:italic 800 40px 'Barlow Condensed',sans-serif}
+h3{font-size:20px;margin:24px 0 8px}
+input,button{font:700 18px 'Barlow Condensed',sans-serif;color:var(--text);background:#15120d;border:1px solid var(--line);padding:12px;width:100%}
+#login input,#login button{margin-top:10px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--text)}
+.pack{display:block;margin-bottom:8px;text-align:left}
+.pack[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#go,#login button{margin-top:12px;background:var(--gold);color:#000;font-size:24px}
+#log p{border-bottom:1px solid var(--line);padding:8px 0;margin:0}
+#msg{color:#ffc247}
 .pcard{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid #ffd21a;border-radius:6px}
 .pcard:empty{display:none}.pcard.bad{border-color:#ff5a4d;color:#ff5a4d}
 .pav{width:36px;height:36px;flex:none;border-radius:50%;background:#ffd21a;color:#000;display:grid;place-items:center;font-weight:700}
@@ -23,10 +32,10 @@ button{background:#fff;color:#000;font-weight:600;cursor:pointer}button:disabled
 </head>
 <body>
 <main>
-<form id="login"><h1>Vendor login</h1><input id="vid" placeholder="Vendor ID" required><input id="pw" type="password" placeholder="Password" required><button>Log in</button></form>
+<form id="login"><h1>VENDOR LOGIN</h1><input id="vid" placeholder="Vendor ID" required><input id="pw" type="password" placeholder="Password" required><button>Log in</button></form>
 <div id="app" hidden>
-<h2 id="who"></h2><h3 id="bal"></h3>
-<form id="top"><input id="uid" placeholder="Player ID" required><input id="tok" type="number" min="1" placeholder="Tokens" required><button id="go">Send tokens</button></form>
+<header><h1>VENDOR TOP UP</h1><div><span id="who"></span><br><b id="bal"></b></div></header>
+<form id="top"><h3>Player ID</h3><input id="uid" placeholder="Enter player ID" autocomplete="off" required><h3>Tokens</h3><div id="packs"></div><input id="tok" type="hidden" value="500"><button id="go">Send tokens</button></form>
 <h3>Recent top ups</h3><div id="log"></div>
 <button id="out">Log out</button>
 </div>
@@ -81,6 +90,15 @@ function show(d) {
   $("log").replaceChildren(...d.log.map((x) => Object.assign(document.createElement("p"),
     { textContent: x.tokens + " T to " + x.dest + ", " + new Date(x.at).toLocaleString() })));
 }
+function drawPacks() {
+  $("packs").replaceChildren(...[500, 1200, 3000, 7000, 15000].map((n) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "pack", textContent: n.toLocaleString() + " T" });
+    b.setAttribute("aria-pressed", String(n) === $("tok").value);
+    b.onclick = () => { $("tok").value = n; drawPacks(); };
+    return b;
+  }));
+}
+drawPacks();
 $("login").onsubmit = async (e) => {
   e.preventDefault(); $("msg").textContent = "";
   auth = { p_id: $("vid").value.trim(), p_pw: $("pw").value };

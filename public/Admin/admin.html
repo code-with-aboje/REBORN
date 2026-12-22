@@ -458,14 +458,27 @@ function creditBox(title, idLabel, action) {
 }
 
 async function drawVendors(view) {
-  view.append(el("p", "sub", "Register vendors. The password is shown only once, so copy it."));
+  view.append(el("p", "sub", "Register vendors and copy their login any time."));
   const creds = el("p", "mono"), list = el("div", "tablewrap");
   const load = async () => {
     list.replaceChildren(el("i", "wait"), "Loading vendors…");
     const rows = (await rpc("admin_vendor", { p_action: "list" })).vendors;
-    const table = el("table", "table");
-    for (const r of [{ id: "Vendor ID", name: "Name", balance: "Wallet (T)" }, ...rows]) {
-      const tr = el("tr"); tr.append(el("td", "mono", r.id), el("td", "", r.name), el("td", "", String(r.balance))); table.append(tr);
+    const table = el("table", "table"), head = el("tr");
+    for (const h of ["Vendor ID", "Name", "Wallet (T)", "Password", ""]) head.append(el("th", "", h));
+    table.append(head);
+    for (const r of rows) {
+      const tr = el("tr"), acts = el("td", "acts");
+      tr.append(el("td", "mono", r.id), el("td", "", r.name), el("td", "", fmt(r.balance)), el("td", "mono", r.password || "Not saved"));
+      const b = el("button", "btn mini", r.password ? "Copy login" : "New password");
+      b.onclick = async () => {
+        try {
+          if (r.password) { await navigator.clipboard.writeText("Vendor ID: " + r.id + "\nPassword: " + r.password); return say("Copied login for " + r.name + "."); }
+          b.classList.add("loading");
+          await rpc("admin_vendor", { p_action: "reset", p_id: r.id });
+          say("New password made for " + r.name + "."); await load();
+        } catch (e) { b.classList.remove("loading"); e.code ? lock(e.message) : say(e.message, true); }
+      };
+      acts.append(b); tr.append(acts); table.append(tr);
     }
     list.replaceChildren(table);
   };
