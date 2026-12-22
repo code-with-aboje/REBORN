@@ -443,7 +443,7 @@ function syncDcTags() {
       t.plane.applyFog = false;         // Doom's haze doesn't fade the label
       drawDcTag(t);
     }
-    if (!o || !o.group) { t.plane.setEnabled(false); continue; }
+    if (!o || !o.group || !o.loaded || !o.placed) { t.plane.setEnabled(false); continue; }   // wait until his body is loaded and placed
     t.plane.setEnabled(o.group.isEnabled());
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
@@ -592,7 +592,7 @@ function syncNameTags() {
       t.plane.applyFog = false;
       drawNameTag(t);
     }
-    if (!o || !o.group) { t.plane.setEnabled(false); continue; }
+    if (!o || !o.group || !o.loaded || !o.placed) { t.plane.setEnabled(false); continue; }   // wait until his body is loaded and placed
     t.plane.setEnabled(o.group.isEnabled());
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
@@ -661,7 +661,7 @@ function syncNetTags() {
       t.plane.isPickable = false;
       t.plane.applyFog = false;
     }
-    if (!o || !o.group) { t.plane.setEnabled(false); continue; }
+    if (!o || !o.group || !o.loaded || !o.placed) { t.plane.setEnabled(false); continue; }   // wait until his body is loaded and placed
     t.plane.setEnabled(o.group.isEnabled());
     t.plane.visibility = o.fadeA === undefined ? 1 : o.fadeA;   // fades with his body
     const gp = o.group.position;
@@ -694,6 +694,8 @@ function applyState(msg) {
   if (!o) {
     o = new Character(scene, "other" + msg.id);
     others[msg.id] = o;
+    o.group.position.set(msg.x, msg.y, msg.z);   // stand where he really is from the first frame (before this he sat at 0,0,0: the name flashed there and the distance culling hid him)
+    o.group.rotation.y = msg.facing || 0;
     o.load(false);
   }
   // spectating: the crosshair ring pulses while the player I watch is shooting
@@ -810,7 +812,7 @@ if (msg.type === "item_fail") { window.HUD?.toast(msg.text); return; }
   const watchedId = spectating() ? spectateTarget() : null;
   const byMe = msg.by === myId || (watchedId != null && msg.by === watchedId);
   const myBullet = byMe && msg.kind === "bullet";
-  if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id), myBullet);
+  if (msg.type === "hit" && msg.id !== myId && scene) onHitFx(scene, msg, bodyPos(msg.id), true);   // true = never show the small number floating off the body (sparks stay). My damage numbers show above the crosshair (showDamage)
   if (msg.type === "hit" && msg.id !== myId && myBullet && msg.dmg > 0) showDamage(msg.dmg, msg.zone);
   if (msg.type === "hit" && msg.id !== myId && myBullet) showHpBar(msg.id, msg.hp / (msg.maxHp || 100));   // health bar only on players I shoot
   if (msg.type === "kill_reward") playSfx("kill");   // plays together with the announcer line

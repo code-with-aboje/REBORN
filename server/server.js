@@ -1537,6 +1537,14 @@ function shootFrom(shooter, o, d, dist) {
 
 const bots = createBots({
   count: BOT_COUNT,
+  weapon: () => {   // the gun every bot carries: the one a real player in Doom has equipped, or BOT_WEAPON from .env / Railway
+    for (const c of wss.clients) {
+      if (c.isBot || c.world !== DOOM_WORLD || !c.lastState) continue;
+      const w = c.lastState.weapon;
+      if (typeof w === "string" && w) return w;
+    }
+    return process.env.BOT_WEAPON || "models/weapons/gun_optimized.glb";   // backup gun (same file as GUN_URL in config.js). BOT_WEAPON in Railway can override it
+  },
   groundY: (x, z) => biomeSample(x, z, botGround).h,
   players: () => {   // the living real players in Planet Doom
     const list = [];

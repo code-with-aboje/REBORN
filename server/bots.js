@@ -58,6 +58,7 @@ export const DEFAULTS = {
   aimVertical: 0.4,     // up/down aim error is only this much of the sideways error (stops bullets going into the legs)
   camShift: 0.5,        // copy AIM_SHIFT from game.js: the spectator camera sits this far to the side of the bot's head, so we turn the view to make up for it
   lootRange: 45,        // a bot with no enemy walks to a pile of Doom Credits this close (m), so bots carry DC you can take by killing them. 0 = never
+  weapon: "",           // equipped weapon path (a text, or a function that returns one). Without it a bot carries no gun
   character: "manikinn"
 };
 
@@ -179,6 +180,7 @@ export function createBots(opts) {
       camYaw: b.aimYaw + Math.PI, camPitch: b.aimPitch,
       grounded: !b.air, vy: b.air ? b.jumpVy : 0, speed: b.speed, moving: b.moving, sprint: b.sprint || b.sliding,
       stance: "stand", sliding: b.sliding, gunHand: true, shooting: b.shooting,
+      weapon: typeof cfg.weapon === "function" ? cfg.weapon() : (cfg.weapon || ""),
       reload: b.reloadT > 0 ? b.reloadT : 0, dropping: false
     };
     b.dirty = true;
