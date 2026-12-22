@@ -52,6 +52,13 @@ body{display:flex;align-items:center;justify-content:center;padding:6px}
 .d-sub b{color:var(--gold)}
 .d-msg{font-size:15px;font-weight:700;letter-spacing:.5px;color:var(--mute)}
 .details.bad .d-msg{color:var(--red)}
+.avatar{position:relative;overflow:hidden}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sk{position:relative;overflow:hidden;background:#2a261d;color:transparent}
+.sk img{opacity:0}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff22,transparent);animation:shine 1.2s infinite}
+@keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.line{width:140px;height:16px}
 </style>
 </head>
 <body>
@@ -175,14 +182,22 @@ function setRcpt(kind, p) {
   box.className = "details" + (kind === "found" ? " found" : kind === "notfound" || kind === "error" ? " bad" : "");
 
   if (kind === "loading") {
-    box.append(el("div", "spin"), el("div", "d-msg", "Looking up player…"));
+    box.append(el("div", "avatar sk"), el("div", "line sk"));
   } else if (kind === "found") {
     const info = el("div", "d-info");
     info.append(el("div", "d-name", p.name));
     const sub = el("div", "d-sub");
     sub.append("LEVEL ", el("b", "", String(p.level)), "  •  UID " + p.uid);
     info.append(sub);
-    box.append(el("div", "avatar", (p.name || "?").charAt(0).toUpperCase()), info);
+    const face = el("div", "avatar", (p.name || "?").charAt(0).toUpperCase());
+    if (p.avatar) {
+      face.classList.add("sk");
+      const img = el("img"); img.alt = "";
+      img.onload = () => face.classList.remove("sk");
+      img.onerror = () => { img.remove(); face.classList.remove("sk"); };
+      img.src = p.avatar; face.append(img);
+    }
+    box.append(face, info);
   } else if (kind === "notfound") {
     box.append(el("div", "d-msg", "No player with that UID"));
   } else {
@@ -202,7 +217,9 @@ async function lookupPlayer(to, seq) {
     if (!ses.session) throw new Error("not logged in");
     const { data, error } = await sb.rpc("lookup_player", { p_uid: to });
     if (error) throw error;
-    result = data && data[0] ? { ok: true, p: { name: String(data[0].username), level: Number(data[0].level) || 1, uid: to } }
+    // the picture is extra: if it fails, the name and level still show
+    const card = data && data[0] ? (await sb.rpc("player_card", { p_uid: to })).data : null;
+    result = data && data[0] ? { ok: true, p: { name: String(data[0].username), level: Number(data[0].level) || 1, uid: to, avatar: card && card.avatar_url } }
                              : { ok: true, p: null };
   } catch (e) {
     result = { ok: false };

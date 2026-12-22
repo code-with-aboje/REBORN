@@ -143,6 +143,12 @@ input[type=checkbox]{display:inline-block;width:auto;margin:0 8px 0 0;vertical-a
 .wait{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid #555;border-top-color:#ffd21a;border-radius:50%;animation:turn .7s linear infinite}
 @keyframes turn{to{transform:rotate(360deg)}}
 .done{color:#4cd964;margin-top:10px}.done:empty{display:none}
+.pav{position:relative;overflow:hidden}.pav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sk{position:relative;overflow:hidden;background:#222!important;color:transparent!important}
+.sk img{opacity:0}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff22,transparent);animation:shine 1.2s infinite}
+@keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.line{width:150px;height:14px;border-radius:4px}.who{display:flex;align-items:center;gap:10px}
 </style>
 </head>
 <body>
@@ -394,6 +400,18 @@ async function drawShop(view, top, tab) {
 }
 
 /* ---------- vendors + credits ---------- */
+// round player picture: skeleton while loading, first letter if there is none
+function face(name, url) {
+  const a = Object.assign(document.createElement("span"), { className: "pav", textContent: (name || "?")[0].toUpperCase() });
+  if (url) {
+    a.classList.add("sk");
+    const i = document.createElement("img"); i.alt = "";
+    i.onload = () => a.classList.remove("sk");
+    i.onerror = () => { i.remove(); a.classList.remove("sk"); };
+    i.src = url; a.append(i);
+  }
+  return a;
+}
 // loads a card for the ID being typed
 function liveCard(input, lookup) {
   const box = document.createElement("div"); box.className = "pcard";
@@ -404,14 +422,14 @@ function liveCard(input, lookup) {
     clear();
     const id = input.value.trim(), mine = seq;
     if (id.length < 4) return;
-    box.append(node("wait"), node("", "Looking up…"));
+    box.append(node("pav sk"), node("sk line"));
     timer = setTimeout(async () => {
       try {
         const p = await lookup(id);
         if (mine !== seq) return;
         const info = node("");
         info.append(node("", p.name || "(no name)"), node("", (p.level ? "Level " + p.level + " • " : "") + "ID " + id));
-        box.replaceChildren(node("pav", (p.name || "?")[0].toUpperCase()), info);
+        box.replaceChildren(face(p.name, p.avatar), info);
       } catch (e) {
         if (mine !== seq) return;
         box.className = "pcard bad"; box.textContent = e.message;
@@ -645,8 +663,17 @@ async function drawPlayers(view) {
 }
 
 async function loadPlayers() {
+  const box = $("#plist");
+  if (box) box.replaceChildren(...[1, 2, 3, 4, 5].map(() => {
+    const r = el("div", "who"); r.style.padding = "12px";
+    r.append(el("span", "pav sk"), el("span", "sk line")); return r;
+  }));
   try {
     players = (await rpc("admin_players", { p_q: playerQuery, p_lim: 100 })).players || [];
+    try {
+      const pics = players.length ? (await rpc("admin_vendor", { p_action: "avatars", p_id: players.map((p) => p.uid).join(",") })).avatars : {};
+      players.forEach((p) => { p.avatar_url = pics[p.uid]; });
+    } catch (e) { say("Could not load player pictures.", true); }
     drawPlayerRows();
   } catch (e) { e.code ? lock(e.message) : say(e.message, true); }
 }
@@ -664,7 +691,9 @@ function drawPlayerRows() {
   for (const p of players) {
     const tr = el("tr");
     const online = p.last_seen && Date.now() - new Date(p.last_seen) < ONLINE_MS;
-    tr.append(el("td", "", p.username || "(no name)"));
+    const cell = el("td"), who = el("div", "who");
+    who.append(face(p.username, p.avatar_url), el("span", "", p.username || "(no name)"));
+    cell.append(who); tr.append(cell);
     tr.append(el("td", "mono", p.uid));
     tr.append(el("td", "", fmt(p.coins)));
     tr.append(el("td", "", online ? "Online" : ago(p.last_seen)));

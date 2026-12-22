@@ -28,6 +28,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--text)}
 .wait{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid #555;border-top-color:#ffd21a;border-radius:50%;animation:turn .7s linear infinite}
 @keyframes turn{to{transform:rotate(360deg)}}
 .done{color:#4cd964;margin-top:10px}.done:empty{display:none}
+.pav{position:relative;overflow:hidden}.pav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sk{position:relative;overflow:hidden;background:#222!important;color:transparent!important}
+.sk img{opacity:0}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff22,transparent);animation:shine 1.2s infinite}
+@keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.line{width:150px;height:14px;border-radius:4px}.who{display:flex;align-items:center;gap:10px}
 </style>
 </head>
 <body>
@@ -45,6 +51,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--text)}
 <script>
 const URL_ = "https://uofckfczijzudppqhzdq.supabase.co", KEY = "sb_publishable_vbYniamaGpeEvebLg_p2og_ydQoX313";
 const $ = (i) => document.getElementById(i);
+// round player picture: skeleton while loading, first letter if there is none
+function face(name, url) {
+  const a = Object.assign(document.createElement("span"), { className: "pav", textContent: (name || "?")[0].toUpperCase() });
+  if (url) {
+    a.classList.add("sk");
+    const i = document.createElement("img"); i.alt = "";
+    i.onload = () => a.classList.remove("sk");
+    i.onerror = () => { i.remove(); a.classList.remove("sk"); };
+    i.src = url; a.append(i);
+  }
+  return a;
+}
 // loads a card for the ID being typed
 function liveCard(input, lookup) {
   const box = document.createElement("div"); box.className = "pcard";
@@ -55,14 +73,14 @@ function liveCard(input, lookup) {
     clear();
     const id = input.value.trim(), mine = seq;
     if (id.length < 4) return;
-    box.append(node("wait"), node("", "Looking up…"));
+    box.append(node("pav sk"), node("sk line"));
     timer = setTimeout(async () => {
       try {
         const p = await lookup(id);
         if (mine !== seq) return;
         const info = node("");
         info.append(node("", p.name || "(no name)"), node("", (p.level ? "Level " + p.level + " • " : "") + "ID " + id));
-        box.replaceChildren(node("pav", (p.name || "?")[0].toUpperCase()), info);
+        box.replaceChildren(face(p.name, p.avatar), info);
       } catch (e) {
         if (mine !== seq) return;
         box.className = "pcard bad"; box.textContent = e.message;
@@ -72,7 +90,7 @@ function liveCard(input, lookup) {
   input.after(box);
   return clear;
 }
-const clearCard = liveCard($("uid"), async (p_uid) => { const d = await api("find", { p_uid }); return { name: d.player, level: d.level }; });
+const clearCard = liveCard($("uid"), async (p_uid) => { const d = await api("find", { p_uid }); return { name: d.player, level: d.level, avatar: d.avatar }; });
 const busy = (b, on, text) => { b.disabled = on; b.replaceChildren(...(on ? [Object.assign(document.createElement("i"), { className: "wait" })] : []), text); };
 let auth = null;
 async function api(action, extra) {
@@ -87,8 +105,11 @@ function show(d) {
   $("login").hidden = true; $("app").hidden = false;
   $("who").textContent = d.name;
   $("bal").textContent = "Wallet: " + d.balance.toLocaleString() + " T";
-  $("log").replaceChildren(...d.log.map((x) => Object.assign(document.createElement("p"),
-    { textContent: x.tokens + " T to " + x.dest + ", " + new Date(x.at).toLocaleString() })));
+  $("log").replaceChildren(...d.log.map((x) => {
+    const p = Object.assign(document.createElement("p"), { className: "who" });
+    p.append(face(x.name, x.avatar), x.tokens + " T to " + (x.name || x.dest) + ", " + new Date(x.at).toLocaleString());
+    return p;
+  }));
 }
 function drawPacks() {
   $("packs").replaceChildren(...[500, 1200, 3000, 7000, 15000].map((n) => {
