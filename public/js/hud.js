@@ -797,6 +797,9 @@
     inspect: { label: "INSPECT", icon: SVGI('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>') }
   };
 
+  // only these can be used for now; the rest are greyed out. Add a name here when its action works
+  const AVAILABLE = ["pickup"];
+
   const SIZE = 210, C = SIZE / 2;     // wheel size in px, and its centre
   const R_OUT = 100, R_IN = 52;       // outer and inner radius of the ring (px)
   const GAP = 3;                      // gap between wedges (degrees)
@@ -823,7 +826,9 @@
 "#btnPick .io-seg.on{fill:rgba(90,255,150,.32);stroke:#9dffc0}" +
     "#btnPick .io-lbl{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;color:#e9f8ff;font:700 9px/1 Orbitron,system-ui,sans-serif;letter-spacing:1px;white-space:nowrap;pointer-events:none;text-shadow:0 0 6px rgba(60,200,255,.8)}" +
     "#btnPick .io-lbl svg{display:block}" +
-    "#btnPick .io-lbl.on{color:#b9ffd0;text-shadow:0 0 8px rgba(120,255,170,1)}";
+    "#btnPick .io-lbl.on{color:#b9ffd0;text-shadow:0 0 8px rgba(120,255,170,1)}" +
+    "#btnPick .io-seg.off{fill:rgba(40,44,48,.6);stroke:#6b7278;cursor:default}" +
+    "#btnPick .io-lbl.off{color:#7d848a;opacity:.6;text-shadow:none}";
   document.head.appendChild(css);
 
   const NS = "http://www.w3.org/2000/svg";
@@ -874,9 +879,12 @@
         wheel.appendChild(lbl);
         lbls.push(lbl);
 
+        const off = AVAILABLE.indexOf(a) === -1;
+        if (off) { seg.classList.add("off"); lbl.classList.add("off"); }
+
         seg.addEventListener("pointerdown", function (e) {
           e.preventDefault(); e.stopPropagation();
-          if (document.body.classList.contains("hud-editing")) return;
+          if (off || document.body.classList.contains("hud-editing")) return;
           setOn(i, true);
           window.dispatchEvent(new CustomEvent("interact-action", { detail: { action: a, key: shownKey } }));
         });

@@ -775,10 +775,27 @@ export class Character {
 export let group = null;       // position = her feet (game.js moves this)
 let local = null;
 
+const CHARACTER_TIMEOUT = 60000;   // ms: give up if your character still isn't ready (raise it if slow phones hit this)
+
+// throws when YOUR character can't be loaded, so nobody enters the game as a capsule
 export async function loadCharacter(sc) {
   local = new Character(sc, "player");
   group = local.group;
-  await local.load(true);
+  let timer;
+  try {
+    await Promise.race([
+      local.load(true),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), CHARACTER_TIMEOUT); })
+    ]);
+    if (!local.loaded || !local.actions.idle) throw new Error("model or idle animation missing");
+  } catch (e) {
+    local.disposed = true;          // a download that finishes late is ignored
+    const err = new Error("Character failed to load: " + (e && e.message || e));
+    err.character = true;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function playShoot(t = 0.2) { local?.playShoot(t); }

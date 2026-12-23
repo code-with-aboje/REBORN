@@ -9,6 +9,7 @@ import {
   GizmoManager, PointerEventTypes, DynamicTexture, SceneLoader, Mesh, VertexBuffer, VertexData, Color4, Scene, ArcRotateCamera, Viewport, Texture
 } from "@babylonjs/core";
 import "@babylonjs/loaders/glTF";   // lets Babylon read .glb files
+import { vnoise } from "./biome.js";
 import * as Physics from "./physics.js";
 import * as Grass from "./grass.js";
 import * as Mud from "./mud.js";
@@ -60,7 +61,7 @@ function files(folder, name, thumbName) {
 
 const CATALOG = [
   // OTHERS: the one pre-built asset kept
-  { id: "tree_1", cat: "OTHERS", name: "TREE", pack: "Nature set", size: [3, 6, 3], color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree1_tiny", "tree1") },
+  { id: "tree_1", cat: "OTHERS", name: "TREE", pack: "Nature set", size: [5.25, 12.2, 5.25], color: [0.2, 0.5, 0.2], pass: true, pine: true, thumb: BUILDS + "images/trees/tree1.png" },
 
   // SHAPES: the building blocks for LAB 1.0. shape = which mesh is made. size = [width, height, depth] in metres
   { id: "shape_box",      cat: "SHAPES", name: "BOX",      shape: "box",      size: [1, 1, 1],     color: [0.7, 0.7, 0.72] },
@@ -71,7 +72,7 @@ const CATALOG = [
   { id: "shape_capsule",  cat: "SHAPES", name: "CAPSULE",  shape: "capsule",  size: [1, 2, 1],     color: [0.7, 0.7, 0.72] },
   { id: "shape_torus",    cat: "SHAPES", name: "TORUS",    shape: "torus",    size: [2, 0.5, 2],   color: [0.7, 0.7, 0.72] },
   { id: "shape_plane",    cat: "SHAPES", name: "PLANE",    shape: "plane",    size: [2, 0.05, 2],  color: [0.7, 0.7, 0.72] }
-].map(def => def.model ? def : { ...def, size: def.size.map(v => v * PIECE_SCALE) });
+].map(def => def.model || def.pine ? def : { ...def, size: def.size.map(v => v * PIECE_SCALE) });
 
 // the material list in the menu, built from CATALOG: [{ name, defs: [...] }]
 const MATERIALS = [];
@@ -186,6 +187,7 @@ function procTexture(name) {
 }
 
 function makeShapeMaster(def) {
+  if (def.pine) return makePineMaster(def);
   const [w, h, d] = def.size;
   const name = "buildMaster_" + def.id;
   let master;
@@ -229,6 +231,49 @@ function makeBoxMaster(def) {
   mat.diffuseColor = new Color3(def.color[0], def.color[1], def.color[2]);
   mat.specularColor = new Color3(0.05, 0.05, 0.05);
   master.material = mat;
+  return master;
+}
+
+// the Planet Doom pine (same shape as snow.js): solid cones and a trunk, no see-through leaves
+const PINE_SCALE = 1.5;   // 1 = about 8 m tall
+const PINE_SNOW = 1;      // 1 = snowy like Planet Doom, 0 = plain green
+function makePineMaster(def) {
+  const paint = (mesh, fn) => {
+    const p = mesh.getVerticesData(VertexBuffer.PositionKind), n = mesh.getVerticesData(VertexBuffer.NormalKind);
+    const c = new Float32Array(p.length / 3 * 4);
+    for (let i = 0; i < p.length / 3; i++) {
+      const k = fn(p[i * 3], p[i * 3 + 1], p[i * 3 + 2], n[i * 3 + 1]);
+      c.set([k[0], k[1], k[2], 1], i * 4);
+    }
+    mesh.setVerticesData(VertexBuffer.ColorKind, c, false);
+  };
+  const tess = matchMedia("(pointer:coarse)").matches ? 8 : 10;
+  const trunk = MeshBuilder.CreateCylinder("pineTrunk", { height: 2, diameterTop: 0.2, diameterBottom: 0.4, tessellation: 6 }, scene);
+  trunk.position.y = 1;
+  paint(trunk, () => [0.26, 0.19, 0.14]);
+  const parts = [trunk];
+  [[2.8, 2.6, 3.5], [4.0, 2.4, 2.9], [5.2, 2.2, 2.3], [6.3, 2.0, 1.7], [7.3, 1.7, 1.0]].forEach((t, i) => {
+    const c = MeshBuilder.CreateCylinder("pineCone" + i, { height: t[1], diameterTop: 0, diameterBottom: t[2], tessellation: tess }, scene);
+    c.position.y = t[0];
+    paint(c, (x, y, z, ny) => {
+      const vf = (y + t[1] / 2) / t[1], j = vnoise(x * 3 + i, z * 3) * 0.5;
+      const green = [0.07 + j * 0.05, 0.2 + j * 0.08, 0.14 + j * 0.04];
+      const s = PINE_SNOW * Math.max(0, Math.min(0.78, 0.2 + 0.07 * i + (ny > 0 ? 0.28 * vf : 0) + (vnoise(x * 4, z * 4 + i) - 0.5) * 0.2));
+      return [0.95, 0.97, 1].map((white, a) => green[a] + (white - green[a]) * s);
+    });
+    parts.push(c);
+  });
+  const master = Mesh.MergeMeshes(parts, true, true);
+  const mat = new StandardMaterial("buildMat_" + def.id, scene);
+  mat.specularColor = new Color3(0.04, 0.04, 0.04);
+  mat.emissiveColor = new Color3(0.05, 0.05, 0.05);
+  master.material = mat;
+  // pieces are placed by their centre, so move the tree's middle to (0,0,0)
+  master.position.y = -8.15 / 2;
+  master.bakeCurrentTransformIntoVertices();
+  master.scaling.setAll(PINE_SCALE);
+  master.bakeCurrentTransformIntoVertices();
+  def.size = [3.5 * PINE_SCALE, 8.15 * PINE_SCALE, 3.5 * PINE_SCALE];
   return master;
 }
 
@@ -748,11 +793,30 @@ let pickMat = null;
 function pickMaterial() {
   if (!pickMat) {
     pickMat = new StandardMaterial("buildPickMat", scene);
-    pickMat.emissiveColor = new Color3(0.1, 0.75, 1);
+    pickMat.emissiveColor = new Color3(0.1, 0.9, 1);
     pickMat.disableLighting = true;
-    pickMat.alpha = 0.4;
+    pickMat.cullBackFaces = false;     // only the far side of the copy is drawn, so it shows as a rim around the piece
+    pickMat.fogEnabled = false;
   }
   return pickMat;
+}
+
+const OUTLINE = 0.08;   // thinnest outline, in metres
+// a slightly bigger copy of the piece, attached to it, so it follows every move, turn and resize
+function addOutline(mesh, p) {
+  const tp = types[tkey(p)];
+  if (!tp || !tp.master) return null;
+  const hull = new Mesh("buildPickOutline", scene);
+  VertexData.ExtractFromMesh(tp.master).applyToMesh(hull);
+  hull.material = pickMaterial();
+  hull.isPickable = false;
+  hull.useVertexColors = false;   // otherwise the tree colours would darken the outline
+  hull.parent = mesh;
+  const s = tp.def.size;
+  const t = Math.max(OUTLINE, 0.025 * Math.max(s[0] * p.sx, s[1] * p.sy, s[2] * p.sz));   // thicker on big pieces
+  const grow = (size, scale) => 1 + 2 * t / Math.max(0.05, size * scale);
+  hull.scaling.set(grow(s[0], p.sx), grow(s[1], p.sy), grow(s[2], p.sz));
+  return hull;
 }
 
 function syncHighlights() {
@@ -766,8 +830,8 @@ function syncHighlights() {
     if (!p) continue;
     const hi = copyModelMesh(p, "buildPick");
     if (!hi) continue;
-    hi.material = pickMaterial();
-    hi.scaling.scaleInPlace(1.04);      // a little bigger, so the shell sits around the model
+    hi.visibility = 0.01;               // the real piece is already drawn, only the outline should show
+    addOutline(hi, p);
     parentHi.set(uid, hi);
   }
 }
@@ -807,9 +871,11 @@ function startEdit(p, isNew) {
   for (const m of members) {
     if (m === p) continue;
     const kp = makeProxy(m);
+    addOutline(kp, m);
     kp.setParent(proxy);      // moves with the main piece
     kids.push({ piece: m, proxy: kp });
   }
+  addOutline(proxy, p);
   editing = { piece: p, isNew, proxy, kids };
   gm.attachToMesh(proxy);
   setMode("move");
@@ -1070,12 +1136,23 @@ function setMode(mode) {
   refreshUi();
 }
 
+// true when the piece in hand is new, or was moved, turned or resized
+function editChanged() {
+  const { piece: p, isNew, proxy: m } = editing;
+  if (isNew) return true;
+  const q = m.rotationQuaternion;
+  return Math.hypot(m.position.x - p.x, m.position.y - p.y, m.position.z - p.z) > 0.001 ||
+         Math.hypot(m.scaling.x - p.sx, m.scaling.y - p.sy, m.scaling.z - p.sz) > 0.0001 ||
+         Math.abs(q.x * p.q.x + q.y * p.q.y + q.z * p.q.z + q.w * p.q.w) < 0.99999;
+}
+
 // tap a placed piece to edit it
 function setupTapping() {
   scene.onPointerObservable.add(info => {
-    if (!building || editing || paintMode || eraseMode) return;
+    if (!building || paintMode || eraseMode) return;
     if (info.type !== PointerEventTypes.POINTERTAP) return;
-    const pick = scene.pick(scene.pointerX, scene.pointerY, m => m.name.indexOf("buildMaster_") === 0);
+    // the piece in hand is in the test too, so tapping it never picks something behind it
+    const pick = scene.pick(scene.pointerX, scene.pointerY, m => m.name.indexOf("buildMaster_") === 0 || m.name === "buildProxy");
     if (!pick || !pick.hit || pick.thinInstanceIndex === undefined || pick.thinInstanceIndex < 0) return;
     for (const id in types) {
       const t = types[id];
@@ -1093,6 +1170,7 @@ function setupTapping() {
           if (window.HUD) HUD.toast(parentSel.size + " SELECTED");
           return;
         }
+        if (editing && !finishEdit(editChanged())) return;   // keep what she had first (stays if it is too close to her)
         startEdit(p, false);
       }
       return;
@@ -1365,7 +1443,7 @@ let matListEl = null, tgridEl = null, rhEl = null;
 let snapBtn = null, dupBtn = null, deleteBtn = null, cancelBtn = null, doneBtn = null, submitBtn = null;
 let confirmEl = null, confirmTitleEl = null;
 let pendingUids = new Set();   // pieces she placed or changed since her last SUBMIT (locked together by SUBMIT)
-let paintBtn = null, eraseBtn = null;
+let paintBtn = null, eraseBtn = null, mudBtn = null, mudEraseBtn = null;
 let scrollSync = null;
 let lScrollSync = null;
 const modeBtns = {};
@@ -1659,7 +1737,9 @@ function buildUi() {
   unparentBtn = tbtn("UNPARENT", "bd-tool red", () => unparentEdit());
   paintBtn = tbtn("PAINT GRASS", "bd-tool", () => setPaint("paint"));
   eraseBtn = tbtn("ERASE GRASS", "bd-tool", () => setPaint("erase"));
-  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, submitBtn, parentBtn, unparentBtn, paintBtn, eraseBtn]
+  mudBtn = tbtn("PAINT MUD", "bd-tool", () => setPaint("paint", "mud"));
+  mudEraseBtn = tbtn("ERASE MUD", "bd-tool", () => setPaint("erase", "mud"));
+  [modeBtns.move, modeBtns.rotate, modeBtns.scale, dupBtn, snapBtn, deleteBtn, cancelBtn, doneBtn, submitBtn, parentBtn, unparentBtn, paintBtn, eraseBtn, mudBtn, mudEraseBtn]
     .forEach(b => tools.appendChild(b));
   right.appendChild(tools);
   scrollSync = makeScrollKnob(right, tools);
@@ -1719,8 +1799,10 @@ function refreshUi() {
   if (lScrollSync) lScrollSync();
 
   if (paintBtn) {
-  paintBtn.classList.toggle("on", paintMode);
-  eraseBtn.classList.toggle("on", eraseMode);
+  paintBtn.classList.toggle("on", paintMode && brushKind === "grass");
+  eraseBtn.classList.toggle("on", eraseMode && brushKind === "grass");
+  mudBtn.classList.toggle("on", paintMode && brushKind === "mud");
+  mudEraseBtn.classList.toggle("on", eraseMode && brushKind === "mud");
 }
 }
 
@@ -1870,7 +1952,7 @@ function setupForge() {
     if (!forgeFrame || e.source !== forgeFrame.contentWindow) return;
     console.log('[LAB] message from editor', e.data && e.data.type);
     const d = e.data || {};
-    if (d.type === "forge-ready") forgeFrame.contentWindow.postMessage({ type: "forge-models", models: CATALOG.filter(x => x.model).map(x => ({ id: x.id, name: x.name, size: x.size, thumb: x.thumb })) }, "*");
+    if (d.type === "forge-ready") forgeFrame.contentWindow.postMessage({ type: "forge-models", models: CATALOG.filter(x => x.model || x.pine).map(x => ({ id: x.id, name: x.name, size: x.size, thumb: x.thumb })) }, "*");
     if (d.type === "forge-done") {
       // DONE: the pieces go into the world, the editor closes, and BUILD stays on so the bottom bar can move them
       placeFromForge(Array.isArray(d.pieces) ? d.pieces : []);

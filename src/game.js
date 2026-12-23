@@ -2631,6 +2631,14 @@ function createWorld() {
     if (t) t.textContent = "LOAD FAILED";
     window.ffLoadFail?.();
 
+    // the RETRY / EXIT card (#netBox in index.html, its buttons are wired in main.js)
+    const box = document.getElementById("netBox");
+    if (box) {
+      box.querySelector(".nt-kind").textContent = "LOADING";
+      box.querySelector(".nt-title").textContent = err && err.character ? "Character not loaded" : "Game not loaded";
+      box.querySelector(".nt-reason").textContent = (err && err.character ? "Couldn't load your character." : "Couldn't load the game.") + " Check your connection, then retry.";
+      box.hidden = false;
+    }
   });
 
   // PERF PROBE: open the game with ?perf=1 and a small box shows, idle vs shooting: fps, game code ms, scene.render ms

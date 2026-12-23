@@ -5,6 +5,7 @@
 <meta name="claude:search" content="A Blender-style 3D modeling editor built on Babylon.js. Add primitive shapes, move, rotate and scale them with gizmos, group and ungroup objects, and load image textures to apply to your models. Similar to a lightweight 3D scene editor or Blender-like sandbox.">
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 :root{--bg:#eceef1;--panel:#fafafa;--line:#d4d8de;--text:#1c2026;--mut:#66707d;--acc:#e8711a;--hov:#e9ecf0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181c;--panel:#22252a;--line:#363a41;--text:#e5e8ec;--mut:#98a0ab;--hov:#2d3138}}
 :root[data-theme="dark"]{--bg:#16181c;--panel:#22252a;--line:#363a41;--text:#e5e8ec;--mut:#98a0ab;--hov:#2d3138}
@@ -59,11 +60,9 @@ input[type=color]{padding:0;height:24px}input[type=range]{padding:0}input[type=c
 <div id="others" class="grid" hidden></div>
 <div id="shapes" class="grid"></div>
 <div id="tex" hidden>
-<label class="lbl" for="file">Load image texture</label><input id="file" type="file" accept="image/*" multiple hidden>
 <div id="lib" class="grid"></div>
 <div class="r"><span>Tile U</span><input type="range" id="tu" min=".25" max="10" step=".25" value="1"></div>
 <div class="r"><span>Tile V</span><input type="range" id="tv" min=".25" max="10" step=".25" value="1"></div>
-<div class="r"><span>URL</span><input id="turl" placeholder="https://your-r2-link.png"><button id="turlAdd">Add</button></div>
 <button id="rmTex" style="width:100%">Remove texture</button>
 <p class="note">Select an object or group, then click a texture to apply it.</p></div></aside>
 <main><div id="fh"><button id="bHide">Hide</button><button id="bReload">Reload</button><button class="m" data-b="bMove">Move</button><button class="m" data-b="bRot">Rotate</button><button class="m" data-b="bScale">Scale</button></div><canvas id="c"></canvas><div id="hint">Drag an object to move, rotate or scale it (W/E/R) · Axis button locks one axis · Drag empty space to orbit · Right-drag or two fingers to pan · Scroll or pinch to zoom · Tap a selected group again to pick inside it</div><div id="toast"></div><div id="busy" role="status" aria-live="polite"><span class="spin"></span><span id="busyMsg"></span></div></main>
@@ -298,9 +297,6 @@ for(const[pn,fn]of Object.entries(TX_PAT))for(const[cn,[h,s,l]]of Object.entries
 const txCanvas=(n,size)=>{seed=1234;const c=document.createElement('canvas');c.width=c.height=size;const x=c.getContext('2d');x.scale(size/256,size/256);TX_ALL[n](x,rnd);return c.toDataURL()};
 for(const n of Object.keys(TX_ALL)){lib.push({name:n,thumb:txCanvas(n,64),proc:true,get url(){return this.full||(this.full=txCanvas(n,256))}})}
 addLib.draw();
-$('file').onchange=e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;
- const done=busy(files.length>1?'Reading images…':'Reading image…');let left=files.length;const fin=()=>{if(--left<=0)done()};
- files.forEach(f=>{const r=new FileReader();r.onload=()=>{addLib(f.name,r.result);fin()};r.onerror=()=>{toast('Could not read '+f.name);fin()};r.readAsDataURL(f)})};
 $('lib').onclick=e=>{const b=e.target.closest('.th');if(!b)return;if(!sel.length)return toast('Select an object first');
  const L=lib[+b.dataset.i],url=L.url,done=busy('Applying texture…');let left=1;const fin=()=>{if(--left<=0)done()};setTimeout(done,20000);
  selMeshes().forEach(m=>{const mat=m.material;if(!mat)return;if(mat.diffuseTexture)mat.diffuseTexture.dispose();
@@ -332,9 +328,20 @@ $('bHide').onclick=()=>{const on=document.body.classList.toggle('full');$('bHide
 document.querySelectorAll('#fh .m').forEach(b=>b.onclick=()=>$(b.dataset.b).click());
 /* ---------- hosted models (the game sends the list) ---------- */
 let models=[];
-function setModels(list){models=list;list.forEach(d=>{const k='model:'+d.id;BASE[k]=d.size;SH[k]=['',()=>MB.CreateBox(d.name,{width:d.size[0],height:d.size[1],depth:d.size[2]})]});
+// the pine, same numbers as makePineMaster in build.js, centred like the game's piece
+function makePine(name){
+ const paint=(m,c)=>{const n=m.getTotalVertices(),a=[];for(let i=0;i<n;i++)a.push(c[0],c[1],c[2],1);m.setVerticesData(B.VertexBuffer.ColorKind,a)};
+ const tr=MB.CreateCylinder('tr',{height:2,diameterTop:.2,diameterBottom:.4,tessellation:6},scene);tr.position.y=1;paint(tr,[.26,.19,.14]);
+ const parts=[tr];
+ [[2.8,2.6,3.5],[4,2.4,2.9],[5.2,2.2,2.3],[6.3,2,1.7],[7.3,1.7,1]].forEach((t,i)=>{const c=MB.CreateCylinder('cn',{height:t[1],diameterTop:0,diameterBottom:t[2],tessellation:10},scene);c.position.y=t[0];const s=.22+.1*i;paint(c,[.1+.85*s,.24+.73*s,.16+.84*s]);parts.push(c)});
+ const m=B.Mesh.MergeMeshes(parts,true,true);m.name=name;
+ m.position.y=-8.15/2;m.bakeCurrentTransformIntoVertices();m.scaling.setAll(1.5);m.bakeCurrentTransformIntoVertices();
+ return m}
+const isPine=k=>k==='model:tree_1';
+const pineLook=m=>{m.diffuseColor=C3.White();m.alpha=1};
+function setModels(list){models=list;list.forEach(d=>{const k='model:'+d.id;BASE[k]=d.size;SH[k]=['',()=>isPine(k)?makePine(d.name):MB.CreateBox(d.name,{width:d.size[0],height:d.size[1],depth:d.size[2]})]});
  $('others').innerHTML=list.map(d=>`<button class="sh" data-m="${d.id}"><img src="${d.thumb}" alt="" width="40" height="40">${d.name}</button>`).join('')}
-$('others').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=add('model:'+b.dataset.m);m.material.diffuseColor=B.Color3.FromHexString('#5a9a5a');m.material.alpha=.6};
+$('others').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;const m=add('model:'+b.dataset.m);if(isPine('model:'+b.dataset.m))return pineLook(m.material);m.material.diffuseColor=B.Color3.FromHexString('#5a9a5a');m.material.alpha=.6};
 addEventListener('message',e=>{if(e.data&&e.data.type==='forge-models')setModels(e.data.models)});
 
 /* ---------- autosave ---------- */
@@ -347,7 +354,7 @@ function pack(n){const o={n:n.name,p:arr(n.position),r:arr(n.rotation),q:arr(n.r
  return o}
 function unpack(o,parent){let n;
  if(o.kids){n=new B.TransformNode(o.n,scene);tag(n)}
- else{n=SH[o.k][1]();n.name=o.n;tag(n);n.metadata.shape=o.k;const m=n.material=newMat(o.n+'M',o.c.slice(0,7));m.alpha=o.a;m.wireframe=o.w;
+ else{n=SH[o.k][1]();n.name=o.n;tag(n);n.metadata.shape=o.k;const m=n.material=newMat(o.n+'M',o.c.slice(0,7));m.alpha=o.a;m.wireframe=o.w;if(isPine(o.k))pineLook(m);
   if(o.t){const L=o.t.proc&&lib.find(x=>x.name===o.t.name),url=L?L.url:o.t.url;if(url){const t=new B.Texture(url,scene);t.metadata={name:o.t.name,proc:!!o.t.proc};t.uScale=o.t.u;t.vScale=o.t.v;m.diffuseTexture=t}}}
  n.parent=parent;n.position=V3.FromArray(o.p);n.rotation=V3.FromArray(o.r);if(o.q)n.rotationQuaternion=B.Quaternion.FromArray(o.q);n.scaling=V3.FromArray(o.s);
  if(o.kids)o.kids.forEach(c=>unpack(c,n));return n}
@@ -358,10 +365,6 @@ setInterval(save,2000);addEventListener('pagehide',save);
 $('bReload').onclick=()=>{if(save()||confirm('Could not save your work. Reload anyway?'))location.reload()};
 window.parent.postMessage({type:'forge-ready'},'*');
 $('bExit').onclick=()=>window.parent.postMessage({type:'forge-exit'},'*');
-$('turlAdd').onclick=()=>{const u=$('turl').value.trim();if(!/^https?:\/\//.test(u))return toast('Paste an https link');
- const done=busy('Checking link…'),im=new Image();
- im.onload=()=>{done();addLib(u.split('/').pop()||'Texture',u);$('turl').value=''};
- im.onerror=()=>{done();toast('That link did not load as an image')};im.src=u};
 
 /* ---------- toolbar + keys ---------- */
 const focus=()=>{if(!sel.length)return;const b=bounds(sel);cam.setTarget(b.c);cam.radius=Math.max(.05,b.size*1.8)};
