@@ -512,7 +512,7 @@ function tickHpBars(dt, cam) {
     b.shownFrac += (b.frac - b.shownFrac) * Math.min(1, dt * 12);   // smooth drain
     const f = Math.max(0.001, b.shownFrac);
     const head = o.loaded ? o.charNodes["head"] : null;
-    const hp = head ? head.getAbsolutePosition() : null;
+    const hp = tagPoint(id, o, head);   // same steady point as the name
     const gp = o.group.position;
     const cx = hp ? hp.x : gp.x, cz = hp ? hp.z : gp.z;
     const cy = hp ? hp.y + HP_BAR_GAP : gp.y + C.PLAYER_HEIGHT + 0.5;
@@ -561,14 +561,18 @@ function setNameTag(id, name) {
   else nameTags[id] = { name, plane: null, tex: null };
 }
 // makes the name once the player's body exists, and keeps it above his head
-// where a label sits over a player: on his head bone. For the player I am SPECTATING the camera is locked to his body,
-// so the bone (it bobs as he runs, and is one frame old) makes the label shake: use a steady point over his body
+// where a label sits over a player: a steady point above his feet. It does NOT follow the head bone, because the
+// bone bobs with every animation and made the labels shake. The height only changes with his stance.
+const TAG_HEAD_HEIGHT = { stand: 0.88, crouch: 0.62, slide: 0.5, lay: 0.22 };   // head height as a part of PLAYER_HEIGHT
 function tagPoint(id, o, head) {
   if (!head) return null;
-  const hp = head.getAbsolutePosition();
-  if (spectateTarget() !== Number(id)) { o.tagLift = undefined; return hp; }
-  const lift = hp.y - o.group.getAbsolutePosition().y;
-  o.tagLift = o.tagLift === undefined ? lift : o.tagLift + (lift - o.tagLift) * 0.05;   // still follows crouch / lay
+  const s = otherNet[id];
+  const pose = s?.sliding ? "slide" : (s?.stance || "stand");
+  const want = C.PLAYER_HEIGHT * (TAG_HEAD_HEIGHT[pose] ?? TAG_HEAD_HEIGHT.stand);
+  const now = performance.now();
+  const k = 1 - Math.exp(-(now - (o.tagTime ?? now)) / 100);   // glides to the new height when he crouches or lies down
+  o.tagLift = o.tagLift === undefined ? want : o.tagLift + (want - o.tagLift) * k;
+  o.tagTime = now;
   const g = o.group.position;
   return { x: g.x, y: g.y + o.tagLift, z: g.z };
 }
@@ -3301,18 +3305,3 @@ function bodyPos(id) {
   const g = id === myId ? Player.group : (others[id] && others[id].group);
   return g ? { x: g.position.x, y: g.position.y + 1.1, z: g.position.z } : null;
 }
-
-
-setInterval(() => {
-  for (const id in others) {
-    const o = others[id], g = o.group, p = g.position, me = Player.group.position;
-    const meshes = g.getChildMeshes(false);
-    console.log("OTHER", id, {
-      dist: Math.hypot(p.x - me.x, p.z - me.z).toFixed(1),
-      heightDiff: (p.y - me.y).toFixed(1),
-      loaded: o.loaded,
-      meshes: meshes.length,
-      showing: meshes.filter(m => m.isEnabled() && m.isVisible && m.visibility > 0).length
-    });
-  }
-}, 2000);
