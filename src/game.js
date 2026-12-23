@@ -44,7 +44,7 @@ import { initSpectate, onSpectate, stopSpectate, spectating, spectateFocus, spec
 // ---- server address ----
 // Online (Vercel etc.) the game connects to PROD_SERVER. Put your Railway https domain here, written with wss://
 // (not a ":port" TCP-proxy address: browsers block plain ws:// from an https page)
-const PROD_SERVER = "wss://reborn-production-b99f19ef.up.railway.app";
+const PROD_SERVER = "wss://reborn-production-7d7daecc.up.railway.app";
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname) || location.hostname.startsWith("192.168.");
 const SERVER_URL = isLocal ? "ws://" + location.hostname + ":8080" : PROD_SERVER;
 let socket = new WebSocket(SERVER_URL);   // "let": the reconnect code below swaps in a fresh socket when the connection drops

@@ -1,5 +1,5 @@
 config:
-  target: "wss://reborn-production-b99f19ef.up.railway.app"
+  target: "wss://reborn-production-7d7daecc.up.railway.app"
   phases:
     - duration: 30
       arrivalRate: 2
