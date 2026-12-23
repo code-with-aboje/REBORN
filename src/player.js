@@ -322,6 +322,13 @@ export class Character {
     const model = this.model = new TransformNode("model", scene);
     model.parent = this.group;
 
+    // Measure the model with the group at 0,0,0 and not turned. A remote player's group is already at his
+    // position, and measuring there moved his body away from him (towards the middle of the map).
+    const savedPos = this.group.position.clone(), savedRotY = this.group.rotation.y;
+    this.group.position.setAll(0);
+    this.group.rotation.y = 0;
+    this.group.computeWorldMatrix(true);
+
     for (const n of res.meshes.concat(res.transformNodes)) {
       if (!n.parent) n.parent = model;
     }
@@ -340,9 +347,13 @@ export class Character {
     updateTree(model);
     this.baseY = model.position.y;
 
+    this.group.position.copyFrom(savedPos);   // put him back where he really is
+    this.group.rotation.y = savedRotY;
+    updateTree(this.group);
+
     for (const m of res.meshes) {
-      // skip the off-screen check for every player: the bounding box does not follow the bones, so visible players could be culled
-      if (m.skeleton) m.alwaysSelectAsActiveMesh = true;
+      // only YOUR body skips the off-screen check, so players behind the camera are not drawn
+      if (m.skeleton) m.alwaysSelectAsActiveMesh = this.group.name === "player";
     }
 
     this.nodeOrder = model.getChildTransformNodes(false);
