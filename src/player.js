@@ -341,8 +341,8 @@ export class Character {
     this.baseY = model.position.y;
 
     for (const m of res.meshes) {
-      // only YOUR body skips the off-screen check, so players behind the camera are not drawn
-      if (m.skeleton) m.alwaysSelectAsActiveMesh = this.group.name === "player";
+      // skip the off-screen check for every player: the bounding box does not follow the bones, so visible players could be culled
+      if (m.skeleton) m.alwaysSelectAsActiveMesh = true;
     }
 
     this.nodeOrder = model.getChildTransformNodes(false);
