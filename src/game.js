@@ -3301,3 +3301,18 @@ function bodyPos(id) {
   const g = id === myId ? Player.group : (others[id] && others[id].group);
   return g ? { x: g.position.x, y: g.position.y + 1.1, z: g.position.z } : null;
 }
+
+
+setInterval(() => {
+  for (const id in others) {
+    const o = others[id], g = o.group, p = g.position, me = Player.group.position;
+    const meshes = g.getChildMeshes(false);
+    console.log("OTHER", id, {
+      dist: Math.hypot(p.x - me.x, p.z - me.z).toFixed(1),
+      heightDiff: (p.y - me.y).toFixed(1),
+      loaded: o.loaded,
+      meshes: meshes.length,
+      showing: meshes.filter(m => m.isEnabled() && m.isVisible && m.visibility > 0).length
+    });
+  }
+}, 2000);
