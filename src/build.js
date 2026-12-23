@@ -35,8 +35,8 @@ const CHECK_EVERY = 0.25;    // seconds between collider updates
 
 // DRAWING DISTANCE: pieces fade out between DRAW_FADE_START and DRAW_DISTANCE, and are not drawn at all beyond it.
 // Colliders are separate (ACTIVE_RADIUS above), so nothing changes for walking or shooting.
-const DRAW_FADE_START = 90;  // metres: pieces start to fade here...
-const DRAW_DISTANCE = 120;   // metres: ...and are gone here (keep it at or below the server's VIEW_RANGE if you like it to match)
+const DRAW_FADE_START = matchMedia("(pointer:coarse)").matches ? 45 : 90;  // metres: pieces start to fade here...
+const DRAW_DISTANCE = matchMedia("(pointer:coarse)").matches ? 65 : 120;   // metres: ...and are gone here (keep it at or below the server's VIEW_RANGE if you like it to match)
 const FADE_STEPS = 4;        // how many see-through levels the fade has (more = smoother, but more draw calls per type)
 const DRAW_EVERY = 0.1;      // seconds between redraws while she moves
 const DRAW_MOVE_MIN = 0.3;   // metres she must move before pieces are sorted again
@@ -60,7 +60,7 @@ function files(folder, name, thumbName) {
 
 const CATALOG = [
   // OTHERS: the one pre-built asset kept
-  { id: "tree_1", cat: "OTHERS", name: "TREE", pack: "Nature set", size: [3, 6, 3], color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree1_tiny", "tree1") },
+  { id: "tree_1", cat: "OTHERS", name: "TREE", pack: "Nature set", size: [3, 6, 3], color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree", "tree1") },
 
   // SHAPES: the building blocks for LAB 1.0. shape = which mesh is made. size = [width, height, depth] in metres
   { id: "shape_box",      cat: "SHAPES", name: "BOX",      shape: "box",      size: [1, 1, 1],     color: [0.7, 0.7, 0.72] },
@@ -304,6 +304,25 @@ function unifyAttributes(parts) {
   }
 }
 
+// cheap leaf material for see-through models (trees): a simple material, and each leaf pixel is solid or skipped
+function leafMaterial(src) {
+  if (!src) return src;
+  if (src.subMaterials) { src.subMaterials = src.subMaterials.map(leafMaterial); return src; }
+  const tx = src.albedoTexture || src.diffuseTexture;
+  if (!tx) return src;
+  const m = new StandardMaterial(src.name + "_leaf", scene);
+  m.diffuseTexture = tx;
+  m.specularColor = new Color3(0, 0, 0);
+  m.backFaceCulling = false;
+  m.twoSidedLighting = true;
+  if (tx.hasAlpha || src.transparencyMode) {
+    tx.hasAlpha = true;
+    m.transparencyMode = 1;      // alpha test
+    m.alphaCutOff = 0.4;
+  }
+  return m;
+}
+
 // loads the .glb, scales it to fit the piece's size, and uses it as the master mesh
 async function loadModel(def) {
   const url = def.model;
@@ -338,6 +357,7 @@ async function loadModel(def) {
     // the piece is now this size, so placing and collisions use it
     def.size = [ext.x * k, ext.y * ky, ext.z * k];
 
+    if (def.pass) master.material = leafMaterial(master.material);
     setMaster(def, master);
     console.log("build: loaded", url);
   } catch (err) {
