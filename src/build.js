@@ -60,7 +60,7 @@ function files(folder, name, thumbName) {
 
 const CATALOG = [
   // OTHERS: the one pre-built asset kept
-  { id: "tree_1", cat: "OTHERS", name: "TREE", pack: "Nature set", size: [3, 6, 3], color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree", "tree1") },
+  { id: "tree_1", cat: "OTHERS", name: "TREE", pack: "Nature set", size: [3, 6, 3], color: [0.2, 0.5, 0.2], pass: true, rootLift: 0.3, ...files("trees", "tree1_tiny", "tree1") },
 
   // SHAPES: the building blocks for LAB 1.0. shape = which mesh is made. size = [width, height, depth] in metres
   { id: "shape_box",      cat: "SHAPES", name: "BOX",      shape: "box",      size: [1, 1, 1],     color: [0.7, 0.7, 0.72] },
