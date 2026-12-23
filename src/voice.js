@@ -5,6 +5,9 @@
 // voice by distance on our side. The range, the peer cap and the ICE servers all come from
 // server.js ("voice_config"), so VOICE_RANGE lives in exactly one place.
 //
+// Two separate switches: the SPEAKER button is for hearing, the MIC button is for talking.
+// We are in voice while either one is on. The mic is only asked for when the mic button is used.
+//
 // Handshake rule: of two players, the one with the LOWER id sends the offer. No collisions.
 
 import { sfxMul, onAudioChange } from "./audiosettings.js";   // SOUND switch + EFFECTS slider from the settings screen
@@ -14,7 +17,8 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
   let ctx = null;               // Web Audio context
   let master = null;            // every voice goes through this, so the SOUND switch / EFFECTS slider can mute it
   let micStream = null, micTrack = null;
-  let joined = false, joining = false, muted = false;
+  let joined = false, micBusy = false;
+  let speakerOn = false, micOn = false;
   let wanted = new Set();       // ids the server wants us connected to
   const peers = new Map();      // id -> { id, pc, ice, sender, el, nodes, initiator }
   const failures = new Map();   // id -> failed connection count
@@ -129,10 +133,12 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
   }
 
   function getMaster() {
-    if (!master) { master = ctx.createGain(); master.gain.value = sfxMul(); master.connect(ctx.destination); }
+    if (!master) { master = ctx.createGain(); master.gain.value = volume(); master.connect(ctx.destination); }
     return master;
   }
-  onAudioChange(() => { if (master) master.gain.value = sfxMul(); });
+  const volume = () => speakerOn ? sfxMul() : 0;               // speaker off: you hear nobody
+  const applyVolume = () => { if (master) master.gain.value = volume(); };
+  onAudioChange(applyVolume);
 
   // ---- playing a voice: stream -> pan (left/right) -> volume -> speakers ----
   function playRemote(peer, stream) {
@@ -190,66 +196,80 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
     }
   }, 50);
 
-  // ---- microphone, join, leave ----
-  async function ensureMic() {
-    if (micTrack) return true;
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
-      micTrack = micStream.getAudioTracks()[0];
-      micTrack.enabled = !muted;
-      for (const p of peers.values()) if (p.sender) p.sender.replaceTrack(micTrack).catch(() => {});
-      return true;
-    } catch (e) {
-      toast("MIC BLOCKED: YOU CAN HEAR, NOT SPEAK");
-      return false;
-    }
+  // ---- speaker, microphone, join, leave ----
+  // must be called straight from a tap: browsers only start audio after one
+  function ready() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!window.RTCPeerConnection || !AC) { toast("VOICE NOT SUPPORTED HERE"); return false; }
+    if (socket.readyState !== WebSocket.OPEN) return false;
+    ctx = ctx || new AC();
+    ctx.resume().catch(() => {});
+    return true;
   }
 
-  async function join() {
-    if (joined || joining) return;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!window.RTCPeerConnection || !AC || !navigator.mediaDevices) return toast("VOICE NOT SUPPORTED HERE");
-    if (socket.readyState !== WebSocket.OPEN) return;
-    joining = true;
-    try {
-      ctx = ctx || new AC();
-      await ctx.resume().catch(() => {});                      // this click is the user gesture browsers need
-      await ensureMic();                                       // no mic is fine: you can still listen
+  // join or leave so that it matches the two switches
+  function sync() {
+    applyVolume();
+    const want = speakerOn || micOn;
+    if (want && !joined) {
       joined = true;
       sendWS({ type: "voice_join" });                          // the server answers with voice_config, then voice_peers
-    } finally { joining = false; emit(); }
+    } else if (!want && joined) {
+      joined = false;
+      wanted = new Set();
+      sendWS({ type: "voice_leave" });
+      for (const id of [...peers.keys()]) closePeer(id);
+    }
+    emit();
   }
 
-  function leave() {
-    if (!joined) return;
-    joined = false;
-    wanted = new Set();
-    sendWS({ type: "voice_leave" });
-    for (const id of [...peers.keys()]) closePeer(id);
+  function setSpeaker(on) {
+    if (on && !ready()) return;
+    speakerOn = !!on;
+    sync();
+  }
+
+  // turning the mic off really releases it, so the phone's "mic in use" sign goes away
+  function stopMic() {
+    for (const p of peers.values()) if (p.sender) p.sender.replaceTrack(null).catch(() => {});
     if (micStream) micStream.getTracks().forEach(t => t.stop());
     micStream = micTrack = null;
-    emit();
+    micOn = false;
   }
 
-  function setMuted(m) {
-    muted = !!m;
-    if (micTrack) micTrack.enabled = !muted;
-    emit();
+  async function setMic(on) {
+    if (micBusy || !!on === micOn) return;
+    if (!on) { stopMic(); return sync(); }
+    if (!ready()) return;
+    if (!navigator.mediaDevices) return toast("MIC NOT SUPPORTED HERE");
+    micBusy = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      if (socket.readyState !== WebSocket.OPEN) return stream.getTracks().forEach(t => t.stop());
+      micStream = stream;
+      micTrack = stream.getAudioTracks()[0];
+      micOn = true;
+      for (const p of peers.values()) if (p.sender) p.sender.replaceTrack(micTrack).catch(() => {});
+      sync();
+    } catch (e) {
+      toast("MIC BLOCKED");
+    } finally { micBusy = false; }
   }
 
-  // the mic button: first press joins voice, later presses mute / unmute
-  async function toggle() {
-    if (!joined) return join();
-    if (!micTrack) { await ensureMic(); return emit(); }
-    setMuted(!muted);
-  }
+  const toggle = () => setMic(!micOn);                         // the mic button
+  const toggleSpeaker = () => setSpeaker(!speakerOn);          // the speaker button
+  const join = () => { setSpeaker(true); return setMic(true); };
+  function leave() { speakerOn = false; stopMic(); sync(); }
 
-  function state() { return !joined ? "off" : !micTrack ? "listen" : muted ? "muted" : "live"; }
+  // mic button: live | muted (only listening) | off (not in voice)
+  function state() { return micOn ? "live" : joined ? "muted" : "off"; }
   function emit() {
     const btn = document.getElementById("micBtn");
-    if (btn) btn.dataset.voice = state();                      // off | listen | muted | live  (style it with CSS)
-    window.dispatchEvent(new CustomEvent("voice-state", { detail: { state: state() } }));
+    if (btn) btn.dataset.voice = state();                      // off | muted | live  (style it with CSS)
+    const spk = document.getElementById("speakerBtn");
+    if (spk) { spk.dataset.on = speakerOn ? "1" : "0"; spk.setAttribute("aria-pressed", String(speakerOn)); }
+    window.dispatchEvent(new CustomEvent("voice-state", { detail: { state: state(), speaker: speakerOn } }));
   }
 
   // ---- server messages ----
@@ -263,14 +283,18 @@ export function initVoice({ socket, getMyId, getListener, getPeerPos, toast = ()
   socket.addEventListener("close", () => {
     for (const id of [...peers.keys()]) closePeer(id);
     joined = false;
+    speakerOn = false;
+    stopMic();
     emit();
   });
 
   const btn = document.getElementById("micBtn");
   if (btn) btn.addEventListener("click", toggle);
+  const spk = document.getElementById("speakerBtn");
+  if (spk) spk.addEventListener("click", toggleSpeaker);
   emit();
 
-  const api = { join, leave, toggle, setMuted, isMuted: () => muted, state };
+  const api = { join, leave, toggle, toggleSpeaker, setSpeaker, setMuted: m => setMic(!m), isMuted: () => !micOn, state };
   window.Voice = api;
   return api;
 }
