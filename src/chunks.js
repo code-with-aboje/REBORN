@@ -22,6 +22,7 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
   const colliders = new Map();   // "cx,cz" -> collider handle from physics
   const queued = new Set();
   const queue = [];
+  const removeQueue = [];   // far tiles waiting to be removed
   const key = (cx, cz) => cx + "," + cz;
 
   // the original tile at 0,0 stays; its collider is made by whoever loaded the zone
@@ -85,6 +86,10 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
       makeTile(t[0], t[1]);
     }
 
+    const oldKey = removeQueue.pop();                 // at most one removal per frame
+    const old = oldKey && tiles.get(oldKey);
+    if (old && Math.max(Math.abs(old.cx - lastCx), Math.abs(old.cz - lastCz)) > VIEW_RADIUS + 1) removeTile(oldKey, old);
+
     timer += scene.getEngine().getDeltaTime() / 1000;
     if (timer < 0.25) return;   // check 4 times per second, not every frame
     timer = 0;
@@ -100,7 +105,7 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
     for (const [k, t] of tiles) {
       if (t.keep) continue;   // never remove the original tile
       const far = Math.max(Math.abs(t.cx - cx), Math.abs(t.cz - cz));
-      if (far > VIEW_RADIUS + 1) removeTile(k, t);
+      if (far > VIEW_RADIUS + 1) removeQueue.push(k);
     }
 
     // 1b) drop queued tiles she has already walked away from
@@ -138,6 +143,7 @@ export function startChunks(scene, firstTile, addColliderFn, removeColliderFn, g
     tiles.clear();
     colliders.clear();
     queue.length = 0;
+    removeQueue.length = 0;
     queued.clear();
   };
 }

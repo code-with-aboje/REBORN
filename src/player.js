@@ -165,6 +165,8 @@ function wrapAngle(d) {
 // ---------------------------------------------------------------
 //  CHARACTER CLASS
 // ---------------------------------------------------------------
+let loadQueue = Promise.resolve();   // characters are copied one at a time, 50 ms apart
+
 export class Character {
   constructor(scene, name = "player") {
     this.scene = scene;
@@ -309,6 +311,8 @@ export class Character {
       this.fallbackCharacter();
       return;
     }
+    if (this.disposed) return;
+    await (loadQueue = loadQueue.then(() => new Promise(r => setTimeout(r, 50))));
     if (this.disposed) return;
     res = copyModel(res);
     this.skeletons = res.skeletons;
@@ -621,7 +625,7 @@ export class Character {
     this.model.position.y = this.baseY;
     if (cn !== this.groundClip) { this.groundClip = cn; this.groundT = 0; }
     this.groundT += dt;
-    if (s.grounded && this.groundT > 0.2 && (this.clipSeen[cn] || 0) < 2.5) {   // skip the blend, measure ~2.5s per clip
+    if (!this.lowDetail && s.grounded && this.groundT > 0.2 && (this.clipSeen[cn] || 0) < 2.5) {   // skip the blend, measure ~2.5s per clip
       this.clipSeen[cn] = (this.clipSeen[cn] || 0) + dt;
       // PERF: lowestBone() recomputes the whole skeleton's matrices. Doing that EVERY frame for 2.5 s each time a new clip
       // first plays (standShoot, strafe clips...) made the first shots lag. 12 samples a second finds the same lowest point.
@@ -747,7 +751,7 @@ export class Character {
 
   // hidden players (too far away, or dead) stop animating: Babylon would otherwise keep moving their bones
   freezeIfHidden() {
-    if (!this.group.isEnabled()) {
+    if (!this.group.isEnabled() || this.lowDetail) {
       if (this.current) { this.current.pause(); this.frozen = this.current; }
     } else if (this.frozen) {
       if (this.frozen === this.current) this.current.play(!ONCE.has(this.currentName) && this.currentName !== "emote");

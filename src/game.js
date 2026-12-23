@@ -325,7 +325,7 @@ const DC_TAG_GAP = 0.6;        // metres from his head bone to the bottom tip. R
 const DC_TAG_WIDTH = 1.15;     // label width in metres (smaller = smaller label)
 // ----------------------------------------------
 const DC_TAG_W = 384, DC_TAG_H = 240;                      // drawing size
-const DC_TAG_SHARP = 2;                                    // picture is drawn at this many times that size
+const DC_TAG_SHARP = 1;                                    // picture is drawn at this many times that size
 const DC_TAG_HEIGHT_M = DC_TAG_WIDTH * DC_TAG_H / DC_TAG_W;
 
 function drawDcTag(t) {
@@ -429,7 +429,7 @@ function syncDcTags() {
       if (!o || !o.group || !scene) continue;
       t.tex = new DynamicTexture("dcTagTex" + id, { width: DC_TAG_W * DC_TAG_SHARP, height: DC_TAG_H * DC_TAG_SHARP }, scene, true);
       t.tex.hasAlpha = true;
-      t.tex.anisotropicFilteringLevel = 8;
+      t.tex.anisotropicFilteringLevel = gfxIndex === 0 ? 2 : 8;
       const mat = new StandardMaterial("dcTagMat" + id, scene);
       mat.diffuseTexture = t.tex;
       mat.useAlphaFromDiffuseTexture = true;
@@ -530,7 +530,7 @@ function tickHpBars(dt, cam) {
 const nameTags = {};   // player id -> { name, plane, tex }
 const NAME_TAG_GAP = 0.55;     // metres from his head bone to the bottom of the name. Raise it to lift the name
 const NAME_TAG_WIDTH = 1.0;    // name width in metres (smaller = smaller name)
-const NAME_TAG_W = 256, NAME_TAG_H = 64, NAME_TAG_SHARP = 2;
+const NAME_TAG_W = 256, NAME_TAG_H = 64, NAME_TAG_SHARP = 1;
 const NAME_TAG_HEIGHT_M = NAME_TAG_WIDTH * NAME_TAG_H / NAME_TAG_W;
 
 function drawNameTag(t) {
@@ -1220,7 +1220,7 @@ let nearby = null;       // the interactable she is currently close to
 //  GRAPHICS: presets, saved in localStorage, cycled by the GRAPHICS button
 // ---------------------------------------------------------------
 const GFX_LEVELS = [
-  { name: "LOW", maxPixels: 960 * 550 },
+  { name: "LOW", maxPixels: 800 * 450 },
   { name: "MEDIUM", maxPixels: 1280 * 720 },
   { name: "HIGH",   maxPixels: 1920 * 1080 }
 ];
@@ -1240,6 +1240,7 @@ function applyResolution() {
    console.log("graphics:", GFX_LEVELS[gfxIndex].name,
     "scale", level.toFixed(2),
     "render size", engine.getRenderWidth(), "x", engine.getRenderHeight());
+  engine.maxFPS = gfxIndex === 0 ? 30 : 60;
 }
 
 // PERF: image-based lighting (environment texture) and tone mapping are heavy on phones,
@@ -1247,7 +1248,7 @@ function applyResolution() {
 let envTex = null;
 function applyLighting() {
   if (!scene) return;
-  if (gfxIndex >= 2) {
+if (gfxIndex >= 2 && window.currentWorld !== "doom") {
     if (!envTex) envTex = CubeTexture.CreateFromPrefilteredData(
       "https://assets.babylonjs.com/environments/environmentSpecular.env", scene);
     scene.environmentTexture = envTex;
@@ -2080,7 +2081,7 @@ function createEndlessGround() {
   tex.update();
   tex.wrapU = tex.wrapV = 1;                                     // repeat
   tex.uScale = tex.vScale = GROUND_SIZE / GROUND_TILE;
-  tex.anisotropicFilteringLevel = 8;
+  tex.anisotropicFilteringLevel = gfxIndex === 0 ? 2 : 8;
 
   endlessGround = MeshBuilder.CreateDisc("endless_ground", { radius: GROUND_SIZE / 2, tessellation: 64, sideOrientation: Mesh.DOUBLESIDE }, scene);
   endlessGround.rotation.x = Math.PI / 2;     // lay the circle flat
@@ -2158,6 +2159,7 @@ async function loadWorld() {
   buildReady = true;                                   // build.js can take messages now
   buildQueue.splice(0).forEach(handleBuildMsg);        // play back what arrived early
    zones.start(scene, {
+    applyLighting,
     addStaticMap: meshes => Physics.addStaticMap(meshes),
     removeStaticMap: col => Physics.removeStaticMap(col),
     cityRoot,
@@ -2219,6 +2221,12 @@ async function loadWorld() {
   startDrop();
   
   // wait until Babylon has compiled the shaders, then announce ready
+  const warm = buildPortal(0, -50, 0, 0, "default");   // hidden under the ground
+  warm.vmat.forceCompilationAsync(warm.meshes[0]).then(() => {
+    scene.onBeforeRenderObservable.remove(warm.obs);   // keep it (hidden) so the compiled shader stays
+    warm.ps?.dispose(false);
+    warm.root.setEnabled(false);
+  }).catch(e => console.warn("portal warm-up failed", e));
   window.setLoadProgress?.(0.9);
   // never hang here: if something in the scene never becomes ready (a shader that fails to compile, a texture that never answers),
   // carry on after 8 s and print what it was, instead of freezing the loading bar
@@ -2274,6 +2282,7 @@ function tickOthers(dt) {
     const dx = p.x - me.x, dy = p.y - me.y, dz = p.z - me.z;
     const d2 = dx * dx + dy * dy + dz * dz;
     const d = Math.sqrt(d2);
+    o.lowDetail = gfxIndex === 0 && d > 60;   // LOW graphics: far players stop animating
     const fade = d <= CULL_FADE_START ? 1 : d >= CULL_HIDE ? 0 : 1 - (d - CULL_FADE_START) / (CULL_HIDE - CULL_FADE_START);
     if (!o.dead) setFade(o, fade);
     const nowCulled = fade <= 0;                     // fully faded: hide it (it is invisible, so no pop)
@@ -2290,7 +2299,6 @@ function tickOthers(dt) {
 
 // ---------------------------------------------------------------
 //  EACH FRAME
-if (!gliding && pitch < -1.0) pitch += (-1.0 - pitch) * Math.min(1, dt * 4);
 function update(dt) {
   dt = Math.min(dt, 0.05);
   updateLoot(dt);

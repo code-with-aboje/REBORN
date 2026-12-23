@@ -6,7 +6,7 @@
 //  - update(player, cameraPos, weight) is called every frame by doom.js.
 import {
   Mesh, VertexData, VertexBuffer, TransformNode, StandardMaterial, DynamicTexture, Texture,
-  MeshBuilder, ParticleSystem, Matrix, Quaternion, Vector3, Color3, Color4, Frustum
+  MeshBuilder, ParticleSystem, Matrix, Quaternion, Vector3, Color3, Color4, Frustum, Plane
 } from "@babylonjs/core";
 import { TILE, sample, snowWeight, sstep, lerp, hash, fbm, vnoise } from "./biome.js";
 
@@ -44,6 +44,7 @@ export function createSnow(scene) {
   groundMat.diffuseTexture = tex;
   groundMat.specularColor = new Color3(0.12, 0.14, 0.18); groundMat.specularPower = 28;
   groundMat.emissiveColor = new Color3(0.12, 0.14, 0.18);
+  groundMat.useSpecularOverAlpha = false;   // shine must not show where the snow is see-through
   groundMat.backFaceCulling = false;     // safe whichever way the triangles face
   groundMat.zOffset = -2;                // sits cleanly on top of the Doom tile underneath
 
@@ -183,8 +184,10 @@ export function createSnow(scene) {
 
   // puts only the trees that are close enough AND in front of the camera into the buffer
   const ball = new Vector3();
+  const planes = Array.from({ length: 6 }, () => new Plane(0, 0, 0, 0));   // reused, so no new objects on each redraw
+  const rot = new Quaternion();
   function drawTrees(p, cam) {
-    const planes = Frustum.GetPlanes(cam.getTransformationMatrix());
+    Frustum.GetPlanesToRef(cam.getTransformationMatrix(), planes);
     let n = 0;
     for (const t of trees) {
       const d = Math.hypot(t.x - p.x, t.z - p.z);
@@ -194,7 +197,8 @@ export function createSnow(scene) {
       if (planes.some(pl => pl.dotCoordinate(ball) < -r)) continue;   // behind or beside the view
       const s = t.s * Math.min(1, (TREE_RADIUS - d) / (TREE_RADIUS - TREE_FADE));   // shrinks away at the far edge
       sc.set(s * 0.9, s, s * 0.9); tp.set(t.x, t.y, t.z);
-      Matrix.ComposeToRef(sc, Quaternion.RotationYawPitchRoll(t.ry, 0, 0), tp, mtx);
+      Quaternion.RotationYawPitchRollToRef(t.ry, 0, 0, rot);
+      Matrix.ComposeToRef(sc, rot, tp, mtx);
       mtx.copyToArray(treeBuf, n * 16);
       n++;
     }

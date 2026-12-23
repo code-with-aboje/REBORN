@@ -48,7 +48,6 @@ let portalNodes = [];          // the portal copies of the current zone
 let portalSpots = [];          // where each portal is: { x, z, to }
 let portalRoot = null;         // the portal model (loaded once)
 const roots = {};              // zone name -> its first ground tile (loaded once)
-let cityEnv = null;
 let fade = null;
 
 // ---------------------------------------------------------------
@@ -87,7 +86,8 @@ async function loadGround(z) {
 function showCitySky(on) {
   const dome = scene.getMeshByName("skyBox");        // made by sky.js
   if (dome) dome.setEnabled(on);
-  scene.environmentTexture = on ? cityEnv : null;
+  if (on) ctx.applyLighting();                       // follows the current graphics level
+  else scene.environmentTexture = null;
 }
 
 async function makePortals(z) {
@@ -176,7 +176,6 @@ export function start(sceneArg, opts) {
   scene = sceneArg;
   ctx = opts;
   roots.city = opts.cityRoot;
-  cityEnv = scene.environmentTexture;     // the city sky light, so we can bring it back
   makeFade();
 
   // walking into a portal switches zone (checked 10 times per second)
