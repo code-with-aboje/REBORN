@@ -1646,7 +1646,7 @@ wss.on("connection", (socket) => {
     }
 
     // building works even when dead, so it sits above the "dead players can't shoot" line
-    if (msg.type === "build_set") {
+    if (msg.type === "build_set" && socket.uid) {   // building and painting need a login
       const p = cleanPiece(msg.piece);
       const cur = p && builds.get(p.uid);
       if (cur && cur.locked) { send(socket, { type: "build_set", piece: cur }); return; }   // submitted: can't change, send the real one back
@@ -1657,8 +1657,8 @@ wss.on("connection", (socket) => {
         broadcast({ type: "build_set", piece: p }, socket);
       }
     }
-    if (msg.type === "paint") onPaint(socket, msg);   // grass and mud strokes (works when dead, like building)
-    if (msg.type === "build_del" && typeof msg.uid === "string") {
+    if (msg.type === "paint" && socket.uid) onPaint(socket, msg);   // grass and mud strokes (works when dead, like building)
+    if (msg.type === "build_del" && socket.uid && typeof msg.uid === "string") {
       const cur = builds.get(msg.uid);
       if (cur && cur.locked) send(socket, { type: "build_set", piece: cur });   // submitted: can't be deleted
       else if (builds.delete(msg.uid)) {

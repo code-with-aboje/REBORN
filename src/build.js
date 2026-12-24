@@ -71,12 +71,19 @@ const CATALOG = [
   { id: "shape_pyramid",  cat: "SHAPES", name: "PYRAMID",  shape: "pyramid",  size: [1, 1.5, 1],   color: [0.7, 0.7, 0.72] },
   { id: "shape_capsule",  cat: "SHAPES", name: "CAPSULE",  shape: "capsule",  size: [1, 2, 1],     color: [0.7, 0.7, 0.72] },
   { id: "shape_torus",    cat: "SHAPES", name: "TORUS",    shape: "torus",    size: [2, 0.5, 2],   color: [0.7, 0.7, 0.72] },
-  { id: "shape_plane",    cat: "SHAPES", name: "PLANE",    shape: "plane",    size: [2, 0.05, 2],  color: [0.7, 0.7, 0.72] }
+  { id: "shape_plane",    cat: "SHAPES", name: "PLANE",    shape: "plane",    size: [2, 0.05, 2],  color: [0.7, 0.7, 0.72] },
+
+  // Forge shapes: built with the same geometry as forge.html (forge: true). Their size is measured from the mesh
+  ...["prism", "hexagon", "dome", "disc", "icosphere", "knot", "stairs"].map(k =>
+    ({ id: "shape_" + k, cat: "SHAPES", name: k.toUpperCase(), shape: k, forge: true, size: [1, 1, 1], color: [0.7, 0.7, 0.72] })),
+  // the Forge's pyramid is wider and turned 45 degrees compared with ours, so it has its own id (old pyramids stay as they are)
+  { id: "shape_forge_pyramid", cat: "SHAPES", name: "PYRAMID", shape: "forge_pyramid", forge: true, hidden: true, size: [1, 1, 1], color: [0.7, 0.7, 0.72] }
 ].map(def => def.model || def.pine ? def : { ...def, size: def.size.map(v => v * PIECE_SCALE) });
 
 // the material list in the menu, built from CATALOG: [{ name, defs: [...] }]
 const MATERIALS = [];
 for (const def of CATALOG) {
+  if (def.hidden) continue;
   let m = MATERIALS.find(x => x.name === def.cat);
   if (!m) { m = { name: def.cat, defs: [] }; MATERIALS.push(m); }
   m.defs.push(def);
@@ -186,12 +193,52 @@ function procTexture(name) {
   return dt;
 }
 
+// same numbers as SH in forge.html. Keep the two in step
+function makeForgeMesh(shape, name) {
+  const cyl = o => MeshBuilder.CreateCylinder(name, o, scene);
+  switch (shape) {
+    case "prism":         return cyl({ height: 2, diameter: 2, tessellation: 3 });
+    case "hexagon":       return cyl({ height: 1, diameter: 2, tessellation: 6 });
+    case "forge_pyramid": return cyl({ height: 2, diameterTop: 0, diameterBottom: 2.8, tessellation: 4 });
+    case "dome":          return MeshBuilder.CreateSphere(name, { diameter: 2, slice: 0.5, segments: 32 }, scene);
+    case "disc":          return MeshBuilder.CreateDisc(name, { radius: 1, tessellation: 48 }, scene);
+    case "icosphere":     return MeshBuilder.CreateIcoSphere(name, { radius: 1, subdivisions: 3 }, scene);
+    case "knot":          return MeshBuilder.CreateTorusKnot(name, { radius: 1, tube: 0.3, radialSegments: 128, tubularSegments: 24 }, scene);
+    case "stairs": {
+      const steps = [];
+      for (let i = 0; i < 5; i++) {
+        const b = MeshBuilder.CreateBox("s", { width: 2, height: 0.4 * (i + 1), depth: 0.4 }, scene);
+        b.position.set(0, 0.2 * (i + 1), i * 0.4);
+        steps.push(b);
+      }
+      const m = Mesh.MergeMeshes(steps, true);
+      m.name = name;
+      return m;
+    }
+  }
+}
+
+// moves the mesh's middle to (0,0,0), because pieces and their colliders are placed by the centre.
+// def.center remembers how far it moved (placeFromForge needs it); def.size is the real size
+function centreForgeMesh(def, mesh) {
+  mesh.refreshBoundingInfo();
+  const bb = mesh.getBoundingInfo().boundingBox;
+  const c = bb.center.clone(), e = bb.extendSize;
+  def.center = [c.x, c.y, c.z];
+  def.size = [e.x, e.y, e.z].map(v => Math.max(0.05, v * 2 * PIECE_SCALE));   // never a zero-thick collider
+  mesh.position.copyFrom(c.scale(-PIECE_SCALE));
+  mesh.scaling.setAll(PIECE_SCALE);
+}
+
 function makeShapeMaster(def) {
   if (def.pine) return makePineMaster(def);
   const [w, h, d] = def.size;
   const name = "buildMaster_" + def.id;
   let master;
-  switch (def.shape) {
+  if (def.forge) {
+    master = makeForgeMesh(def.shape, name);
+    centreForgeMesh(def, master);
+  } else switch (def.shape) {
     case "sphere":   master = MeshBuilder.CreateSphere(name, { diameterX: w, diameterY: h, diameterZ: d, segments: 16 }, scene); break;
     case "cylinder": master = MeshBuilder.CreateCylinder(name, { height: h, diameterTop: w, diameterBottom: w, tessellation: 24 }, scene); break;
     case "cone":     master = MeshBuilder.CreateCylinder(name, { height: h, diameterTop: 0, diameterBottom: w, tessellation: 24 }, scene); break;
@@ -219,6 +266,11 @@ function makeShapeMaster(def) {
       }
     }
     if (s.o < 1) mat.alpha = s.o;
+  }
+  // open or flat shapes must show from both sides, as they do in the Forge
+  if (def.shape === "disc" || def.shape === "dome") {
+    mat.backFaceCulling = false;
+    mat.twoSidedLighting = true;
   }
   master.material = mat;
   return master;
@@ -1895,7 +1947,9 @@ function labExit() {
 //  It works locally until DONE. DONE sends its pieces here, and they appear in the world in front of you,
 //  as thin instances (same shape + same material = one batch). EXIT just closes it.
 // ---------------------------------------------------------------
-const FORGE_TO_GAME = { Cube: "box", Sphere: "sphere", Cylinder: "cylinder", Cone: "cone", Pyramid: "pyramid", Capsule: "capsule", Torus: "torus", Plane: "plane" };
+const FORGE_TO_GAME = { Cube: "box", Sphere: "sphere", Cylinder: "cylinder", Cone: "cone", Pyramid: "pyramid", Capsule: "capsule", Torus: "torus", Plane: "plane",
+  Prism: "prism", Hexagon: "hexagon", Dome: "dome", Disc: "disc", Icosphere: "icosphere", Knot: "knot", Stairs: "stairs" };
+FORGE_TO_GAME.Pyramid = "forge_pyramid";
 let forgeFrame = null;
 let forgeOpen = false;
 
@@ -1918,16 +1972,21 @@ function placeFromForge(list) {
     const gameShape = FORGE_TO_GAME[o.shape];
     const id = gameShape ? "shape_" + gameShape : String(o.shape).startsWith("model:") ? o.shape.slice(6) : null;
     if (!id || !types[id] || !Array.isArray(o.pos) || !Array.isArray(o.scale) || !Array.isArray(o.base)) { console.log('[LAB] skipped', o.shape, id, !!types[id]); skipped++; continue; }
-    const size = types[id].def.size;
+    const { size, forge, center } = types[id].def;
+    const q = new Quaternion(o.q[0], o.q[1], o.q[2], o.q[3]);
+    // Forge shapes: the master is the Forge mesh times PIECE_SCALE, centred. Undo both here
+    const offset = new Vector3(0, 0, 0);
+    if (forge) new Vector3(center[0] * o.scale[0], center[1] * o.scale[1], center[2] * o.scale[2]).rotateByQuaternionToRef(q, offset);
+    const fit = i => forge ? o.scale[i] / PIECE_SCALE : o.scale[i] * o.base[i] / size[i];
     const p = {
       uid: newUid(), id, mat: forgeMat(o),
-      x: Math.round((ax + o.pos[0]) * 100) / 100,
-      y: Math.round((ay + o.pos[1]) * 100) / 100,
-      z: Math.round((az + o.pos[2]) * 100) / 100,
-      q: new Quaternion(o.q[0], o.q[1], o.q[2], o.q[3]),
-      sx: o.scale[0] * o.base[0] / size[0],
-      sy: o.scale[1] * o.base[1] / size[1],
-      sz: o.scale[2] * o.base[2] / size[2],
+      x: Math.round((ax + o.pos[0] + offset.x) * 100) / 100,
+      y: Math.round((ay + o.pos[1] + offset.y) * 100) / 100,
+      z: Math.round((az + o.pos[2] + offset.z) * 100) / 100,
+      q,
+      sx: fit(0),
+      sy: fit(1),
+      sz: fit(2),
       col: null,
       grp: o.grp ? (groups.get(o.grp) || (groups.set(o.grp, newUid()), groups.get(o.grp))) : null
     };
