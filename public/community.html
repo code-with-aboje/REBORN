@@ -62,6 +62,19 @@ input{font:inherit;border:0;background:none;flex:1;min-width:0;outline:0}
 #new[hidden]{display:none}
 .me small{text-align:right}
 #form[hidden]{display:none}
+[hidden]{display:none!important}
+.bubble{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.msg{touch-action:pan-y;transition:transform .15s}
+.quote{display:block;border-left:3px solid #00cdb4;background:#0000000f;border-radius:8px;padding:4px 8px;margin-bottom:4px;font-size:12px;max-height:48px;overflow:hidden;cursor:pointer}
+.quote b{display:block}
+.me .quote{border-color:#fff;background:#0000001f}
+.flash .bubble{outline:3px solid #f5c400}
+#replybar{display:flex;align-items:center;gap:8px;margin:0 12px;border-left:3px solid #00cdb4;background:#f0f0f0;border-radius:8px;padding:6px 10px;font-size:13px}
+#replytext{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menu{position:fixed;inset:0;z-index:6;background:#0006;display:flex;align-items:flex-end;justify-content:center}
+#menu div{width:100%;max-width:700px;background:#fff;border-radius:18px 18px 0 0;padding:8px 8px 18px}
+#menu button{width:100%;justify-content:center;padding:14px;font:600 16px sans-serif;color:#050505}
+#menu #mdel{color:#e0245e}
 </style>
 </head>
 <body>
@@ -71,12 +84,14 @@ input{font:inherit;border:0;background:none;flex:1;min-width:0;outline:0}
 <button type="button" id="new" hidden>↓ New messages</button>
 <p id="status" role="status"></p>
 <div id="preview" hidden><img id="thumb" alt="Selected photo"><button type="button" id="close" aria-label="Remove photo">✕</button></div>
+<div id="replybar" hidden><span id="replytext"></span><button type="button" id="replyx" aria-label="Cancel reply">✕</button></div>
 <form id="form">
 <button type="button" id="photo" aria-label="Add photo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 18 6-7 5 6 2-2 3 3"/></svg></button>
 <input type="file" id="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
 <div class="field"><input id="text" maxlength="300" placeholder="Aa" aria-label="Message" autocomplete="off"></div>
 <button class="send">Send</button>
 </form>
+<div id="menu" hidden><div><button type="button" id="mreply">↩ Reply</button><button type="button" id="mdel">🗑 Delete</button><button type="button" id="mcancel">Cancel</button></div></div>
 <div id="view" hidden><button type="button" id="x" aria-label="Close photo">✕</button>
 <button type="button" id="undo" aria-label="Undo" hidden>↶</button>
 <button type="button" id="pen" aria-label="Draw on photo" hidden>✏️</button>
@@ -92,6 +107,8 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 
 const $ = id => document.getElementById(id);
 const seen = new Set();
+const msgs = new Map();        // id -> message, for quotes and the long-press menu
+let replyTo = null;            // id of the message being answered
 let db = null, myId = null;
 try { $("name").value = localStorage.getItem("rebornName") || ""; } catch {}
 
@@ -112,6 +129,7 @@ function el(tag, cls, text) {
 function show(m) {
   if (seen.has(m.id)) return;
   seen.add(m.id);
+  msgs.set(String(m.id), m);
   $("empty").hidden = true;
   const t = new Date(m.created_at), mine = myId ? m.user_id === myId : m.name === $("name").value.trim();
   const stick = mine || nearBottom();
@@ -127,6 +145,13 @@ function show(m) {
   }
   col.append(el("small", "", m.name));
   const bubble = el("div", "bubble");
+  if (m.reply_to) {
+    const o = msgs.get(String(m.reply_to));
+    const q = el("span", "quote");
+    q.dataset.to = m.reply_to;
+    q.append(el("b", "", o ? o.name : ""), document.createTextNode(o ? preview(o) : "Message not available"));
+    bubble.append(q);
+  }
   if (m.photo) {
     const img = el("img", "");
     img.src = db ? db.storage.from("community-photos").getPublicUrl(m.photo).data.publicUrl : m.photo;
@@ -134,7 +159,7 @@ function show(m) {
     img.onload = () => { if (stick) toBottom(); };
     bubble.append(img);
     if (m.body) bubble.append(el("div", "cap", m.body));
-  } else bubble.textContent = m.body;
+  } else bubble.append(document.createTextNode(m.body));
   bubble.append(el("span", "at", t.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})));
   col.append(bubble);
   row.dataset.id = m.id;
@@ -143,6 +168,87 @@ function show(m) {
   if (stick) toBottom(); else $("new").hidden = false;
   lastDay = t.toDateString(); lastName = m.name;
 }
+
+const preview = m => (m.body || "📷 Photo").slice(0, 80);
+const rowOf = id => $("list").querySelector(`[data-id="${id}"]`);
+
+function removeMsg(id) {
+  rowOf(id)?.remove();
+  msgs.delete(String(id));
+  document.querySelectorAll(`.quote[data-to="${id}"]`).forEach(q => q.textContent = "Message deleted");
+  if (replyTo === String(id)) cancelReply();
+}
+function startReply(id) {
+  const m = msgs.get(id);
+  if (!m) return;
+  replyTo = id;
+  $("replytext").textContent = m.name + ": " + preview(m);
+  $("replybar").hidden = false;
+  $("text").focus();
+}
+function cancelReply() { replyTo = null; $("replybar").hidden = true; }
+async function deleteMsg(id) {
+  const m = msgs.get(id);
+  if (!m || !confirm("Delete this message for everyone?")) return;
+  if (db) {
+    const { data, error } = await db.from("community_messages").delete().eq("id", m.id).select();
+    if (error || !data.length) { $("status").textContent = "Couldn't delete" + (error ? ": " + error.message : "."); return; }
+    if (m.photo) db.storage.from("community-photos").remove([m.photo]);
+  }
+  removeMsg(id);
+}
+
+// long press (or right click) = menu, swipe right = reply
+let press = null, menuId = null, justPressed = false;
+function openMenu(row) {
+  menuId = row.dataset.id;
+  $("mdel").hidden = !row.classList.contains("me");
+  $("menu").hidden = false;
+}
+function endPress() {
+  if (!press) return;
+  clearTimeout(press.timer);
+  press.row.style.transform = "";
+  press = null;
+}
+$("list").addEventListener("pointerdown", e => {
+  const row = e.target.closest(".msg");
+  justPressed = false;
+  if (!row || e.button) return;
+  press = { row, x: e.clientX, y: e.clientY, dx: 0, timer: setTimeout(() => { justPressed = true; openMenu(row); endPress(); }, 500) };
+});
+$("list").addEventListener("pointermove", e => {
+  if (!press) return;
+  const dx = e.clientX - press.x, dy = e.clientY - press.y;
+  if (Math.hypot(dx, dy) > 10) clearTimeout(press.timer);
+  press.dx = Math.abs(dy) < 30 ? Math.max(0, Math.min(70, dx)) : 0;
+  press.row.style.transform = press.dx > 10 ? `translateX(${press.dx}px)` : "";
+});
+$("list").addEventListener("pointerup", () => {
+  if (press && press.dx > 50) { justPressed = true; startReply(press.row.dataset.id); }
+  endPress();
+});
+$("list").addEventListener("pointercancel", endPress);
+$("list").addEventListener("contextmenu", e => {
+  const row = e.target.closest(".msg");
+  if (!row) return;
+  e.preventDefault(); endPress(); justPressed = true; openMenu(row);
+});
+// the click that follows a long press or swipe must not also open the photo
+$("list").addEventListener("click", e => {
+  if (justPressed) { justPressed = false; e.stopPropagation(); return; }
+  const q = e.target.closest(".quote"), row = q && rowOf(q.dataset.to);
+  if (!row) return;
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  row.classList.add("flash");
+  setTimeout(() => row.classList.remove("flash"), 1200);
+});
+$("menu").onclick = e => {
+  if (e.target.id === "mreply") startReply(menuId);
+  if (e.target.id === "mdel") deleteMsg(menuId);
+  if (e.target.closest("button") || e.target === $("menu")) $("menu").hidden = true;
+};
+$("replyx").onclick = cancelReply;
 
 async function load() {
   const { data, error } = await db.from("community_messages")
@@ -167,7 +273,7 @@ async function start() {
   const table = {schema:"public", table:"community_messages"};
   db.channel("community")
     .on("postgres_changes", {event:"INSERT", ...table}, p => show(p.new))
-    .on("postgres_changes", {event:"DELETE", ...table}, p => document.querySelector(`[data-id="${p.old.id}"]`)?.remove())
+    .on("postgres_changes", {event:"DELETE", ...table}, p => removeMsg(p.old.id))
     .subscribe(state => { if (state === "SUBSCRIBED") load(); }); // also catches up after a dropped connection
   load();
 }
@@ -176,7 +282,7 @@ async function send(body, file) {
   const name = $("name").value.trim();
   if (!name) { $("ask").hidden = false; $("name").focus(); return false; }
   if (!db) {
-    show({id: Date.now(), name, body, photo: file && URL.createObjectURL(file), created_at: new Date()});
+    show({id: Date.now(), name, body, reply_to: replyTo, photo: file && URL.createObjectURL(file), created_at: new Date()});
     return true;
   }
   $("status").textContent = "Sending…";
@@ -184,10 +290,10 @@ async function send(body, file) {
   if (file) {
     photo = crypto.randomUUID() + "." + file.type.split("/")[1];
     const up = await db.storage.from("community-photos").upload(photo, file);
-    if (up.error) { $("status").textContent = "Photo not uploaded. Try again."; return false; }
+    if (up.error) { $("status").textContent = "Photo not uploaded: " + up.error.message; return false; }
   }
-  const { data, error } = await db.from("community_messages").insert({body, photo}).select().single();
-  if (error) { $("status").textContent = "Message not sent. Try again."; return false; }
+  const { data, error } = await db.from("community_messages").insert({body, photo, ...(replyTo && {reply_to: replyTo})}).select().single();
+  if (error) { console.error(error); $("status").textContent = "Message not sent: " + error.message; return false; }
   $("status").textContent = "";
   show(data);
   return true;
@@ -266,7 +372,7 @@ $("form").onsubmit = async e => {
   sending = true;
   if (await send(body, file)) {
     lastSent = Date.now();
-    $("text").value = ""; closePreview();
+    $("text").value = ""; closePreview(); cancelReply();
     if (!db) $("status").textContent = "Preview mode: only you can see these messages.";
   }
   sending = false;
