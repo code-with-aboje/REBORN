@@ -1119,9 +1119,10 @@ function bulletContacts(shooter, o, d, dist) {
 }
 
 // ---- DOOM RESPAWN: the server picks where a killed player comes back ----
-const SPAWN_RADIUS = 200;       // metres from Doom's centre (0, 0)
-const SPAWN_MIN_DEATH = 60;    // at least this far from where he died
-const SPAWN_TRIES = 200;       // random spots compared each time
+const SPAWN_NEAR_MIN = 30;     // metres from another player
+const SPAWN_NEAR_MAX = 45;
+const SPAWN_GAP = 25;          // never closer than this to anyone
+const SPAWN_TRIES = 200;       // random spots tried
 const BLINK_MS = 2500;         // how long he blinks after arriving
 
 // returns { x, z } only: the player's game finds the ground height there
@@ -1132,19 +1133,18 @@ function pickDoomSpawn(victim, died) {
     const p = c.pos || c.spawnSpot;   // spawnSpot: someone else who is still on his way back
     if (p) others.push(p);
   }
+  const anchor = others.length ? others[Math.floor(Math.random() * others.length)] : died;
   let best = null, bestD = -1;
   for (let i = 0; i < SPAWN_TRIES; i++) {
     const a = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * SPAWN_RADIUS;   // sqrt: spread evenly over the circle
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (Math.hypot(x - died.x, z - died.z) < SPAWN_MIN_DEATH) continue;
+    const r = SPAWN_NEAR_MIN + Math.random() * (SPAWN_NEAR_MAX - SPAWN_NEAR_MIN);
+    const x = anchor.x + Math.cos(a) * r, z = anchor.z + Math.sin(a) * r;
     let nearest = Infinity;
     for (const p of others) nearest = Math.min(nearest, Math.hypot(x - p.x, z - p.z));
+    if (nearest >= SPAWN_GAP) return { x, z };
     if (nearest > bestD) { best = { x, z }; bestD = nearest; }
   }
-  if (best) return best;
-  const away = Math.atan2(-died.z, -died.x);   // backup: the edge on the far side from where he died
-  return { x: Math.cos(away) * SPAWN_RADIUS, z: Math.sin(away) * SPAWN_RADIUS };
+  return best;
 }
 
 // one place for damage
