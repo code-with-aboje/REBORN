@@ -2442,6 +2442,7 @@ if (grounded && glideGrace <= 0) gliding = false;
     moveAngle: moving ? Math.atan2(mx, mz) + C.FACING_OFFSET : facing });   // joystick direction, same convention as facing (for strafing)
 netState = {
   facing, stance, moving, sprint: !!sprinting, grounded, speed,
+  dropping: gliding,   // so other players see the sky dive
   moveAngle: moving ? Math.round((Math.atan2(mx, mz) + C.FACING_OFFSET) * 1000) / 1000 : facing,   // so other players see your strafe clip too
   vy: vyNow,
   sliding: Player.isSliding(),
