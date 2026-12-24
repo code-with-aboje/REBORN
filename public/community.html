@@ -79,7 +79,7 @@ input{font:inherit;border:0;background:none;flex:1;min-width:0;outline:0}
 </head>
 <body>
 <main>
-<header><a class="back" href="/" aria-label="Back" onclick="if (history.length > 1) { history.back(); return false; }">‹</a><span class="av">🎮</span><h1>REBORN COMMUNITY</h1></header>
+<header><a class="back" href="/" aria-label="Back" onclick="if (window.parent !== window) { parent.postMessage('close-community', '*'); return false; } if (history.length > 1) { history.back(); return false; }">‹</a><span class="av">🎮</span><h1>REBORN COMMUNITY</h1></header>
 <section id="list" aria-live="polite"><p id="empty">No messages yet. Say something first.</p></section>
 <button type="button" id="new" hidden>↓ New messages</button>
 <p id="status" role="status"></p>
